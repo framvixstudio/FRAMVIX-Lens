@@ -23,15 +23,16 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Supabase Auth email/password sign-in and first studio account creation.
 - Owner profile initialization on sign-in.
 - Cloud persistence for event details/settings, event folders, guest permission records and event activity.
+- Private photo preview + thumbnail upload to Supabase Storage; cloud photo metadata is stored per event and synced to signed-in studio devices.
 - Generated Supabase Database types in src/lib/database.types.ts.
 - RLS-protected studio data and a private lens-previews Storage bucket.
 
 ### Still local-only
-- Original photos/videos and their Blobs remain in this browser's IndexedDB.
+- Original photos/videos and their Blobs remain in this browser's IndexedDB; only compressed photo previews and thumbnails are uploaded to private Supabase Storage.
 - Client favourites and final selections remain local until token-validating Edge Functions are deployed.
 - Cover image/media references remain local until private preview upload is implemented.
 - Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
-- No Drive OAuth connection, preview generation worker, signed URL delivery or public token validation Edge Functions are deployed.
+- No Drive OAuth original upload, background retry worker, public signed URL delivery or token-validation Edge Functions are deployed. Videos remain local for now.
 - Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
 
 ## Database project
