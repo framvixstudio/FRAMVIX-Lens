@@ -293,8 +293,8 @@ function Workspace() {
   if (location.pathname.startsWith('/g/') || location.pathname.startsWith('/guest/')) {
     return (
       <Routes>
-        <Route path="/g/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} />} />
-        <Route path="/guest/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} />} />
+        <Route path="/g/:slug/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} />} />
+        <Route path="/guest/:slug/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );
