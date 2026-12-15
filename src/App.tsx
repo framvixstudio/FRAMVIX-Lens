@@ -77,7 +77,7 @@ import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspac
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { deleteEventFromCloud, ensureStudioProfile, loadCloudEvents, saveEventToCloud } from './lib/cloud-workspace';
+import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, uploadPhotoPreviewToCloud } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
@@ -137,7 +137,10 @@ function Workspace() {
     let next: WorkspaceSnapshot = local;
     const ownerId = authSession?.user?.id;
     if (supabase && ownerId) {
-      const cloudEvents = await loadCloudEvents(ownerId);
+      const [cloudEvents, cloudMedia] = await Promise.all([
+        loadCloudEvents(ownerId),
+        loadCloudMedia(ownerId, new Set(local.media.map((asset) => asset.id))),
+      ]);
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
@@ -146,8 +149,8 @@ function Workspace() {
         return {
           ...localEvent,
           ...cloudEvent,
-          // Share tokens and media cover IDs remain local until their secure
-          // Edge Function and private media workflows are connected.
+          // Share tokens and client/guest permissions remain local until
+          // their token-verifying Edge Function flow is connected.
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
           clientShareEnabled: localEvent.clientShareEnabled,
@@ -157,7 +160,7 @@ function Workspace() {
       });
       next = {
         events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
-        media: local.media,
+        media: [...local.media, ...cloudMedia].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       };
     }
     setSnapshot(next);
@@ -311,18 +314,39 @@ function Workspace() {
         blob: file,
       }));
       await saveMediaBatch(assets);
+
+      const ownerId = authSession?.user?.id;
+      const photos = assets.filter((asset) => asset.mimeType.startsWith('image/'));
+      const videos = assets.length - photos.length;
+      let cloudUploaded = 0;
+      let cloudFailed = 0;
+      if (supabase && ownerId) {
+        // Upload one photo at a time to keep browser memory predictable during
+        // JPEG preview/thumbnail generation. The original stays in IndexedDB.
+        for (const photo of photos) {
+          try {
+            await uploadPhotoPreviewToCloud(ownerId, eventId, photo);
+            cloudUploaded += 1;
+          } catch (cloudError) {
+            cloudFailed += 1;
+            console.error('FRAMVIX Lens private preview upload failed:', cloudError);
+          }
+        }
+      }
       await refresh();
-      notify(
-        assets.length + ' file(s) added to this browser workspace.' +
-          (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : ''),
-        rejected ? 'info' : 'success'
-      );
+
+      const message = assets.length + ' file(s) saved locally.' +
+        (cloudUploaded ? ' ' + cloudUploaded + ' photo preview(s) synced to private cloud.' : '') +
+        (videos ? ' ' + videos + ' video(s) remain local until Drive upload is ready.' : '') +
+        (cloudFailed ? ' ' + cloudFailed + ' photo preview(s) could not sync; local copies are safe.' : '') +
+        (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : '');
+      notify(message, cloudFailed || rejected ? 'info' : 'success');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Upload failed. Check available browser storage.', 'error');
     } finally {
       setUploading(false);
     }
-  }, [notify, refresh]);
+  }, [authSession?.user?.id, notify, refresh]);
 
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaFavorite(asset.id, !asset.favorite);
@@ -422,12 +446,20 @@ function Workspace() {
   }, [notify]);
 
   const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
-    if (!window.confirm('Delete "' + asset.name + '" from this browser workspace?')) return;
+    if (!window.confirm('Delete "' + asset.name + '" from this browser workspace and its private cloud preview?')) return;
+    if (authSession?.user?.id && supabase) {
+      try {
+        await deleteMediaFromCloud(authSession.user.id, asset.id);
+      } catch (error) {
+        notify('Could not delete the cloud preview: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        return;
+      }
+    }
     await deleteMedia(asset.id);
     setSelectedPhoto(null);
     await refresh();
-    notify('Media file deleted from this browser.', 'info');
-  }, [notify, refresh]);
+    notify('Media and its private preview were deleted.', 'info');
+  }, [authSession?.user?.id, notify, refresh]);
 
   const handleEventExport = useCallback(async (event: LensEvent) => {
     try {
@@ -520,7 +552,7 @@ function Workspace() {
         <div className="sidebar-bottom">
           <div className="local-status-card">
             <div className="local-status-icon"><HardDrive size={16} /></div>
-            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Event settings sync · media local' : 'Saved on this device'}</span></div>
+            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Events + photo previews in cloud' : 'Saved on this device'}</span></div>
             <span className="local-status-dot" />
           </div>
           <div className="studio-profile">
@@ -550,7 +582,7 @@ function Workspace() {
       <div className="main-area">
         <div className="plan-banner">
           <div className="plan-banner-brand"><span>F</span><strong>FRAMVIX STUDIO</strong></div>
-          <div className="plan-banner-message"><strong>{authSession ? 'Supabase-connected studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Event settings sync to cloud · media uploads remain local for now' : 'Local mode · Your event files stay on this browser'}</span></div>
+          <div className="plan-banner-message"><strong>{authSession ? 'Supabase-connected studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Events sync · private photo previews sync · originals remain local' : 'Local mode · Your event files stay on this browser'}</span></div>
           <button onClick={() => navigate('/settings')}>Backup workspace <ArrowUpRight size={13} /></button>
         </div>
         <header className="topbar">
