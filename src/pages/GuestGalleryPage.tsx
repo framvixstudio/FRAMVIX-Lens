@@ -98,7 +98,7 @@ export default function GuestGalleryPage({ events, media }: Props) {
     <div className="guest-discovery-shell">
       <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span><ShieldCheck size={13} /> PRIVATE EVENT DISCOVERY</span></header>
       <main className="guest-discovery-main">
-        <a className="guest-back-link" href={'/g/' + (event.clientShareToken ?? '')}><ArrowLeft size={14} /> Event gallery</a>
+        <a className="guest-back-link" href={'/g/' + (event.clientName || event.name).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '/' + (event.clientShareToken ?? '')}><ArrowLeft size={14} /> Event gallery</a>
         <section className="guest-discovery-hero">
           <div className="guest-hero-icon"><ScanFace size={31} /></div>
           <div className="eyebrow">CAT EYE AI / GUEST DISCOVERY</div>
