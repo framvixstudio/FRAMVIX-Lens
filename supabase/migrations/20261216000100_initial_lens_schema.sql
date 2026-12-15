@@ -13,6 +13,7 @@
 --   short-lived signed URLs to private preview objects.
 
 create schema if not exists private;
+create schema if not exists extensions;
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -173,7 +174,7 @@ create table if not exists public.media_assets (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   event_id uuid not null references public.events(id) on delete cascade,
-  folder_id uuid references public.event_folders(id) on delete set null,
+  folder_id uuid,
   file_name text not null,
   mime_type text not null,
   media_type text not null
@@ -205,9 +206,9 @@ create table if not exists public.media_assets (
 
 alter table public.events
   add constraint events_cover_media_fk
-  foreign key (cover_media_id)
-  references public.media_assets(id)
-  on delete set null;
+  foreign key (id, cover_media_id)
+  references public.media_assets(event_id, id)
+  on delete set null (cover_media_id);
 
 create index if not exists media_assets_event_sort_idx
   on public.media_assets(event_id, sort_order, uploaded_at desc);
