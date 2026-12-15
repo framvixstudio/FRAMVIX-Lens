@@ -138,15 +138,9 @@ export default function GuestGalleryPage({ events, media, onRegister, onSearch, 
 
   const download = (asset: MediaAsset) => {
     if (!canDownload) return;
-    const url = URL.createObjectURL(asset.blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = asset.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1800);
-    void onDownload(event.id);
+    void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark })
+      .then(() => onDownload(event.id))
+      .catch((downloadError: unknown) => window.alert(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.'));
   };
 
   return (
