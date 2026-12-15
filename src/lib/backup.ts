@@ -1,0 +1,87 @@
+import JSZip from 'jszip';
+import type { LensEvent, MediaAsset, WorkspaceSnapshot } from './types';
+
+function extensionFor(asset: MediaAsset) {
+  const known: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/avif': 'avif',
+    'video/mp4': 'mp4',
+    'video/quicktime': 'mov',
+    'video/webm': 'webm',
+  };
+  return known[asset.mimeType] ?? 'bin';
+}
+
+export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
+  const zip = new JSZip();
+  const folder = zip.folder('FRAMVIX-Lens-' + event.name.replace(/[^a-z0-9-_]+/gi, '-'))!;
+  folder.file('event.json', JSON.stringify({ ...event, exportedAt: new Date().toISOString() }, null, 2));
+  const photos = folder.folder('media')!;
+  for (const asset of media) {
+    photos.file(asset.name || (asset.id + '.' + extensionFor(asset)), asset.blob);
+  }
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 } });
+}
+
+export async function buildWorkspaceArchive(snapshot: WorkspaceSnapshot) {
+  const zip = new JSZip();
+  const metadata = {
+    format: 'framvix-lens-local-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    events: snapshot.events,
+    media: snapshot.media.map(({ blob: _blob, ...asset }) => asset),
+  };
+  zip.file('workspace.json', JSON.stringify(metadata, null, 2));
+  const mediaFolder = zip.folder('media')!;
+  for (const asset of snapshot.media) {
+    mediaFolder.file(asset.id + '.' + extensionFor(asset), asset.blob);
+  }
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 } });
+}
+
+export async function restoreWorkspaceArchive(file: File): Promise<WorkspaceSnapshot> {
+  const zip = await JSZip.loadAsync(file);
+  const metadataEntry = zip.file('workspace.json');
+  if (!metadataEntry) throw new Error('This ZIP is not a FRAMVIX Lens workspace backup.');
+  const metadata = JSON.parse(await metadataEntry.async('string')) as {
+    format: string;
+    version: number;
+    events: LensEvent[];
+    media: Omit<MediaAsset, 'blob'>[];
+  };
+  if (metadata.format !== 'framvix-lens-local-backup' || metadata.version !== 1) {
+    throw new Error('This FRAMVIX Lens backup version is not supported.');
+  }
+  const extensionByType: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/avif': 'avif',
+    'video/mp4': 'mp4',
+    'video/quicktime': 'mov',
+    'video/webm': 'webm',
+  };
+  const media: MediaAsset[] = [];
+  for (const item of metadata.media) {
+    const path = 'media/' + item.id + '.' + (extensionByType[item.mimeType] ?? 'bin');
+    const entry = zip.file(path);
+    if (!entry) throw new Error('A media file is missing from this backup: ' + item.name);
+    const blob = await entry.async('blob');
+    media.push({ ...item, blob });
+  }
+  return { events: metadata.events, media };
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
