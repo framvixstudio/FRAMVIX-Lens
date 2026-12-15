@@ -30,6 +30,8 @@
 - [x] Client favourites and final photo selection (local preview)
 - [x] Selection limit, deadline and locked state enforcement in local preview
 - [x] Download and screenshot-watermark display settings
+- [x] Per-event delivery watermark controls (text, position, opacity, size and colour)
+- [x] Permanent image watermark for client/guest downloads and event ZIP exports (originals untouched)
 - [x] Event-specific client and guest link previews with QR
 - [x] Local activity counts for gallery views, downloads and searches
 - [ ] Validate event links in a second browser after token APIs and cloud media are connected
@@ -55,8 +57,12 @@
 - [x] Private photo preview (1920px JPEG) and thumbnail upload to Supabase Storage
 - [x] Event-scoped media metadata and authenticated cross-device preview hydration
 - [x] Private preview deletion and media metadata cleanup
-- [ ] Google Drive OAuth and server-side credential vault
-- [ ] Original event folder creation and upload
+- [x] Google OAuth read-only connection to a pasted event folder link
+- [x] On-demand recursive Drive folder import for supported photos/videos
+- [x] Persist Drive folder reference and imported file IDs with event metadata
+- [ ] Background Drive watching and server-side credential vault for unattended sync
+- [ ] Original event folder creation and upload to Drive
+- [ ] Move imported original copies from browser storage to resumable Drive/managed object storage
 - [ ] Video preview generation and upload
 - [ ] Signed URL delivery for public client/guest galleries and access expiry
 - [ ] Resumable uploads, checksum verification, retry and retention workflow
