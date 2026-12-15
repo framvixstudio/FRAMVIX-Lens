@@ -26,6 +26,9 @@ import {
   FileVideo,
   Filter,
   FolderOpen,
+  Grid2X2,
+  List,
+  QrCode,
   HardDrive,
   Heart,
   Home,
@@ -450,7 +453,7 @@ function Workspace() {
         <main className="page-wrap">
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
-            <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} />} />
+            <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
             <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
@@ -661,46 +664,133 @@ function EventsPage({
   onNew,
   onEdit,
   onDelete,
+  onUpdate,
 }: {
   events: LensEvent[];
   media: MediaAsset[];
   onNew: () => void;
   onEdit: (event: LensEvent) => void;
   onDelete: (event: LensEvent) => void;
+  onUpdate: (event: LensEvent, action?: string) => Promise<void>;
 }) {
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'all' | EventStatus>('all');
+  const [filter, setFilter] = useState<'all' | 'ready' | 'completed' | 'uploading' | 'selection'>('all');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
+  const [sortBy, setSortBy] = useState<'event' | 'created'>('event');
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const navigate = useNavigate();
+
+  const countFor = (event: LensEvent) => media.filter((asset) => asset.eventId === event.id).length;
+  const photosCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
+  const activeCount = events.filter((event) => !['delivered', 'archived'].includes(event.status)).length;
+  const readyCount = events.filter((event) => Boolean(event.settings?.published) && !['delivered', 'archived'].includes(event.status)).length;
+  const completedCount = events.filter((event) => event.status === 'delivered').length;
+  const uploadingCount = events.filter((event) => event.status === 'processing').length;
+  const selectionCount = events.filter((event) => event.settings?.selectionPhase === 'final').length;
+
   const filtered = useMemo(() => {
     const value = query.toLowerCase().trim();
     return events
-      .filter((event) => status === 'all' || event.status === status)
-      .filter((event) => !value || [event.name, event.type, event.venue, event.clientName].some((field) => field.toLowerCase().includes(value)))
-      .sort((a, b) => sort === 'newest' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
-  }, [events, query, sort, status]);
-  const navigate = useNavigate();
+      .filter((event) => {
+        if (filter === 'ready') return Boolean(event.settings?.published) && !['delivered', 'archived'].includes(event.status);
+        if (filter === 'completed') return event.status === 'delivered';
+        if (filter === 'uploading') return event.status === 'processing';
+        if (filter === 'selection') return event.settings?.selectionPhase === 'final';
+        return true;
+      })
+      .filter((event) => !value || [
+        event.name,
+        event.type,
+        event.venue,
+        event.clientName,
+        event.id,
+        event.date,
+      ].some((field) => field.toLowerCase().includes(value)))
+      .sort((first, second) => {
+        const firstValue = sortBy === 'created' ? first.createdAt : first.date;
+        const secondValue = sortBy === 'created' ? second.createdAt : second.date;
+        return sort === 'newest' ? secondValue.localeCompare(firstValue) : firstValue.localeCompare(secondValue);
+      });
+  }, [events, filter, query, sort, sortBy]);
+
+  const openShare = (event: LensEvent) => navigate('/events/' + event.id + '?tab=sharing');
+  const statusChange = (event: LensEvent, status: EventStatus) => {
+    void onUpdate({ ...event, status, updatedAt: new Date().toISOString() }, 'Gallery status updated');
+  };
 
   return (
     <>
-      <PageHeading eyebrow="EVENT MANAGEMENT" title="Your events." description="Every celebration gets its own organised workspace. Keep the details, media and delivery flow together." action={<PrimaryButton onClick={onNew}><Plus size={16} /> New event</PrimaryButton>} />
-      <div className="toolbar">
-        <label className="search-box"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search events, clients or venues" /></label>
-        <div className="toolbar-select"><Filter size={15} /><select value={status} onChange={(event) => setStatus(event.target.value as 'all' | EventStatus)}><option value="all">All statuses</option><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="processing">Processing</option><option value="delivered">Delivered</option><option value="archived">Archived</option></select><ChevronDown size={13} /></div>
-        <div className="toolbar-select"><select value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'oldest')}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><ChevronDown size={13} /></div>
+      <PageHeading eyebrow="EVENT & GALLERY MANAGEMENT" title="All Galleries" description="Manage event collections, review photo selections, control gallery access and share private galleries with clients." action={<PrimaryButton onClick={onNew}><Plus size={16} /> Add Gallery</PrimaryButton>} />
+      <div className="gallery-admin-stats">
+        <div><span>Total Galleries</span><strong>{events.length}</strong><i><Images size={19} /></i></div>
+        <div><span>Total Photos</span><strong>{photosCount.toLocaleString('en-IN')}</strong><i className="stat-orange"><FileImage size={19} /></i></div>
+        <div><span>Active Projects</span><strong>{activeCount}</strong><i className="stat-green"><Activity size={19} /></i></div>
+      </div>
+
+      <div className="gallery-status-tabs">
+        {([
+          ['all', 'All', events.length],
+          ['ready', 'Ready', readyCount],
+          ['completed', 'Completed', completedCount],
+          ['uploading', 'Uploading', uploadingCount],
+          ['selection', 'In Selection', selectionCount],
+        ] as Array<[typeof filter, string, number]>).map(([value, label, count]) => (
+          <button key={value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>
+            {filter === value && <i />} {label} <span>({count})</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="gallery-admin-toolbar">
+        <label className="search-box"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search by Name, ID or Date" /></label>
+        <div className="toolbar-select"><select value={sortBy} onChange={(change) => setSortBy(change.target.value as 'event' | 'created')}><option value="created">Created Date</option><option value="event">Event Date</option></select><ChevronDown size={13} /></div>
+        <div className="toolbar-select"><select value={sort} onChange={(change) => setSort(change.target.value as 'newest' | 'oldest')}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><ChevronDown size={13} /></div>
+        <div className="gallery-admin-toolbar-actions">
+          <PrimaryButton onClick={onNew}><Plus size={14} /> Add Gallery</PrimaryButton>
+          <div className="gallery-view-toggle"><button className={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')} title="List view"><List size={15} /></button><button className={view === 'grid' ? 'is-active' : ''} onClick={() => setView('grid')} title="Grid view"><Grid2X2 size={15} /></button></div>
+        </div>
         <span className="toolbar-count">{filtered.length} / {events.length}</span>
       </div>
+
       {filtered.length === 0 ? (
-        <div className="panel empty-events-panel"><EmptyState icon={query ? Search : CalendarDays} title={events.length === 0 ? 'No events in your workspace' : 'No events match that search'} text={events.length === 0 ? 'Create your first wedding, engagement or studio event. Your workspace will grow from there.' : 'Try another keyword or change the status filter.'} action={events.length === 0 ? <PrimaryButton onClick={onNew}><Plus size={15} /> Create first event</PrimaryButton> : undefined} /></div>
+        <div className="panel empty-events-panel"><EmptyState icon={query ? Search : CalendarDays} title={events.length === 0 ? 'No galleries created yet' : 'No galleries match this view'} text={events.length === 0 ? 'Create your first wedding, engagement or studio event. Each one receives its own gallery workspace.' : 'Try another search or status filter.'} action={events.length === 0 ? <PrimaryButton onClick={onNew}><Plus size={15} /> Create first gallery</PrimaryButton> : undefined} /></div>
+      ) : view === 'list' ? (
+        <div className="gallery-table-wrap">
+          <table className="gallery-admin-table">
+            <thead><tr><th>SR</th><th>IMAGE</th><th>EVENT ID</th><th>EVENT DATE</th><th>EVENT / COUPLE NAME</th><th>STATUS</th><th>CREATED DATE</th><th>TOTAL PHOTOS</th><th>GUESTS</th><th>ACTION</th></tr></thead>
+            <tbody>
+              {filtered.map((event, index) => {
+                const eventAssets = media.filter((asset) => asset.eventId === event.id);
+                const photoCount = eventAssets.filter((asset) => asset.mimeType.startsWith('image/')).length;
+                const cover = eventAssets.find((asset) => asset.id === event.coverMediaId) ?? eventAssets.find((asset) => asset.mimeType.startsWith('image/'));
+                return (
+                  <tr key={event.id}>
+                    <td>{index + 1}</td>
+                    <td><button className="gallery-table-thumb" onClick={() => navigate('/events/' + event.id)}>{cover ? <TableMediaPreview asset={cover} /> : <Aperture size={19} />}</button></td>
+                    <td><span className="gallery-id">{event.id.slice(-5).toUpperCase()}</span></td>
+                    <td>{formatDate(event.date)}</td>
+                    <td><button className="gallery-table-name" onClick={() => navigate('/events/' + event.id)}>{event.name}</button><small>{event.type}{event.venue ? ' · ' + event.venue : ''}</small></td>
+                    <td><select className={'gallery-status-select status-' + event.status} value={event.status} onChange={(change) => statusChange(event, change.target.value as EventStatus)}><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="processing">Processing</option><option value="delivered">Completed</option><option value="archived">Archived</option></select></td>
+                    <td>{new Date(event.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                    <td>{photoCount.toLocaleString('en-IN')}</td>
+                    <td>{(event.guests ?? []).length}</td>
+                    <td><div className="gallery-table-actions"><button className="gallery-share-button" onClick={() => openShare(event)}><QrCode size={13} /> Share</button><button className="mini-icon-btn" title="Open event workspace" onClick={() => navigate('/events/' + event.id)}><MoreHorizontal size={15} /></button></div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="event-card-grid">
           {filtered.map((event) => {
-            const assets = media.filter((asset) => asset.eventId === event.id);
-            const cover = assets.find((asset) => asset.mimeType.startsWith('image/'));
+            const eventAssets = media.filter((asset) => asset.eventId === event.id);
+            const cover = eventAssets.find((asset) => asset.id === event.coverMediaId) ?? eventAssets.find((asset) => asset.mimeType.startsWith('image/'));
             return (
               <article className="event-card" key={event.id}>
                 <button className="event-cover" onClick={() => navigate('/events/' + event.id)}>
                   {cover ? <MediaThumb asset={cover} onClick={() => navigate('/events/' + event.id)} compact /> : <div className="event-cover-empty"><Aperture size={29} /><span>FRAMVIX / EVENT</span></div>}
-                  <span className="event-cover-count"><Images size={12} /> {assets.length} files</span>
+                  <span className="event-cover-count"><Images size={12} /> {eventAssets.length} files</span>
                 </button>
                 <div className="event-card-body">
                   <div className="event-card-overline"><span>{event.type}</span><StatusBadge status={event.status} /></div>
@@ -709,10 +799,7 @@ function EventsPage({
                   <div className="event-meta-row"><UserRound size={13} />{event.clientName || 'Client not added'}</div>
                   <div className="event-card-footer">
                     <button className="event-open-link" onClick={() => navigate('/events/' + event.id)}>Open workspace <ArrowRight size={14} /></button>
-                    <div className="event-card-tools">
-                      <button className="mini-icon-btn" title="Edit event" onClick={() => onEdit(event)}><Pencil size={14} /></button>
-                      <button className="mini-icon-btn mini-danger" title="Delete event" onClick={() => onDelete(event)}><Trash2 size={14} /></button>
-                    </div>
+                    <div className="event-card-tools"><button className="mini-icon-btn" title="Share gallery" onClick={() => openShare(event)}><QrCode size={13} /></button><button className="mini-icon-btn" title="Edit event" onClick={() => onEdit(event)}><Pencil size={14} /></button><button className="mini-icon-btn mini-danger" title="Delete event" onClick={() => onDelete(event)}><Trash2 size={14} /></button></div>
                   </div>
                 </div>
               </article>
@@ -722,6 +809,16 @@ function EventsPage({
       )}
     </>
   );
+}
+
+function TableMediaPreview({ asset }: { asset: MediaAsset }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  return url ? <img src={url} alt={asset.name} /> : null;
 }
 
 function GalleryListPage({ events, media }: { events: LensEvent[]; media: MediaAsset[] }) {
