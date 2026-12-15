@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -71,6 +71,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'favourites' | 'selected'>('all');
   const [folderFilter, setFolderFilter] = useState('all');
   const [activePhoto, setActivePhoto] = useState<MediaAsset | null>(null);
+  const viewedEventRef = useRef('');
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
   const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
@@ -93,7 +94,10 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }), [assets, filter, folderFilter]);
 
   useEffect(() => {
-    if (eventId) void onView(eventId);
+    if (eventId && viewedEventRef.current !== eventId) {
+      viewedEventRef.current = eventId;
+      void onView(eventId);
+    }
   }, [eventId, onView]);
 
   useEffect(() => {
