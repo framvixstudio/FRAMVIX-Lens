@@ -170,7 +170,8 @@ export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
   buttonLabel: 'Explore gallery',
 };
 
-export function createId(_prefix: string) {
+export function createId(prefix: string) {
+  void prefix; // Keep the legacy call signature while producing database-compatible UUIDs.
   return crypto.randomUUID();
 }
 
