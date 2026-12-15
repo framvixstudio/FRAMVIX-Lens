@@ -269,6 +269,7 @@ export default function EventStudioWorkspace({
   onDeleteEvent,
   onOpenCatEye,
 }: Props) {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<EventTab>(() => {
     const requested = new URLSearchParams(window.location.search).get('tab');
     return tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings';
@@ -315,6 +316,12 @@ export default function EventStudioWorkspace({
   const cover = media.find((asset) => asset.id === event.coverMediaId && asset.mimeType.startsWith('image/')) ?? photos[0];
 
   useEffect(() => {
+    setSelectedIds([]);
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    setTab(tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings');
+  }, [event.id]);
+
+  useEffect(() => {
     setDesignDraft({
       ...DEFAULT_GALLERY_DESIGN,
       ...event.galleryDesign,
@@ -322,9 +329,6 @@ export default function EventStudioWorkspace({
       welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage,
     });
     setDesignSaved(true);
-    setSelectedIds([]);
-    const requested = new URLSearchParams(window.location.search).get('tab');
-    setTab(tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings');
   }, [event.id, event.clientName, event.name, event.galleryDesign, event.galleryWelcome]);
 
   const save = async (patch: Partial<LensEvent>, action: string, details: string) => {
@@ -769,7 +773,7 @@ export default function EventStudioWorkspace({
 
   return (
     <div className="event-studio-workspace">
-      <button className="back-link" onClick={() => window.history.back()}><ArrowLeft size={14} /> Back to events</button>
+      <button className="back-link" onClick={() => navigate('/events')}><ArrowLeft size={14} /> Back to events</button>
       <header className="event-studio-header">
         <div className="event-studio-avatar">{(event.clientName || event.name).slice(0,2).toUpperCase()}</div>
         <div className="event-studio-title">
