@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, LockKeyhole, ScanFace, ShieldCheck, Sparkles, UserRound, Mail, Smartphone } from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
-import { DEFAULT_EVENT_SETTINGS, formatDate, formatBytes } from '../lib/types';
+import { DEFAULT_EVENT_SETTINGS, DEFAULT_WATERMARK_SETTINGS, formatDate, formatBytes } from '../lib/types';
+import { downloadWatermarkedAsset } from '../lib/watermark';
 import { findFaceMatches, loadFaceModels } from '../lib/face-engine';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
