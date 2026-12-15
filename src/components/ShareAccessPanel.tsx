@@ -20,6 +20,10 @@ type Props = {
   onSave: (event: LensEvent) => Promise<void>;
 };
 
+function slugify(value: string) {
+  return value.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
+}
+
 function createShareToken() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
@@ -31,11 +35,11 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   const [qrTarget, setQrTarget] = useState<'client' | 'guest' | null>(null);
   const [copied, setCopied] = useState<'client' | 'guest' | null>(null);
   const clientUrl = useMemo(
-    () => event.clientShareToken ? window.location.origin + '/g/' + event.clientShareToken : '',
+    () => event.clientShareToken ? window.location.origin + '/g/' + slugify(event.clientName || event.name) + '/' + event.clientShareToken : '',
     [event.clientShareToken],
   );
   const guestUrl = useMemo(
-    () => event.guestShareToken ? window.location.origin + '/guest/' + event.guestShareToken : '',
+    () => event.guestShareToken ? window.location.origin + '/guest/' + slugify(event.clientName || event.name) + '/' + event.guestShareToken : '',
     [event.guestShareToken],
   );
   const imageCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
