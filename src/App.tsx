@@ -85,6 +85,7 @@ import {
   IMAGE_TYPES,
   VIDEO_TYPES,
   DEFAULT_EVENT_SETTINGS,
+  DEFAULT_GALLERY_DESIGN,
   type EventStatus,
   type EventGuest,
   type LensEvent,
@@ -166,6 +167,14 @@ function Workspace() {
           clientDownloadsEnabled: true,
           guestDownloadsEnabled: false,
           galleryWelcome: draft.galleryWelcome,
+          settings: DEFAULT_EVENT_SETTINGS,
+          folders: [],
+          guests: [],
+          galleryDesign: DEFAULT_GALLERY_DESIGN,
+          activityLog: [],
+          galleryViews: 0,
+          guestSearches: 0,
+          downloadCount: 0,
           createdAt: now,
           updatedAt: now,
         };
@@ -680,7 +689,6 @@ function EventsPage({
   const [view, setView] = useState<'list' | 'grid'>('list');
   const navigate = useNavigate();
 
-  const countFor = (event: LensEvent) => media.filter((asset) => asset.eventId === event.id).length;
   const photosCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
   const activeCount = events.filter((event) => !['delivered', 'archived'].includes(event.status)).length;
   const readyCount = events.filter((event) => Boolean(event.settings?.published) && !['delivered', 'archived'].includes(event.status)).length;
