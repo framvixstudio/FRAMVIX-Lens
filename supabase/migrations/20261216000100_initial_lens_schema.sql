@@ -191,9 +191,6 @@ create table if not exists public.event_folders (
   unique (event_id, id),
   foreign key (owner_id, event_id)
     references public.events(owner_id, id)
-    on delete cascade,
-  foreign key (event_id, guest_access_id)
-    references public.event_guest_access(event_id, id)
     on delete cascade
 );
 
@@ -328,6 +325,9 @@ create table if not exists private.gallery_access_tokens (
   unique (event_id, id),
   foreign key (owner_id, event_id)
     references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (event_id, guest_access_id)
+    references public.event_guest_access(event_id, id)
     on delete cascade
 );
 
