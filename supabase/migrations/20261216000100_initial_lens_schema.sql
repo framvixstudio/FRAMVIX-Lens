@@ -173,7 +173,7 @@ create table if not exists public.media_assets (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   event_id uuid not null references public.events(id) on delete cascade,
-  folder_id uuid,
+  folder_id uuid references public.event_folders(id) on delete set null,
   file_name text not null,
   mime_type text not null,
   media_type text not null
@@ -200,11 +200,14 @@ create table if not exists public.media_assets (
   uploaded_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (event_id, id),
-  foreign key (event_id, folder_id)
-    references public.event_folders(event_id, id)
-    on delete set null
+  unique (event_id, id)
 );
+
+alter table public.events
+  add constraint events_cover_media_fk
+  foreign key (cover_media_id)
+  references public.media_assets(id)
+  on delete set null;
 
 create index if not exists media_assets_event_sort_idx
   on public.media_assets(event_id, sort_order, uploaded_at desc);
@@ -214,12 +217,6 @@ create index if not exists media_assets_event_type_idx
 
 create index if not exists media_assets_owner_status_idx
   on public.media_assets(owner_id, processing_status);
-
-alter table public.events
-  add constraint events_cover_media_fk
-  foreign key (id, cover_media_id)
-  references public.media_assets(event_id, id)
-  on delete set null;
 
 -- ---------------------------------------------------------------------------
 -- Guests and individual event permissions
