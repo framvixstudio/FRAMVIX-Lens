@@ -67,9 +67,14 @@ import {
   saveMedia,
   saveMediaBatch,
   updateMediaFavorite,
+  updateMediaClientFavorite,
+  updateMediaClientSelection,
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
+import ShareAccessPanel from './components/ShareAccessPanel';
+import ClientGalleryPage from './pages/ClientGalleryPage';
+import GuestGalleryPage from './pages/GuestGalleryPage';
 import {
   createId,
   formatBytes,
@@ -218,6 +223,24 @@ function Workspace() {
     }
   }, [refresh, selectedPhoto]);
 
+  const handleClientSelection = useCallback(async (asset: MediaAsset) => {
+    await updateMediaClientSelection(asset.id, !asset.clientSelected);
+    await refresh();
+    notify(asset.clientSelected ? 'Removed from client selection.' : 'Added to client selection.');
+  }, [notify, refresh]);
+
+  const handleClientFavorite = useCallback(async (asset: MediaAsset) => {
+    await updateMediaClientFavorite(asset.id, !asset.clientFavourited);
+    await refresh();
+    notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
+  }, [notify, refresh]);
+
+  const handleShareUpdate = useCallback(async (event: LensEvent) => {
+    await saveEvent(event);
+    await refresh();
+    notify('Event sharing settings updated.');
+  }, [notify, refresh]);
+
   const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
     if (!window.confirm('Delete "' + asset.name + '" from this browser workspace?')) return;
     await deleteMedia(asset.id);
@@ -260,6 +283,16 @@ function Workspace() {
 
   if (!ready) {
     return <div className="boot-screen"><div className="boot-mark"><Aperture size={28} /></div><div className="boot-wordmark">FRAMVIX <span>LENS</span></div><div className="boot-loader" /><p>Opening your studio workspace…</p></div>;
+  }
+
+  if (location.pathname.startsWith('/g/') || location.pathname.startsWith('/guest/')) {
+    return (
+      <Routes>
+        <Route path="/g/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} />} />
+        <Route path="/guest/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    );
   }
 
   return (
@@ -351,7 +384,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} />} />
-            <Route path="/events/:id" element={<EventDetailPage events={snapshot.events} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} />} />
+            <Route path="/events/:id" element={<EventDetailPage events={snapshot.events} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onShareUpdate={handleShareUpdate} />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
