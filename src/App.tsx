@@ -353,6 +353,52 @@ function Workspace() {
     }
   }, [authSession?.user?.id, notify, refresh]);
 
+  const handleDriveImport = useCallback(async (eventId: string, files: File[]) => {
+    const accepted = files.filter((file) => IMAGE_TYPES.includes(file.type) || VIDEO_TYPES.includes(file.type));
+    if (!accepted.length) throw new Error('No supported photos or videos were downloaded from this Drive folder.');
+    setUploading(true);
+    try {
+      const createdAt = new Date().toISOString();
+      const assets: MediaAsset[] = accepted.map((file) => ({
+        id: createId('media'),
+        eventId,
+        name: file.name,
+        mimeType: file.type,
+        size: file.size,
+        createdAt,
+        favorite: false,
+        faceDescriptors: [],
+        blob: file,
+      }));
+      // Commit imported media locally first; original files remain in Google Drive.
+      await saveMediaBatch(assets);
+      const ownerId = authSession?.user?.id;
+      let cloudUploaded = 0;
+      let cloudFailed = 0;
+      if (supabase && ownerId) {
+        for (const photo of assets.filter((asset) => asset.mimeType.startsWith('image/'))) {
+          try {
+            await uploadPhotoPreviewToCloud(ownerId, eventId, photo);
+            cloudUploaded += 1;
+          } catch (error) {
+            cloudFailed += 1;
+            console.error('FRAMVIX Lens Drive preview upload failed:', error);
+          }
+        }
+      }
+      await refresh();
+      notify(
+        accepted.length + ' Drive file(s) imported into this event.' +
+        (cloudUploaded ? ' ' + cloudUploaded + ' private photo preview(s) synced.' : '') +
+        (cloudFailed ? ' ' + cloudFailed + ' preview(s) could not sync; local files are safe.' : '') +
+        (assets.some((asset) => asset.mimeType.startsWith('video/')) ? ' Video originals remain in Drive and this browser.' : ''),
+        cloudFailed ? 'info' : 'success',
+      );
+    } finally {
+      setUploading(false);
+    }
+  }, [authSession?.user?.id, notify, refresh]);
+
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaFavorite(asset.id, !asset.favorite);
     await refresh();
@@ -615,7 +661,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
