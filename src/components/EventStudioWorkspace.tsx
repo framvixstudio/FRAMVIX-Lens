@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Activity,
-  ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
   Aperture,
@@ -11,38 +10,27 @@ import {
   ChevronDown,
   CircleAlert,
   CloudUpload,
-  Copy,
   Download,
   Eye,
-  FileImage,
   FileVideo,
-  Filter,
   Folder,
   FolderPlus,
-  Grid2X2,
   Heart,
   Images,
-  Link2,
   Lock,
-  Mail,
   MoreHorizontal,
   Pencil,
   Plus,
   QrCode,
-  RefreshCw,
   ScanFace,
   Search,
-  Settings2,
   ShieldCheck,
   SlidersHorizontal,
-  Smartphone,
-  Sparkles,
   Trash2,
   Upload,
   UserRound,
   Users,
   Video,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import type {
@@ -202,11 +190,13 @@ function LocalMediaCard({
   selected,
   onSelect,
   onOpen,
+  onFavorite,
 }: {
   asset: MediaAsset;
   selected: boolean;
   onSelect: (selected: boolean) => void;
   onOpen: () => void;
+  onFavorite: () => void;
 }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
@@ -224,8 +214,8 @@ function LocalMediaCard({
       </button>
       <label className="event-media-check"><input type="checkbox" checked={selected} onChange={(change) => onSelect(change.target.checked)} /><span /></label>
       <div className="event-media-tile-meta">
-        <strong title={asset.name}>{asset.name}</strong>
-        <small>{formatBytes(asset.size)} · {asset.folderId ? 'In folder' : 'Unsorted'}</small>
+        <span><strong title={asset.name}>{asset.name}</strong><small>{formatBytes(asset.size)} · {asset.folderId ? 'In folder' : 'Unsorted'}</small></span>
+        <button className={'favorite-btn' + (asset.favorite ? ' is-favorite' : '')} onClick={onFavorite} title={asset.favorite ? 'Remove studio favourite' : 'Add studio favourite'}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} /></button>
       </div>
     </article>
   );
@@ -293,7 +283,6 @@ export default function EventStudioWorkspace({
   const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => ({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
   const [designSaved, setDesignSaved] = useState(true);
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
-  const [showMoreSettings, setShowMoreSettings] = useState(false);
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
   const folders = event.folders ?? [];
@@ -564,7 +553,7 @@ export default function EventStudioWorkspace({
       {filteredAssets.length === 0 ? (
         <div className="event-module-empty"><span><Images size={25} /></span><strong>{assets.length ? 'No files match this view.' : 'Your event collection starts here.'}</strong><small>{assets.length ? 'Try another folder or filename search.' : 'Upload event photos and videos. Create folders for Mehendi, Haldi, Ceremony and Reception.'}</small></div>
       ) : (
-        <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} />)}</div>
+        <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} onFavorite={() => onFavorite(asset)} />)}</div>
       )}
       <div className="event-module-foot"><ShieldCheck size={14} /> Original files are preserved in the current local workspace. Cloud backup and large-library upload queue require the separate backend.</div>
     </div>
@@ -786,7 +775,9 @@ export default function EventStudioWorkspace({
         <div className="event-studio-header-actions">
           <button className="btn-primary" onClick={() => setTab('sharing')}><QrCode size={14} /> Share QR & Links</button>
           <button className="btn-outline" onClick={() => setTab('selections')}><CheckCircle2 size={14} /> Get Selection</button>
-          <button className="icon-btn" onClick={() => onEdit(event)} aria-label="Edit event"><MoreHorizontal size={18} /></button>
+          <button className="btn-outline" disabled={!assets.length} onClick={() => onExport(event)}><Download size={13} /> Export ZIP</button>
+          <button className="icon-btn" onClick={() => onEdit(event)} aria-label="Edit event"><Pencil size={15} /></button>
+          <button className="icon-btn event-delete-top" onClick={() => onDeleteEvent(event)} aria-label="Delete event"><Trash2 size={15} /></button>
         </div>
       </header>
       <nav className="event-studio-tabs" aria-label="Event workspace sections">
