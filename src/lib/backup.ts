@@ -40,6 +40,8 @@ export async function buildWorkspaceArchive(snapshot: WorkspaceSnapshot) {
       size: asset.size,
       createdAt: asset.createdAt,
       favorite: asset.favorite,
+      clientSelected: asset.clientSelected ?? false,
+      clientFavourited: asset.clientFavourited ?? false,
       faceDescriptors: [],
       faceIndexedAt: undefined,
     })),
