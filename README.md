@@ -2,76 +2,94 @@
 
 **Every frame. Found in seconds.**
 
-FRAMVIX Lens is a private, mobile-first photography workflow product for FRAMVIX Studio. It is maintained separately from the FRAMVIX public portfolio website.
+FRAMVIX Lens is a standalone, mobile-first studio workspace for FRAMVIX Studio. It is developed separately from the FRAMVIX public portfolio website and does not reuse that website's database or deployment.
 
-## Product scope
+## Current application
 
-- **CatEye AI** — consent-aware selfie-based face recognition and event photo discovery.
-- **Live Connect** — camera-to-gallery ingestion over validated Wi-Fi/FTP and USB/OTG workflows.
-- **Smart Galleries** — private event galleries, optimized previews, guest access and client photo selection.
-- **Google Drive storage** — the FRAMVIX-owned Drive account as the primary location for original media.
-- **Studio workspace** — event setup, upload monitoring, gallery operations and delivery status.
+The current milestone is a **local-first studio webapp**:
 
-This is a single-studio product for FRAMVIX Studio, not a multi-tenant SaaS platform.
+- Dashboard with live counts, recent events and recent media.
+- Event management: create, edit, search, filter by status, update status, archive and delete.
+- Event workspace: client details, shoot notes, date, venue and media collection.
+- Media library: upload photos/videos, preview, favourite, download and delete.
+- Smart Galleries: event collections, filename search, photo/video/favourite filters.
+- Event export: ZIP archive with event details and original uploaded files.
+- CatEye AI: consent-gated event indexing and selfie search using an in-browser face model.
+- Settings: workspace backup, restore, clear and browser storage usage.
 
-## Build principles
+**Live Connect is intentionally parked** for a later milestone. Camera Wi-Fi/FTP and USB/OTG integration is not active in this build.
 
-1. Mobile-first UX; desktop is a companion workspace.
-2. Keep original media in the studio's Google Drive account. Store file references and metadata in the application database.
-3. Never expose Google Drive refresh tokens, service credentials or database service-role keys in browser code.
-4. Keep galleries and source media private. Use the application as the authorization boundary.
-5. Face matching is scoped to the active event and requires guest notice, consent, opt-out and deletion controls.
-6. Treat face matches as possible matches, not guaranteed identity.
-7. Keep camera adapters explicit and validate compatibility against real camera bodies before claiming support.
-8. No paid API or paid infrastructure dependency in the initial build. Free-tier limits and local-computer availability must be documented.
-9. No automatic production deployment on every Git push.
+## Brand system
 
-## Camera compatibility targets
+The interface uses the FRAMVIX Studio identity: near-black surfaces, ivory typography, and orange/copper accents. The official horizontal studio logo is used in the application shell.
 
-- Nikon Z5II
-- Nikon Z50
-- Panasonic LUMIX S5
-- Nikon D7200
+## Local development
 
-Preferred connections: Wi-Fi/FTP and USB/OTG. Each body may have a different capability profile; do not assume one universal protocol.
+Requirements: Node.js 22+ and npm.
+
+~~~bash
+git clone -b feature/studio-web-shell --single-branch https://github.com/framvixstudio/FRAMVIX-Lens.git
+cd FRAMVIX-Lens
+npm install
+npm run dev
+~~~
+
+Open http://localhost:5173.
+
+Verify before pushing:
+
+~~~bash
+npm run lint
+npm run build
+~~~
+
+No environment file is required for this local-first milestone.
+
+## Local data model
+
+Events, media records, uploaded media Blobs and face descriptors are stored in the current browser profile using IndexedDB. Data is not synchronized to another device or to a server. Clearing browser site data or changing browser profiles can remove access to the workspace.
+
+Use **Settings → Download workspace backup** regularly. The ZIP contains event records and media files; face descriptors are deliberately excluded and must be re-indexed after restore.
+
+## CatEye AI — experimental
+
+CatEye AI uses an in-browser face model to detect faces and derive recognition descriptors. Model assets are downloaded from the configured model CDN when needed. Processing is local to the browser after the model is loaded.
+
+Before indexing:
+- Confirm guests have received appropriate notice and agreed to face indexing.
+- Only index an event when you have authority and a lawful basis to do so.
+- Guests must actively opt in before selfie search.
+- Selfies are processed in memory and are not saved to the local database.
+- Search is limited to the selected event.
+- Matches are possible matches, not proof of identity. Review results before delivery.
+- The face index can be cleared per event.
+
+This is an experimental studio feature. Thresholds and model behaviour need evaluation against real FRAMVIX event photography before operational use. Do not treat it as an access-control, identity-verification or attendance system.
+
+## Current limitations
+
+- No hosted backend, studio login or cross-device synchronization.
+- No cloud media storage or Google Drive connection yet.
+- No public guest links, online client access or WhatsApp automation yet.
+- Live Connect and native Android camera receiver are deferred.
+- Browser storage quotas vary by device/browser. Large wedding RAW/video libraries should not be treated as backed up just because they appear in the app.
+- Face model assets are loaded from a third-party CDN; offline first-time setup is not yet supported.
+
+## Security
+
+- Do not commit client photographs, guest selfies, face embeddings, environment files, API keys, OAuth secrets or service-role keys.
+- Real event files belong in the local browser workspace during this milestone, not in Git.
+- Before real guest data or biometrics are used, configure the repository as private and complete the production privacy/security review.
+- Do not claim legal compliance without a current legal review.
 
 ## Planned architecture
 
 - Web workspace: React, Vite, TypeScript, Tailwind CSS.
-- Mobile camera companion: Android / Kotlin.
-- Backend: Supabase Auth + PostgreSQL + RLS.
-- Media originals: Google Drive API.
-- Face worker: local Python worker for detection, embeddings and event-scoped similarity search.
-- Face vector storage: PostgreSQL with pgvector, subject to availability and validation.
-- Hosting: evaluate free-tier static hosting and lightweight server functions before launch.
+- Local persistence: IndexedDB for this milestone.
+- Face pipeline: browser-based face detection and descriptor matching, isolated by event.
+- Later backend: separate Lens Supabase project with strict RLS.
+- Later originals: FRAMVIX-owned Google Drive account.
+- Later camera companion: Android / Kotlin.
+- Deferred: Wi-Fi/FTP and USB/OTG ingestion.
 
-## Repository structure
-
-```text
-apps/
-  studio-web/       # Mobile-first FRAMVIX Lens web workspace
-  live-connect/     # Android companion app (later milestone)
-services/
-  face-worker/      # Local CatEye AI worker
-  drive-sync/       # Secure Drive integration contracts and worker
-supabase/
-  migrations/       # Versioned database schema and RLS
-docs/
-  PRODUCT.md
-  ARCHITECTURE.md
-  CAMERA-COMPATIBILITY.md
-  SECURITY-PRIVACY.md
-  ROADMAP.md
-```
-
-## Development status
-
-Repository initialized with product and technical planning documents. The first implementation milestone is the mobile-first web shell. Google Drive, CatEye AI and camera integrations will be implemented in deliberate, testable milestones.
-
-## Local development
-
-The web app will be run from `apps/studio-web`. Setup instructions will be added once the app scaffold is committed.
-
-## Security
-
-Do not commit production environment files, private keys, Google OAuth client secrets, refresh tokens, Supabase service-role keys, guest selfies, face embeddings or original client photographs.
+See docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/CAMERA-COMPATIBILITY.md, docs/SECURITY-PRIVACY.md and docs/ROADMAP.md.
