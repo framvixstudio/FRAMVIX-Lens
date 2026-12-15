@@ -74,7 +74,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $lens_admin$
   select studio_owner = auth.uid()
     or exists (
       select 1
@@ -84,7 +84,7 @@ as $
         and tm.status = 'active'
         and tm.role = 'admin'
     );
-$;
+$lens_admin$;
 
 create or replace function public.lens_can_edit_studio(studio_owner uuid)
 returns boolean
@@ -92,7 +92,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $
+as $lens_edit$
   select studio_owner = auth.uid()
     or exists (
       select 1
@@ -102,7 +102,7 @@ as $
         and tm.status = 'active'
         and tm.role in ('admin','editor','photographer')
     );
-$;
+$lens_edit$;
 
 revoke all on function public.lens_has_studio_access(uuid) from public, anon;
 revoke all on function public.lens_is_studio_admin(uuid) from public, anon;
