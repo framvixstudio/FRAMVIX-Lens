@@ -52,10 +52,13 @@
 - [ ] Cross-device event/gallery synchronization
 
 ## Milestone 4 — Private media storage
+- [x] Private photo preview (1920px JPEG) and thumbnail upload to Supabase Storage
+- [x] Event-scoped media metadata and authenticated cross-device preview hydration
+- [x] Private preview deletion and media metadata cleanup
 - [ ] Google Drive OAuth and server-side credential vault
 - [ ] Original event folder creation and upload
-- [ ] Private preview/thumbnail generation and upload to Supabase Storage
-- [ ] Signed URL delivery and access expiry
+- [ ] Video preview generation and upload
+- [ ] Signed URL delivery for public client/guest galleries and access expiry
 - [ ] Resumable uploads, checksum verification, retry and retention workflow
 - [ ] Migrate local media metadata and blobs safely
 
