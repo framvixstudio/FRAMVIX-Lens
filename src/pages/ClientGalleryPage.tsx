@@ -49,6 +49,19 @@ function GalleryMedia({ asset, onClick }: { asset: MediaAsset; onClick: () => vo
   );
 }
 
+
+function ViewerMedia({ asset }: { asset: MediaAsset }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  return asset.mimeType.startsWith('video/')
+    ? <video src={url} controls autoPlay playsInline />
+    : <img src={url} alt={asset.name} />;
+}
+
 export default function ClientGalleryPage({ events, media, onFavorite, onSelect }: Props) {
   const { token = '' } = useParams();
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'selected'>('all');
@@ -59,6 +72,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect 
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
   const selected = assets.filter((asset) => asset.clientSelected);
   const cover = assets.find((asset) => asset.id === event?.coverMediaId && asset.mimeType.startsWith('image/')) ?? images[0];
+  const activeAsset = activePhoto ? assets.find((asset) => asset.id === activePhoto.id) ?? activePhoto : null;
   const visible = useMemo(() => assets.filter((asset) => {
     if (filter === 'photos') return asset.mimeType.startsWith('image/');
     if (filter === 'films') return asset.mimeType.startsWith('video/');
@@ -157,11 +171,11 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect 
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
-            <div className="client-viewer-media"><GalleryMedia asset={activePhoto} onClick={() => undefined} /></div>
+            <div className="client-viewer-media">{activeAsset && <ViewerMedia asset={activeAsset} />}</div>
             <div className="client-viewer-actions">
-              <button onClick={() => onFavorite(activePhoto)} className={activePhoto.favorite ? 'is-selected' : ''}><Heart size={15} fill={activePhoto.favorite ? 'currentColor' : 'none'} /> {activePhoto.favorite ? 'Favourited' : 'Favourite'}</button>
-              <button onClick={() => onSelect(activePhoto)} className={activePhoto.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activePhoto.clientSelected ? 'Selected' : 'Select for delivery'}</button>
-              <button onClick={() => downloadAsset(activePhoto)}><Download size={15} /> Download</button>
+              <button onClick={() => onFavorite(activeAsset ?? activePhoto)} className={activeAsset?.clientFavourited ? 'is-selected' : ''}><Heart size={15} fill={activeAsset?.clientFavourited ? 'currentColor' : 'none'} /> {activeAsset?.clientFavourited ? 'Favourited' : 'Favourite'}</button>
+              <button onClick={() => onSelect(activeAsset ?? activePhoto)} className={activeAsset?.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activeAsset?.clientSelected ? 'Selected' : 'Select for delivery'}</button>
+              {event.clientDownloadsEnabled !== false && <button onClick={() => downloadAsset(activeAsset ?? activePhoto)}><Download size={15} /> Download</button>}
             </div>
             <div className="client-viewer-foot"><span>{formatBytes(activePhoto.size)}</span><span>Selection is saved in this browser preview</span></div>
           </section>
