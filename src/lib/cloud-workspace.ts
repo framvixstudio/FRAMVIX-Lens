@@ -7,6 +7,7 @@ import {
   type GalleryDesign,
   type LensActivity,
   type LensEvent,
+  type MediaAsset,
 } from './types';
 
 type EventRow = Tables<'events'>;
@@ -17,6 +18,8 @@ type GuestRow = Tables<'event_guest_access'>;
 type GuestInsert = TablesInsert<'event_guest_access'>;
 type ActivityRow = Tables<'activity_events'>;
 type ActivityInsert = TablesInsert<'activity_events'>;
+type MediaRow = Tables<'media_assets'>;
+type MediaInsert = TablesInsert<'media_assets'>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -282,8 +285,199 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
   ));
 }
 
+
+
+async function encodeJpeg(bitmap: ImageBitmap, maxEdge: number, quality: number): Promise<Blob> {
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('This browser cannot prepare a private photo preview.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, 0, width, height);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (result) resolve(result);
+      else reject(new Error('The browser could not encode this photo preview.'));
+    }, 'image/jpeg', quality);
+  });
+  return blob;
+}
+
+async function sha256Hex(blob: Blob): Promise<string | null> {
+  if (!globalThis.crypto?.subtle) return null;
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Uploads only a downscaled JPEG preview and thumbnail. The original file
+ * remains in the local workspace until the Google Drive original pipeline
+ * is connected. Storage is private and path-scoped by owner/event/media UUID.
+ */
+export async function uploadPhotoPreviewToCloud(
+  ownerId: string,
+  eventId: string,
+  asset: MediaAsset,
+): Promise<{ previewBytes: number; thumbnailBytes: number }> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!isDatabaseUuid(ownerId) || !isDatabaseUuid(eventId) || !isDatabaseUuid(asset.id)) {
+    throw new Error('Cloud photo upload requires UUID owner, event and media IDs.');
+  }
+  if (!asset.mimeType.startsWith('image/')) {
+    throw new Error('Only photo previews can be uploaded to the private preview bucket.');
+  }
+
+  let bitmap: ImageBitmap | null = null;
+  let previewPath = '';
+  let thumbnailPath = '';
+  try {
+    bitmap = await createImageBitmap(asset.blob);
+    const preview = await encodeJpeg(bitmap, 1920, 0.84);
+    const thumbnail = await encodeJpeg(bitmap, 520, 0.76);
+    const basePath = ownerId + '/' + eventId + '/' + asset.id;
+    previewPath = basePath + '/preview.jpg';
+    thumbnailPath = basePath + '/thumbnail.jpg';
+
+    const storage = supabase.storage.from('lens-previews');
+    const previewUpload = await storage.upload(previewPath, preview, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: true,
+    });
+    if (previewUpload.error) throw previewUpload.error;
+
+    const thumbnailUpload = await storage.upload(thumbnailPath, thumbnail, {
+      contentType: 'image/jpeg',
+      cacheControl: '3600',
+      upsert: true,
+    });
+    if (thumbnailUpload.error) throw thumbnailUpload.error;
+
+    const row: MediaInsert = {
+      id: asset.id,
+      owner_id: ownerId,
+      event_id: eventId,
+      folder_id: asset.folderId && isDatabaseUuid(asset.folderId) ? asset.folderId : null,
+      file_name: asset.name,
+      mime_type: asset.mimeType,
+      media_type: 'photo',
+      file_size_bytes: asset.size,
+      width: bitmap.width,
+      height: bitmap.height,
+      checksum_sha256: await sha256Hex(asset.blob),
+      storage_provider: 'supabase',
+      preview_bucket: 'lens-previews',
+      preview_path: previewPath,
+      thumbnail_bucket: 'lens-previews',
+      thumbnail_path: thumbnailPath,
+      processing_status: 'ready',
+      uploaded_by: ownerId,
+      uploaded_at: asset.createdAt,
+      created_at: asset.createdAt,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: rowError } = await supabase.from('media_assets').upsert(row, { onConflict: 'id' });
+    if (rowError) throw rowError;
+    return { previewBytes: preview.size, thumbnailBytes: thumbnail.size };
+  } catch (error) {
+    const paths = [previewPath, thumbnailPath].filter(Boolean);
+    if (paths.length) {
+      await supabase.storage.from('lens-previews').remove(paths);
+    }
+    throw error;
+  } finally {
+    bitmap?.close();
+  }
+}
+
+/** Fetch cloud previews that are not already present in the current browser. */
+export async function loadCloudMedia(ownerId: string, existingIds: Set<string>): Promise<MediaAsset[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('media_assets')
+    .select('*')
+    .eq('owner_id', ownerId)
+    .eq('storage_provider', 'supabase')
+    .not('preview_path', 'is', null)
+    .order('uploaded_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+
+  const pending = (data ?? []).filter((row) => !existingIds.has(row.id) && row.preview_bucket && row.preview_path);
+  const loaded = await Promise.all(pending.map(async (row): Promise<MediaAsset | null> => {
+    const { data: blob, error: downloadError } = await supabase!
+      .storage.from(row.preview_bucket!)
+      .download(row.preview_path!);
+    if (downloadError || !blob) return null;
+    return {
+      id: row.id,
+      eventId: row.event_id,
+      name: row.file_name,
+      mimeType: row.mime_type,
+      size: Number(row.file_size_bytes),
+      createdAt: row.created_at,
+      favorite: false,
+      folderId: row.folder_id ?? undefined,
+      isHidden: row.is_hidden,
+      faceDescriptors: [],
+      blob,
+    };
+  }));
+  return loaded.filter((asset): asset is MediaAsset => asset !== null);
+}
+
+async function removeCloudMediaObjects(rows: Array<Pick<MediaRow, 'preview_bucket' | 'preview_path' | 'thumbnail_bucket' | 'thumbnail_path'>>) {
+  if (!supabase) return;
+  const byBucket = new Map<string, string[]>();
+  rows.forEach((row) => {
+    if (row.preview_bucket && row.preview_path) {
+      byBucket.set(row.preview_bucket, [...(byBucket.get(row.preview_bucket) ?? []), row.preview_path]);
+    }
+    if (row.thumbnail_bucket && row.thumbnail_path) {
+      byBucket.set(row.thumbnail_bucket, [...(byBucket.get(row.thumbnail_bucket) ?? []), row.thumbnail_path]);
+    }
+  });
+  for (const [bucket, paths] of byBucket) {
+    const uniquePaths = [...new Set(paths)];
+    if (uniquePaths.length) {
+      const { error } = await supabase.storage.from(bucket).remove(uniquePaths);
+      if (error) throw error;
+    }
+  }
+}
+
+export async function deleteMediaFromCloud(ownerId: string, mediaId: string) {
+  if (!supabase || !isDatabaseUuid(mediaId)) return;
+  const { data, error } = await supabase
+    .from('media_assets')
+    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
+    .eq('owner_id', ownerId)
+    .eq('id', mediaId)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) await removeCloudMediaObjects([data]);
+  const { error: deleteError } = await supabase
+    .from('media_assets')
+    .delete()
+    .eq('owner_id', ownerId)
+    .eq('id', mediaId);
+  if (deleteError) throw deleteError;
+}
+
 export async function deleteEventFromCloud(ownerId: string, eventId: string) {
   if (!supabase || !isDatabaseUuid(eventId)) return;
+  const { data: assets, error: listError } = await supabase
+    .from('media_assets')
+    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
+    .eq('owner_id', ownerId)
+    .eq('event_id', eventId);
+  if (listError) throw listError;
+  await removeCloudMediaObjects(assets ?? []);
   const { error } = await supabase.from('events').delete().eq('id', eventId).eq('owner_id', ownerId);
   if (error) throw error;
 }
