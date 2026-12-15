@@ -1,4 +1,4 @@
-import type { Tables, TablesInsert } from './database.types';
+import type { Json, Tables, TablesInsert } from './database.types';
 import { supabase } from './supabase';
 import {
   DEFAULT_EVENT_SETTINGS,
@@ -6,6 +6,8 @@ import {
   type EventFolder,
   type GalleryDesign,
   type LensActivity,
+  type DriveFolderConnection,
+  type WatermarkSettings,
   type LensEvent,
   type MediaAsset,
 } from './types';
@@ -74,7 +76,10 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
     selection_locked_at: settings.selectionLockedAt ?? null,
     auto_archive_days: settings.autoArchiveDays,
     gallery_design: (event.galleryDesign ?? {}) as EventRow['gallery_design'],
-    custom_settings: {} as EventRow['custom_settings'],
+    custom_settings: {
+      watermark: event.watermark ? event.watermark as unknown as Json : null,
+      driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
+    },
     cover_media_id: null, // Media IDs remain local until the private preview upload pipeline is connected.
     gallery_views: event.galleryViews ?? 0,
     guest_searches: event.guestSearches ?? 0,
@@ -219,6 +224,10 @@ function mapEventFromRow(
   guests: EventGuest[],
   activityLog: LensActivity[],
 ): LensEvent {
+  const customSettings = row.custom_settings as unknown as {
+    watermark?: Partial<WatermarkSettings>;
+    driveFolder?: DriveFolderConnection;
+  };
   const settings: LensEvent['settings'] = {
     published: row.published,
     showInLiveApp: row.show_in_live_app,
@@ -256,6 +265,8 @@ function mapEventFromRow(
     galleryWelcome: row.welcome_message ?? undefined,
     coverMediaId: row.cover_media_id ?? undefined,
     activityLog,
+    watermark: customSettings?.watermark,
+    driveFolder: customSettings?.driveFolder,
     galleryViews: row.gallery_views,
     guestSearches: row.guest_searches,
     downloadCount: row.download_count,
