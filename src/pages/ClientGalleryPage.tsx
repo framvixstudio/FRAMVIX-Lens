@@ -72,9 +72,10 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const [folderFilter, setFolderFilter] = useState('all');
   const [activePhoto, setActivePhoto] = useState<MediaAsset | null>(null);
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
+  const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
   const design = { ...DEFAULT_GALLERY_DESIGN, ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' };
-  const assets = useMemo(() => event ? media.filter((asset) => asset.eventId === event.id && !asset.isHidden) : [], [event?.id, media]);
+  const assets = useMemo(() => eventId ? media.filter((asset) => asset.eventId === eventId && !asset.isHidden) : [], [eventId, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
   const selected = assets.filter((asset) => asset.clientSelected);
@@ -82,18 +83,18 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const cover = assets.find((asset) => asset.id === event?.coverMediaId && asset.mimeType.startsWith('image/')) ?? images[0];
   const folders = [...(event?.folders ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
   const activeAsset = activePhoto ? assets.find((asset) => asset.id === activePhoto.id) ?? activePhoto : null;
-  const folderAssets = assets.filter((asset) => folderFilter === 'all' || asset.folderId === folderFilter);
-  const visible = useMemo(() => folderAssets.filter((asset) => {
+  const visible = useMemo(() => assets.filter((asset) => {
+    if (folderFilter !== 'all' && asset.folderId !== folderFilter) return false;
     if (filter === 'photos') return asset.mimeType.startsWith('image/');
     if (filter === 'films') return asset.mimeType.startsWith('video/');
     if (filter === 'favourites') return Boolean(asset.clientFavourited);
     if (filter === 'selected') return Boolean(asset.clientSelected);
     return true;
-  }), [assets, event?.id, filter, folderFilter]);
+  }), [assets, filter, folderFilter]);
 
   useEffect(() => {
-    if (event) void onView(event.id);
-  }, [event?.id, onView]);
+    if (eventId) void onView(eventId);
+  }, [eventId, onView]);
 
   useEffect(() => {
     const onKey = (eventKey: KeyboardEvent) => {
