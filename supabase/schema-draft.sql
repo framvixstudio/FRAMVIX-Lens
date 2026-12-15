@@ -72,8 +72,8 @@ create table if not exists public.media_assets (
   width integer,
   height integer,
   duration_seconds numeric(10,2),
-  storage_provider text not null default 'supabase'
-    check (storage_provider in ('supabase','google_drive')),
+  storage_provider text not null default 'google_drive'
+    check (storage_provider in ('google_drive','supabase')),
   original_bucket text,
   original_path text,
   drive_file_id text,
@@ -238,28 +238,26 @@ revoke all on private.guest_search_consents from public, anon, authenticated;
 grant all on private.gallery_access_tokens to service_role;
 grant all on private.guest_search_consents to service_role;
 
--- Private buckets. Event files are stored as:
---   <owner_id>/<event_id>/<media_id>/original.ext
+-- Private Supabase previews only. Full-resolution originals live in the
+-- FRAMVIX-owned Google Drive account. Preview objects are stored as:
 --   <owner_id>/<event_id>/<media_id>/preview.webp
 insert into storage.buckets (id, name, public, allowed_mime_types)
 values
-  ('lens-originals', 'lens-originals', false,
-   array['image/jpeg','image/png','image/webp','image/avif','video/mp4','video/quicktime','video/webm']),
   ('lens-previews', 'lens-previews', false,
    array['image/jpeg','image/png','image/webp','image/avif'])
 on conflict (id) do update
 set public = false,
     allowed_mime_types = excluded.allowed_mime_types;
 
-drop policy if exists "Lens owner access to private media" on storage.objects;
-create policy "Lens owner access to private media"
+drop policy if exists "Lens owner access to private previews" on storage.objects;
+create policy "Lens owner access to private previews"
   on storage.objects for all to authenticated
   using (
-    bucket_id in ('lens-originals','lens-previews')
+    bucket_id = 'lens-previews'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   )
   with check (
-    bucket_id in ('lens-originals','lens-previews')
+    bucket_id = 'lens-previews'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
@@ -268,7 +266,9 @@ create policy "Lens owner access to private media"
 -- 2. Never store raw share tokens; Edge Functions hash tokens with Web Crypto
 --    SHA-256 and store only the hex digest in private.gallery_access_tokens.
 -- 3. Never expose the Supabase service_role/secret key in Vite/browser code.
--- 4. Keep originals private. Resolve a token server-side, then issue short-lived
---    signed URLs for only the media the token is allowed to view.
+-- 4. Keep Drive originals private. Resolve a token server-side, then issue
+--    short-lived signed preview URLs for only the media the token may view.
+-- 5. Google Drive OAuth refresh tokens must be held in server-side secret
+--    storage and never exposed to Vite/browser code.
 -- 5. Add vector face embeddings only after selecting and validating the final
 --    recognition model and consent/retention process.
