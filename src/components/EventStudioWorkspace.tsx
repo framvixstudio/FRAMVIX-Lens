@@ -27,6 +27,8 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Stamp,
+  HardDrive,
   Trash2,
   Upload,
   UserRound,
@@ -45,15 +47,19 @@ import type {
   LensEvent,
   MediaAsset,
   SelectionPhase,
+  WatermarkSettings,
+  WatermarkPosition,
 } from '../lib/types';
 import {
   DEFAULT_EVENT_SETTINGS,
   DEFAULT_GALLERY_DESIGN,
+  DEFAULT_WATERMARK_SETTINGS,
   createId,
   formatBytes,
   formatDate,
 } from '../lib/types';
 import ShareAccessPanel from './ShareAccessPanel';
+import DriveFolderPanel from './DriveFolderPanel';
 
 type EventTab =
   | 'settings'
@@ -92,6 +98,8 @@ const tabs: Array<{ id: EventTab; label: string; icon: LucideIcon }> = [
   { id: 'selections', label: 'Selections', icon: CheckCircle2 },
   { id: 'sharing', label: 'Share QR & Links', icon: QrCode },
   { id: 'analytics', label: 'Activity & Analytics', icon: Activity },
+  { id: 'watermark', label: 'Watermark', icon: Stamp },
+  { id: 'drive', label: 'Google Drive', icon: HardDrive },
 ];
 
 function makeActivity(action: string, details: string): LensActivity {
@@ -287,6 +295,8 @@ export default function EventStudioWorkspace({
   const [guestRole, setGuestRole] = useState<'guest' | 'admin'>('guest');
   const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => ({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
   const [designSaved, setDesignSaved] = useState(true);
+  const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark }));
+  const [watermarkSaved, setWatermarkSaved] = useState(true);
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
@@ -321,6 +331,11 @@ export default function EventStudioWorkspace({
     const requested = new URLSearchParams(window.location.search).get('tab');
     setTab(tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings');
   }, [event.id]);
+
+  useEffect(() => {
+    setWatermarkDraft({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark });
+    setWatermarkSaved(true);
+  }, [event.id, event.watermark]);
 
   useEffect(() => {
     setDesignDraft({
@@ -568,6 +583,74 @@ export default function EventStudioWorkspace({
     </div>
   );
 
+  const renderWatermark = () => (
+    <div className="event-tab-layout">
+      <section className="event-tab-main">
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Delivery watermark</strong><small>Brand the files clients and guests download. Original uploads are never changed.</small></div><Stamp size={20} /></div>
+          <div className="event-config-body">
+            <EventToggle
+              icon={Stamp}
+              title="Apply watermark to image downloads"
+              description="Render a permanent watermark into client and guest delivery copies, plus event ZIP exports."
+              value={watermarkDraft.enabled}
+              onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: value })); setWatermarkSaved(false); }}
+              tone="green"
+            />
+            <div className="event-config-grid">
+              <EventField label="Watermark text" value={watermarkDraft.text} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, text: value.slice(0, 80) })); setWatermarkSaved(false); }} placeholder="FRAMVIX STUDIO" />
+              <EventSelect
+                label="Position"
+                value={watermarkDraft.position}
+                onChange={(value) => { setWatermarkDraft((current) => ({ ...current, position: value as WatermarkPosition })); setWatermarkSaved(false); }}
+                options={[
+                  { value: 'bottom-right', label: 'Bottom right' },
+                  { value: 'bottom-left', label: 'Bottom left' },
+                  { value: 'top-right', label: 'Top right' },
+                  { value: 'top-left', label: 'Top left' },
+                  { value: 'center', label: 'Centre' },
+                ]}
+              />
+              <EventField label={'Opacity · ' + watermarkDraft.opacity + '%'} type="range" min={8} max={100} value={watermarkDraft.opacity} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, opacity: Math.max(8, Math.min(100, Number(value) || 8)) })); setWatermarkSaved(false); }} />
+              <EventField label={'Text size · ' + watermarkDraft.sizePercent.toFixed(1) + '% of image width'} type="range" min={1} max={8} value={watermarkDraft.sizePercent} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, sizePercent: Math.max(1, Math.min(8, Number(value) || 1)) })); setWatermarkSaved(false); }} />
+              <EventField label="Watermark colour" type="color" value={watermarkDraft.color} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, color: value })); setWatermarkSaved(false); }} />
+            </div>
+            <div className="event-watermark-preview">
+              <span>DELIVERY PREVIEW</span>
+              <strong style={{ color: watermarkDraft.color, opacity: watermarkDraft.opacity / 100, fontSize: 'clamp(12px, ' + (watermarkDraft.sizePercent * 0.8) + 'vw, 23px)', justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }}>{watermarkDraft.text || 'FRAMVIX STUDIO'}</strong>
+            </div>
+            <div className="event-watermark-actions">
+              <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
+              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', watermarkDraft.enabled ? 'Watermark enabled for delivery files' : 'Watermark disabled for delivery files').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved}><Check size={14} /> Save watermark</button>
+            </div>
+            <div className="event-inline-note"><ShieldCheck size={14} /> Watermarks are baked into downloaded image copies and event ZIP exports. Video files and the stored originals are not modified.</div>
+          </div>
+        </div>
+      </section>
+      <aside className="event-tab-side">
+        <div className="event-side-card">
+          <div className="eyebrow">DELIVERY SETTINGS</div>
+          <h3>Brand every handover.</h3>
+          <div className="event-side-stat"><span>Watermark</span><strong>{watermarkDraft.enabled ? 'On' : 'Off'}</strong></div>
+          <div className="event-side-stat"><span>Photos in event</span><strong>{photos.length}</strong></div>
+          <div className="event-side-stat"><span>Position</span><strong>{watermarkDraft.position.replace('-', ' ')}</strong></div>
+        </div>
+        <div className="event-side-card"><div className="eyebrow">QUICK ACTIONS</div><button className="event-side-action" onClick={() => setTab('photos')}><Images size={15} /> Review photos <ArrowRight size={13} /></button><button className="event-side-action" onClick={() => onExport(event)} disabled={!assets.length}><Download size={15} /> Export delivery ZIP <ArrowRight size={13} /></button></div>
+      </aside>
+    </div>
+  );
+
+  const renderDrive = () => (
+    <DriveFolderPanel
+      event={event}
+      onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive folder connected' : 'Google Drive folder disconnected', source ? source.folderName : 'Removed the event folder connection')}
+      onImportFiles={async (files, source) => {
+        await onUpload(event.id, files);
+        await save({ driveFolder: source }, 'Google Drive files imported', files.length + ' original file(s) were imported from ' + source.folderName);
+      }}
+    />
+  );
+
   const renderAccess = () => (
     <div className="event-tab-stack">
       <div className="event-workspace-metrics">
@@ -770,6 +853,8 @@ export default function EventStudioWorkspace({
     selections: renderSelections,
     sharing: () => <ShareAccessPanel event={event} media={assets} onSave={(next) => onUpdate(next, 'Sharing settings updated')} />,
     analytics: renderAnalytics,
+    watermark: renderWatermark,
+    drive: renderDrive,
   };
 
   return (
