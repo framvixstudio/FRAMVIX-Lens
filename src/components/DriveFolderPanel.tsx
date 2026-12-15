@@ -8,7 +8,6 @@ import {
   loadGoogleIdentityServices,
   parseGoogleDriveFolderId,
   requestGoogleDriveAccess,
-  type GoogleDriveFile,
 } from '../lib/google-drive';
 
 type Props = {
