@@ -5,74 +5,89 @@
 **Name:** FRAMVIX Lens  
 **Tagline:** Every frame. Found in seconds.  
 **Owner:** FRAMVIX Studio  
-**Product type:** Private, single-studio event photo workflow application.
+**Product type:** Standalone, single-studio photography workflow application.
 
-FRAMVIX Lens is separate from the FRAMVIX public portfolio website. The two products may link to each other later, but have separate repositories, deployment and release lifecycles.
+FRAMVIX Lens is separate from the FRAMVIX public portfolio website. It has its own repository, release lifecycle, and planned backend. The portfolio website may link to Lens later, but Lens must not reuse the website's production database or credentials.
 
-## 2. Primary outcomes
+## 2. Current delivery mode
 
-1. Get event photographs from supported cameras into an event gallery with minimal manual work.
-2. Let guests discover their photographs through consent-based selfie search.
-3. Deliver private, organized galleries to clients.
-4. Keep original photo/video files in the studio's own Google Drive account.
-5. Make daily event operations manageable from a phone.
+The first usable milestone is a local-first web application:
+- React + Vite + TypeScript + Tailwind
+- IndexedDB stores event records and original uploaded media in the current browser profile
+- Events, event-specific media collections and ZIP export/backup
+- Experimental, consent-gated CatEye AI in the browser
+- Live Connect is parked and not active
 
-## 3. Core modules
+Local-first mode is suitable for UI workflow validation and small test libraries. It is not a cloud gallery, cross-device backup, or production studio account system.
 
-### CatEye AI
-- Event-scoped face detection and face embedding generation.
-- Guest selfie capture/upload with clear notice and affirmative consent.
-- Similarity search only within the selected event.
-- Results presented as possible matches with safe confidence thresholds.
-- Guest opt-out, selfie deletion and face-index deletion.
-- Manual fallback when no reliable match is available.
+## 3. Primary outcomes
 
-### Live Connect
-- Receive images from supported camera transfer paths.
-- Camera/device connection status and event selection.
-- Persistent upload queue with progress, retry and duplicate detection.
-- Resume/retry after network interruptions.
-- Optimized gallery preview generation and asynchronous original sync to Drive.
-- Explicit status for each camera body and each supported connection type.
+1. Organise event photography and client details in an event workspace.
+2. Let guests discover possible event photographs through an opt-in selfie workflow.
+3. Deliver private, organised galleries to clients in a later hosted milestone.
+4. Keep original media in storage controlled by FRAMVIX Studio.
+5. Make everyday event operations manageable from a phone.
 
-### Smart Galleries
-- Private event galleries, QR/link access and mobile-friendly viewing.
-- Favourites and client selection.
-- Authorized downloads and delivery status.
-- Preview/original distinction.
-
-### Drive Storage
-- Connect the FRAMVIX-owned Google account with least-privilege OAuth.
-- Use Drive as primary original-media storage.
-- Keep Drive file IDs and metadata in the database, not the image/video bytes.
-- Do not make full event folders public.
+## 4. Core modules
 
 ### Studio Workspace
-- Event creation and camera assignment.
-- Active upload monitoring.
-- Gallery status, guest access, selection status and delivery tracking.
-- Simple client/event metadata, without attempting to become a full generic CRM.
+- Overview dashboard with event and media metrics.
+- Event create/edit/search/status/sort/delete.
+- Client name, contact, date, venue and shoot notes.
+- Local event media library.
 
-## 4. Explicitly out of scope initially
+### CatEye AI
+- Event-scoped face detection and face descriptor generation.
+- Explicit studio confirmation of guest notice/consent before indexing.
+- Guest opt-in before each selfie search.
+- Selfie processed in memory and not persisted.
+- Similarity search only within the selected event.
+- Possible matches, not identity verification.
+- Face index deletion per event.
+- Experimental until accuracy and threshold checks pass on consented real-world test data.
+
+### Smart Galleries
+- Event collections, grid preview and full-screen media viewer.
+- Filename search and photo/video/favourite filters.
+- Favourite, download and delete operations.
+- Event ZIP export.
+- Online client/guest access is a later backend milestone, not active in local mode.
+
+### Local Data Safety
+- IndexedDB storage in the current browser profile.
+- Full workspace ZIP backup and restore.
+- Backup excludes face descriptors; restored events must be re-indexed for CatEye.
+- Clear workspace action with two-step confirmation.
+
+### Google Drive Storage (planned)
+- Connect the FRAMVIX-owned Google account using least-privilege OAuth.
+- Keep original photo/video storage private.
+- Store authorized media references and application metadata separately.
+- Never expose credentials or unrestricted Drive folders.
+
+### Live Connect (deferred)
+- Camera-to-gallery ingestion over validated Wi-Fi/FTP and USB/OTG paths.
+- Android companion app for reliable transfer queue and retry.
+- Camera body and connection support must be tested separately.
+
+## 5. Explicitly out of scope initially
 
 - Multi-studio subscriptions or SaaS tenancy.
-- Equipment marketplace, rentals or freelancer marketplace.
-- Complex accounting and payroll.
-- Native iOS application.
-- Paid AI API, paid notification platform or paid messaging gateway.
-- A full public marketing website.
+- Public marketing website.
 - Rebuilding the existing FRAMVIX portfolio/admin application.
+- Complex accounting, payroll or equipment marketplace.
+- Native iOS application.
+- Paid AI API or paid messaging gateway.
+- Automated production deployment on every Git push.
 
-## 5. MVP acceptance criteria
+## 6. MVP acceptance criteria
 
-- Works comfortably on narrow mobile screens and desktop.
-- No fake controls: all visible actions must work or be clearly marked as coming soon.
-- Admin-only operations are protected at the backend with RLS or server-side authorization.
-- Original media is never overwritten or automatically deleted.
-- Uploads are deduplicated and have retry/error states.
-- Guest selfie and face embeddings are event-scoped and deletable.
+- Responsive on narrow mobile screens and desktop.
+- Visible local features work; unavailable integrations are clearly marked as planned.
+- Events and uploaded media persist across page reloads in the same browser profile.
+- Original media is never overwritten automatically.
+- Event ZIP and workspace backup work.
+- Face indexing and selfie search are event-scoped and require affirmative consent.
+- Selfies are not stored; face indexes can be cleared.
+- Face matches are never presented as definitive identity proof.
 - Real camera compatibility is reported only after testing.
-
-## 6. First delivery milestone
-
-Create the app shell, navigation, dashboard, event workspace, Live Connect overview and CatEye AI overview using clearly labelled setup states. Do not pretend camera, AI or Drive integration is live before credentials and real-device testing are complete.
