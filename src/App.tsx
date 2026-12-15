@@ -72,7 +72,6 @@ import {
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
-import ShareAccessPanel from './components/ShareAccessPanel';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
 import EventStudioWorkspace from './components/EventStudioWorkspace';
@@ -82,6 +81,7 @@ import {
   formatDate,
   IMAGE_TYPES,
   VIDEO_TYPES,
+  DEFAULT_EVENT_SETTINGS,
   type EventStatus,
   type LensEvent,
   type MediaAsset,
@@ -230,21 +230,30 @@ function Workspace() {
   }, [refresh, selectedPhoto]);
 
   const handleClientSelection = useCallback(async (asset: MediaAsset) => {
+    const event = snapshot.events.find((item) => item.id === asset.eventId);
+    const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
+    if (!asset.clientSelected && settings.selectionPhase === 'locked') {
+      notify('Final selections are locked by the studio.', 'error');
+      return;
+    }
+    const selectedCount = snapshot.media.filter((item) => item.eventId === asset.eventId && item.clientSelected).length;
+    if (!asset.clientSelected && settings.maxPhotoSelection > 0 && selectedCount >= settings.maxPhotoSelection) {
+      notify('The final selection limit of ' + settings.maxPhotoSelection + ' photos has been reached.', 'error');
+      return;
+    }
+    if (settings.selectionDeadline && new Date(settings.selectionDeadline + 'T23:59:59').getTime() < Date.now()) {
+      notify('The photo selection deadline has passed.', 'error');
+      return;
+    }
     await updateMediaClientSelection(asset.id, !asset.clientSelected);
     await refresh();
     notify(asset.clientSelected ? 'Removed from client selection.' : 'Added to client selection.');
-  }, [notify, refresh]);
+  }, [notify, refresh, snapshot.events, snapshot.media]);
 
   const handleClientFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaClientFavorite(asset.id, !asset.clientFavourited);
     await refresh();
     notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
-  }, [notify, refresh]);
-
-  const handleShareUpdate = useCallback(async (event: LensEvent) => {
-    await saveEvent(event);
-    await refresh();
-    notify('Event sharing settings updated.');
   }, [notify, refresh]);
 
   const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
@@ -289,6 +298,10 @@ function Workspace() {
     await refresh();
     notify('Workspace refreshed.', 'info');
   }, [notify, refresh]);
+
+  const routeEvent = location.pathname.startsWith('/events/')
+    ? snapshot.events.find((item) => item.id === location.pathname.split('/').pop())
+    : undefined;
 
   const pageTitle = location.pathname.startsWith('/events/')
     ? 'Event workspace'
@@ -405,7 +418,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} />} />
-            <Route path="/events/:id" element={<EventStudioWorkspace event={snapshot.events.find((item) => item.id === location.pathname.split('/').pop()) ?? snapshot.events[0]} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
