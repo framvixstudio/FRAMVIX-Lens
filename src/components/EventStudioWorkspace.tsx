@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -9,14 +9,15 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleAlert,
-  CloudUpload,
   Download,
   Eye,
   FileVideo,
   Folder,
   FolderPlus,
   Heart,
+  HardDrive,
   Images,
+  Info,
   Lock,
   Pencil,
   Plus,
@@ -268,7 +269,10 @@ export default function EventStudioWorkspace({
   onDeleteEvent,
   onOpenCatEye,
 }: Props) {
-  const [tab, setTab] = useState<EventTab>('settings');
+  const [tab, setTab] = useState<EventTab>(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings';
+  });
   const [query, setQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -319,7 +323,8 @@ export default function EventStudioWorkspace({
     });
     setDesignSaved(true);
     setSelectedIds([]);
-    setTab('settings');
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    setTab(tabs.some((item) => item.id === requested) ? requested as EventTab : 'settings');
   }, [event.id, event.clientName, event.name, event.galleryDesign, event.galleryWelcome]);
 
   const save = async (patch: Partial<LensEvent>, action: string, details: string) => {
@@ -681,7 +686,7 @@ export default function EventStudioWorkspace({
     <div className="event-tab-stack">
       <div className="event-workspace-metrics">
         <EventMetric icon={Video} label="Total videos" value={videos.length} tone="violet" />
-        <EventMetric icon={HardDriveIcon} label="Video storage" value={formatBytes(videos.reduce((sum, asset) => sum + asset.size, 0))} tone="blue" />
+        <EventMetric icon={HardDrive} label="Video storage" value={formatBytes(videos.reduce((sum, asset) => sum + asset.size, 0))} tone="blue" />
       </div>
       <div className="event-module-header">
         <div><strong>Event Films & Highlights</strong><small>Upload trailers, reels, teaser films and final edits.</small></div>
@@ -750,7 +755,7 @@ export default function EventStudioWorkspace({
     );
   };
 
-  const tabContent: Record<EventTab, () => JSX.Element> = {
+  const tabContent: Record<EventTab, () => ReactNode> = {
     settings: renderSettings,
     photos: renderPhotos,
     access: renderAccess,
@@ -803,8 +808,4 @@ function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: 
       <button className="btn-outline" onClick={onAction}>{actionLabel}</button>
     </div>
   );
-}
-
-function HardDriveIcon() {
-  return <CloudUpload size={17} />;
 }
