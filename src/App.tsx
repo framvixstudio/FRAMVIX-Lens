@@ -348,7 +348,6 @@ function Workspace() {
         </header>
 
         <main className="page-wrap">
-          <div className="local-banner"><ShieldCheck size={15} /><span><strong>Local-first mode</strong> · Events and uploaded files are stored in this browser only. Cloud sync and Live Connect are not active.</span><button onClick={() => navigate('/settings')}>Backup info <ArrowUpRight size={13} /></button></div>
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} />} />
