@@ -919,7 +919,9 @@ function CatEyePage({
   onOpenPhoto: (asset: MediaAsset) => void;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }) {
-  const [selectedEvent, setSelectedEvent] = useState(events[0]?.id ?? '');
+  const currentLocation = useLocation();
+  const requestedEventId = new URLSearchParams(currentLocation.search).get('event') ?? '';
+  const [selectedEvent, setSelectedEvent] = useState(requestedEventId || events[0]?.id || '');
   const [indexConsent, setIndexConsent] = useState(false);
   const [guestConsent, setGuestConsent] = useState(false);
   const [engineReady, setEngineReady] = useState(false);
@@ -939,8 +941,12 @@ function CatEyePage({
   const detectedFaces = indexedImages.reduce((total, item) => total + item.faceDescriptors.length, 0);
 
   useEffect(() => {
+    if (requestedEventId && events.some((eventItem) => eventItem.id === requestedEventId)) {
+      setSelectedEvent(requestedEventId);
+      return;
+    }
     if (events.length && !events.some((eventItem) => eventItem.id === selectedEvent)) setSelectedEvent(events[0].id);
-  }, [events, selectedEvent]);
+  }, [events, requestedEventId, selectedEvent]);
 
   const handleLoadEngine = async () => {
     setEngineLoading(true);
