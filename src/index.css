@@ -1255,3 +1255,7 @@ html, body { background: #e9eaf4; color: #20263d; }
   .client-filter-tabs button { font-size: 6px; padding: 0 6px; }
   .client-header-right > span:first-child { display: none; }
 }
+
+
+.share-local-preview-note { display: flex; align-items: flex-start; gap: 7px; margin-bottom: 12px; border: 1px solid rgba(214,153,84,.2); border-radius: 8px; padding: 8px 10px; color: #99754f; background: rgba(255,200,134,.12); font-size: 7px; line-height: 1.5; }
+.share-local-preview-note svg { flex: 0 0 auto; color: #bf8548; }
