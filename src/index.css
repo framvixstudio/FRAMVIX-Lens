@@ -1630,3 +1630,36 @@ html, body { background: #e9eaf4; color: #20263d; }
   .event-media-toolbar > .event-search { grid-column: auto; }
   .event-media-toolbar > .event-upload-button { width: 100%; }
 }
+
+
+/* Client gallery v2 interactions and guest registration */
+.client-event-folders { display: flex; overflow-x: auto; gap: 6px; margin: 19px 0 5px; padding: 4px 0; scrollbar-width: thin; }
+.client-event-folders button { display: inline-flex; min-height: 31px; flex: 0 0 auto; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 99px; padding: 0 10px; color: #897d6f; background: rgba(255,255,255,.38); font-size: 7px; font-weight: 750; cursor: pointer; }
+.client-event-folders button.is-active { border-color: rgba(177,124,74,.22); color: #995f31; background: #eee2d3; }
+.client-photo-watermark { position: absolute; right: 10px; bottom: 10px; z-index: 2; color: rgba(255,255,255,.72); font-size: 6px; font-weight: 900; letter-spacing: .19em; text-shadow: 0 1px 8px rgba(0,0,0,.7); pointer-events: none; }
+.client-viewer-media-inner { position: relative; display: grid; max-width: 100%; max-height: 100%; place-items: center; }
+.client-viewer-media-inner img, .client-viewer-media-inner video { display: block; max-width: 100%; max-height: calc(100vh - 195px); object-fit: contain; }
+.client-viewer-watermark { position: absolute; right: 14px; bottom: 14px; color: rgba(255,255,255,.58); font-size: 8px; font-weight: 900; letter-spacing: .24em; text-shadow: 0 1px 8px rgba(0,0,0,.6); pointer-events: none; }
+.client-selection-hint { border-top: 1px solid rgba(255,255,255,.08); padding: 8px 13px; color: #b49a7e; font-size: 7px; line-height: 1.5; text-align: center; }
+.client-viewer-actions button:disabled { opacity: .35; cursor: not-allowed; }
+.client-theme-modern .client-gallery-intro h2 { font-family: 'Manrope',sans-serif; font-size: clamp(25px,3vw,36px); font-weight: 850; }
+.client-theme-minimal .client-gallery-intro h2 { font-size: clamp(30px,3.8vw,44px); }
+.client-theme-luxury .client-gallery-shell { background: #eee9e1; }
+.client-shape-rounded .client-photo-card { border-radius: 10px; }
+.client-shape-square .client-photo-card { border-radius: 0; }
+.client-shape-rounded .client-cover { border-radius: 17px; }
+
+.guest-registration-form { display: flex; flex-direction: column; gap: 11px; margin-top: 16px; }
+.guest-registration-form label { display: flex; flex-direction: column; gap: 6px; color: #716050; font-size: 8px; font-weight: 800; }
+.guest-registration-form label > span { display: inline-flex; align-items: center; gap: 6px; }
+.guest-registration-form label > span svg { color: #ad794c; }
+.guest-registration-form input { min-height: 39px; border: 1px solid rgba(177,124,74,.2); border-radius: 3px; padding: 0 10px; color: #5c4d3f; background: rgba(255,255,255,.73); font-size: 8px; outline: 0; }
+.guest-registration-form input:focus { border-color: rgba(177,124,74,.5); box-shadow: 0 0 0 3px rgba(177,124,74,.07); }
+.guest-registration-form input::placeholder { color: #b2a394; }
+.guest-registration-form .guest-error { margin-top: 0; }
+.guest-registration-form .guest-search-button { margin-top: 2px; }
+@media (max-width: 760px) {
+  .client-event-folders { margin-top: 13px; }
+  .client-event-folders button { min-height: 29px; padding: 0 8px; font-size: 6px; }
+  .client-viewer-media-inner img, .client-viewer-media-inner video { max-height: calc(100vh - 215px); }
+}
