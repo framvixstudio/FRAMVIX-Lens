@@ -83,6 +83,7 @@ import {
   VIDEO_TYPES,
   DEFAULT_EVENT_SETTINGS,
   type EventStatus,
+  type EventGuest,
   type LensEvent,
   type MediaAsset,
   type WorkspaceSnapshot,
@@ -256,6 +257,38 @@ function Workspace() {
     notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
   }, [notify, refresh]);
 
+  const handleRegisterGuest = useCallback(async (eventId: string, guest: EventGuest) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) throw new Error('Event is no longer available.');
+    const guests = event.guests ?? [];
+    const duplicate = guests.some((item) => (guest.mobile && item.mobile === guest.mobile) || (guest.email && item.email.toLowerCase() === guest.email.toLowerCase()));
+    if (duplicate) throw new Error('This guest is already registered for the event.');
+    await saveEvent({ ...event, guests: [...guests, guest], updatedAt: new Date().toISOString() });
+    await refresh();
+    notify('Guest registered in this local preview.', 'info');
+  }, [notify, refresh, snapshot.events]);
+
+  const handleGalleryView = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, galleryViews: (event.galleryViews ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
+  const handleGuestSearchCount = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, guestSearches: (event.guestSearches ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
+  const handleGalleryDownload = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, downloadCount: (event.downloadCount ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
   const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
     await saveEvent(event);
     await refresh();
@@ -322,8 +355,8 @@ function Workspace() {
   if (location.pathname.startsWith('/g/') || location.pathname.startsWith('/guest/')) {
     return (
       <Routes>
-        <Route path="/g/:slug/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} />} />
-        <Route path="/guest/:slug/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} />} />
+        <Route path="/g/:slug/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} onView={handleGalleryView} onDownload={handleGalleryDownload} />} />
+        <Route path="/guest/:slug/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} onRegister={handleRegisterGuest} onSearch={handleGuestSearchCount} onDownload={handleGalleryDownload} />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );
