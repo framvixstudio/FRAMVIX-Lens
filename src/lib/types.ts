@@ -3,6 +3,25 @@ export type DownloadMode = 'disabled' | 'free' | 'client-only' | 'paid';
 export type GuestAccessMode = 'selfie-only' | 'all-photos' | 'selected-folders';
 export type GalleryTemplate = 'editorial' | 'luxury' | 'modern' | 'minimal' | 'floral';
 export type SelectionPhase = 'shortlist' | 'final' | 'locked';
+export type WatermarkPosition = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'center';
+
+export interface WatermarkSettings {
+  enabled: boolean;
+  text: string;
+  position: WatermarkPosition;
+  opacity: number;
+  sizePercent: number;
+  color: string;
+}
+
+export interface DriveFolderConnection {
+  folderId: string;
+  folderUrl: string;
+  folderName: string;
+  connectedAt: string;
+  lastSyncedAt?: string;
+  importedFileIds: string[];
+}
 
 export interface EventSettings {
   published: boolean;
@@ -94,6 +113,8 @@ export interface LensEvent {
   guests?: EventGuest[];
   galleryDesign?: Partial<GalleryDesign>;
   activityLog?: LensActivity[];
+  watermark?: Partial<WatermarkSettings>;
+  driveFolder?: DriveFolderConnection;
   galleryViews?: number;
   guestSearches?: number;
   downloadCount?: number;
@@ -153,6 +174,15 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
   guestRequirePhone: false,
   guestRequireEmail: false,
   selectionPhase: 'shortlist',
+};
+
+export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
+  enabled: false,
+  text: 'FRAMVIX STUDIO',
+  position: 'bottom-right',
+  opacity: 62,
+  sizePercent: 3.2,
+  color: '#ffffff',
 };
 
 export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
