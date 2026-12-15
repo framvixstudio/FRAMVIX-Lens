@@ -77,7 +77,7 @@ import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspac
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, uploadPhotoPreviewToCloud } from './lib/cloud-workspace';
+import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, uploadPhotoPreviewToCloud } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
@@ -431,8 +431,15 @@ function Workspace() {
 
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset);
+    if (authUserId && supabase) {
+      try {
+        await updateCloudMediaMetadata(authUserId, asset);
+      } catch (error) {
+        notify('Saved locally, but cloud media settings did not sync: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
     await refresh();
-  }, [refresh]);
+  }, [authUserId, notify, refresh]);
 
   const handleOpenCatEye = useCallback((eventId: string) => {
     navigate('/cateye?event=' + encodeURIComponent(eventId));
@@ -1424,11 +1431,11 @@ function SettingsPage({
   return (
     <>
       <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
-      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">LOCAL-FIRST STORAGE</div><h2>Your workspace lives here.</h2><p>Events and uploaded media are saved in this browser profile using IndexedDB. This keeps your original files off third-party storage during the first development milestone.</p></div><span className="settings-local-tag"><i /> ON THIS DEVICE</span></section>
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">HYBRID MEDIA STORAGE</div><h2>Previews travel. Originals stay safe.</h2><p>Events and compressed photo previews sync through FRAMVIX Lens private cloud storage. Original photos, videos and camera files stay in this browser until the Google Drive original-upload pipeline is connected.</p></div><span className="settings-local-tag"><i /> PRIVATE CLOUD + LOCAL</span></section>
       <div className="settings-metrics">
         <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
         <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
-        <div className="settings-stat"><span>MEDIA SIZE</span><strong>{formatBytes(mediaBytes)}</strong></div>
+        <div className="settings-stat"><span>LOCAL MEDIA SIZE</span><strong>{formatBytes(mediaBytes)}</strong></div>
         <div className="settings-stat"><span>BROWSER STORAGE USED</span><strong>{storage.usage ? formatBytes(storage.usage) : '—'}</strong></div>
       </div>
       <section className="panel settings-panel">
@@ -1439,13 +1446,14 @@ function SettingsPage({
         {storage.quota && <div className="quota-wrap"><div><span>Browser storage quota</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>Browser storage limits vary by browser and device. Keep regular ZIP backups.</small></div>}
       </section>
       <section className="panel settings-panel integration-panel">
-        <PanelHeader eyebrow="FUTURE CONNECTIONS" title="Service integrations" />
-        <IntegrationRow icon={ScanFace} title="CatEye AI" text="Local face detection and event-specific search." status="Available in preview" tone="available" />
-        <IntegrationRow icon={HardDrive} title="Google Drive" text="Private original-media storage through a separate Lens connection." status="Planned" />
+        <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
+        <IntegrationRow icon={ShieldCheck} title="Supabase Private Storage" text="Compressed photo previews and thumbnails, protected by studio membership policies." status="Connected" tone="available" />
+        <IntegrationRow icon={ScanFace} title="CatEye AI" text="Local face detection and event-specific search on this device." status="Available in preview" tone="available" />
+        <IntegrationRow icon={HardDrive} title="Google Drive" text="Private original RAW/JPEG/video storage and upload retry queue." status="Next milestone" />
         <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
         <IntegrationRow icon={Users} title="Client delivery" text="Secure guest links, private cloud galleries and client access." status="Planned" />
       </section>
-      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Important privacy note</strong><span>This is a local development workspace, not a cloud backup. Clearing browser data or changing browser profiles can remove access to these files. Keep backups outside this device.</span></div></div>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Original files are still local</strong><span>Compressed photo previews can sync across signed-in studio devices. Original photos/videos, guest selfies and face descriptors are not uploaded by this preview pipeline. Keep workspace ZIP backups until the Google Drive original-storage workflow is ready.</span></div></div>
     </>
   );
 }
