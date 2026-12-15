@@ -88,9 +88,9 @@ type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
 const primaryLinks = [
-  { label: 'Overview', to: '/', icon: Home },
-  { label: 'Events', to: '/events', icon: CalendarDays },
-  { label: 'Smart Galleries', to: '/galleries', icon: Images },
+  { label: 'Main Dashboard', to: '/', icon: Home },
+  { label: 'Events & QR', to: '/events', icon: CalendarDays },
+  { label: 'Client Galleries', to: '/galleries', icon: Images },
   { label: 'CatEye AI', to: '/cateye', icon: ScanFace },
 ];
 
@@ -251,11 +251,11 @@ function Workspace() {
     : location.pathname.startsWith('/galleries/')
       ? 'Gallery'
       : ({
-          '/': 'Overview',
-          '/events': 'Events',
-          '/galleries': 'Smart Galleries',
+          '/': 'Main Dashboard',
+          '/events': 'Events & QR',
+          '/galleries': 'Client Galleries',
           '/cateye': 'CatEye AI',
-          '/settings': 'Settings',
+          '/settings': 'Studio Settings',
         } as Record<string, string>)[location.pathname] ?? 'Workspace';
 
   if (!ready) {
@@ -329,14 +329,20 @@ function Workspace() {
       )}
 
       <div className="main-area">
+        <div className="plan-banner">
+          <div className="plan-banner-brand"><span>F</span><strong>FRAMVIX STUDIO</strong></div>
+          <div className="plan-banner-message"><strong>Studio workspace preview</strong><span>Local mode · Your event files stay on this browser</span></div>
+          <button onClick={() => navigate('/settings')}>Backup workspace <ArrowUpRight size={13} /></button>
+        </div>
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-btn mobile-menu-btn" onClick={() => setMobileMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
-            <div className="topbar-crumb"><span>FRAMVIX LENS</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div>
+            <div className="topbar-crumb"><span>STUDIO OVERVIEW</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div>
           </div>
           <div className="topbar-right">
-            <div className="private-pill"><span /> PRIVATE WORKSPACE</div>
+            <button className="top-tool-button" onClick={() => navigate('/cateye')}><ScanFace size={15} /> CatEye AI</button>
             <button className="icon-btn top-refresh" onClick={handleRefresh} title="Refresh workspace" aria-label="Refresh workspace"><RefreshCw size={16} /></button>
+            <button className="top-tool-button top-settings-button" onClick={() => navigate('/settings')}><Settings2 size={15} /> Studio Settings</button>
             <div className="top-avatar">F</div>
           </div>
         </header>
@@ -433,38 +439,67 @@ function DashboardPage({
   onOpenPhoto: (asset: MediaAsset) => void;
 }) {
   const navigate = useNavigate();
+  const totalPhotos = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
+  const activeEvents = events.filter((event) => event.status !== 'archived').length;
+  const activeGalleries = events.filter((event) => media.some((asset) => asset.eventId === event.id) || event.galleryEnabled).length;
+  const indexedPhotos = media.filter((asset) => Boolean(asset.faceIndexedAt)).length;
+  const favourites = media.filter((asset) => asset.favorite).length;
   const totalBytes = media.reduce((sum, asset) => sum + asset.size, 0);
-  const faceIndexed = media.filter((asset) => asset.faceIndexedAt).length;
-  const recentEvents = [...events].filter((event) => event.status !== 'archived').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
-  const recentMedia = [...media].slice(0, 5);
   const upcoming = events.filter((event) => new Date(event.date + 'T23:59:59').getTime() >= Date.now() && event.status !== 'archived').length;
+  const awaitingAI = media.filter((asset) => asset.mimeType.startsWith('image/') && !asset.faceIndexedAt).length;
+  const recentEvents = [...events].filter((event) => event.status !== 'archived').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const recentMedia = [...media].slice(0, 5);
 
   return (
     <>
-      <section className="hero-panel">
-        <div className="hero-topline"><span><Aperture size={14} /> THE FRAMVIX STUDIO WORKSPACE</span><span className="hero-version">LENS / 01</span></div>
-        <div className="hero-copy">
-          <div className="hero-kicker">GOOD TO SEE YOU AGAIN</div>
-          <h1>Make room for<br /><em>the moments.</em></h1>
-          <p>Your studio, your events, your photographs — organised in one beautifully simple workspace.</p>
-          <div className="hero-actions"><PrimaryButton onClick={onNew}><Plus size={16} /> Create new event</PrimaryButton><button className="btn-hero-quiet" onClick={() => navigate('/galleries')}>Explore galleries <ArrowRight size={15} /></button></div>
+      <section className="dashboard-welcome">
+        <div>
+          <div className="eyebrow"><Aperture size={13} /> YOUR STUDIO AT A GLANCE</div>
+          <h1>Studio Overview</h1>
+          <p>Welcome back to FRAMVIX Studio. Here's what's happening across your events and galleries.</p>
         </div>
-        <div className="hero-orbit" aria-hidden="true"><div className="orbit-ring orbit-ring-outer" /><div className="orbit-ring orbit-ring-mid" /><div className="orbit-ring orbit-ring-inner" /><div className="orbit-center"><Aperture size={47} strokeWidth={1.1} /></div><span className="orbit-caption">CAPTURE / CURATE / DELIVER</span></div>
-        <div className="hero-corner">FRAMVIX<br />STUDIO</div>
+        <div className="welcome-actions">
+          <button className="btn-outline" onClick={() => navigate('/cateye')}><ScanFace size={15} /> Start AI discovery</button>
+          <PrimaryButton onClick={onNew}><Plus size={16} /> Create new event</PrimaryButton>
+        </div>
       </section>
 
-      <div className="stats-grid">
-        <MetricCard icon={CalendarDays} label="Total events" value={String(events.length).padStart(2, '0')} helper={upcoming + ' upcoming'} tone="copper" />
-        <MetricCard icon={Images} label="Photos & videos" value={media.length.toLocaleString('en-IN')} helper="Stored in this browser" tone="ivory" />
-        <MetricCard icon={ScanFace} label="AI indexed files" value={faceIndexed.toLocaleString('en-IN')} helper="CatEye event indexing" tone="violet" />
-        <MetricCard icon={HardDrive} label="Local media size" value={formatBytes(totalBytes)} helper="Browser storage usage" tone="blue" />
+      <div className="stats-grid stats-grid-main">
+        <MetricCard icon={CalendarDays} label="Total Events" value={String(events.length)} helper={activeEvents + ' active in workspace'} tone="copper" />
+        <MetricCard icon={Images} label="Total Photos" value={totalPhotos.toLocaleString('en-IN')} helper={media.length.toLocaleString('en-IN') + ' photos & videos'} tone="ivory" />
+        <MetricCard icon={FolderOpen} label="Client Galleries" value={String(activeGalleries)} helper="Event collections created" tone="violet" />
+        <MetricCard icon={ScanFace} label="AI Indexed Photos" value={indexedPhotos.toLocaleString('en-IN')} helper="CatEye event index" tone="blue" />
       </div>
 
-      <div className="dashboard-grid">
+      <section className="dashboard-section">
+        <div className="section-title-row">
+          <div><div className="eyebrow">STUDIO OPERATIONS</div><h2>Media & activity</h2></div>
+          <button className="text-action" onClick={() => navigate('/settings')}>Storage details <ArrowUpRight size={14} /></button>
+        </div>
+        <div className="operations-grid">
+          <div className="operation-card operation-upcoming">
+            <div className="operation-card-top"><span className="operation-label">UPCOMING EVENTS</span><CalendarDays size={16} /></div>
+            <div className="operation-value">{upcoming}</div>
+            <div className="operation-foot"><span>Scheduled shoots in your workspace</span><span className="operation-spark">↗</span></div>
+          </div>
+          <div className="operation-card operation-ai">
+            <div className="operation-card-top"><span className="operation-label">PHOTOS TO INDEX</span><ScanFace size={16} /></div>
+            <div className="operation-value">{awaitingAI.toLocaleString('en-IN')}</div>
+            <div className="operation-foot"><span>Images waiting for CatEye AI</span><button onClick={() => navigate('/cateye')}>Open AI <ArrowUpRight size={12} /></button></div>
+          </div>
+          <div className="operation-card operation-favourites">
+            <div className="operation-card-top"><span className="operation-label">FAVOURITE FRAMES</span><Heart size={16} /></div>
+            <div className="operation-value">{favourites.toLocaleString('en-IN')}</div>
+            <div className="operation-foot"><span>{formatBytes(totalBytes)} media stored locally</span><button onClick={() => navigate('/galleries')}>View galleries <ArrowUpRight size={12} /></button></div>
+          </div>
+        </div>
+      </section>
+
+      <div className="dashboard-grid dashboard-grid-gallery">
         <section className="panel events-panel">
-          <PanelHeader eyebrow="YOUR STUDIO SCHEDULE" title="Recent events" action={<button className="text-action" onClick={() => navigate('/events')}>View all <ArrowUpRight size={14} /></button>} />
+          <PanelHeader eyebrow="EVENT MANAGEMENT" title="Recent Events" action={<button className="text-action" onClick={() => navigate('/events')}>View all <ArrowUpRight size={14} /></button>} />
           {recentEvents.length === 0 ? (
-            <EmptyState icon={CalendarDays} title="Your first event starts here" text="Create an event, add its details and upload the photographs when they are ready." action={<PrimaryButton onClick={onNew}><Plus size={15} /> Create event</PrimaryButton>} />
+            <EmptyState icon={CalendarDays} title="No events created yet" text="Create your first wedding, engagement or studio event. Your event workspace will appear here." action={<PrimaryButton onClick={onNew}><Plus size={15} /> Create event</PrimaryButton>} />
           ) : (
             <div className="recent-event-list">
               {recentEvents.map((event) => {
@@ -483,18 +518,18 @@ function DashboardPage({
         </section>
 
         <section className="panel quick-panel">
-          <PanelHeader eyebrow="YOUR DAILY TOOLS" title="Studio shortcuts" />
-          <QuickAction icon={CalendarDays} title="Manage events" text="Create, edit and organise shoots." onClick={() => navigate('/events')} tone="copper" />
-          <QuickAction icon={Images} title="Smart galleries" text="Browse, favourite and export photos." onClick={() => navigate('/galleries')} tone="ivory" />
+          <PanelHeader eyebrow="STUDIO SHORTCUTS" title="Quick Tools" />
+          <QuickAction icon={CalendarDays} title="Events & QR" text="Organise shoots and event details." onClick={() => navigate('/events')} tone="copper" />
+          <QuickAction icon={Images} title="Client Galleries" text="Browse and prepare media collections." onClick={() => navigate('/galleries')} tone="ivory" />
           <QuickAction icon={ScanFace} title="CatEye AI" text="Find event photographs by selfie." onClick={() => navigate('/cateye')} tone="violet" />
-          <div className="privacy-footnote"><ShieldCheck size={14} /> Your media stays in this browser workspace.</div>
+          <div className="privacy-footnote"><ShieldCheck size={14} /> Private local workspace · No cloud sync active.</div>
         </section>
       </div>
 
       <section className="panel recent-media-panel">
-        <PanelHeader eyebrow="LATEST ADDED" title="Recent media" action={<button className="text-action" onClick={() => navigate('/galleries')}>Open galleries <ArrowUpRight size={14} /></button>} />
+        <PanelHeader eyebrow="LATEST ADDED" title="Recent Media" action={<button className="text-action" onClick={() => navigate('/galleries')}>Open galleries <ArrowUpRight size={14} /></button>} />
         {recentMedia.length === 0 ? (
-          <div className="media-empty"><div className="media-empty-icon"><FileImage size={23} /></div><strong>No photographs yet</strong><span>Open an event and upload your first set of images.</span></div>
+          <div className="media-empty"><div className="media-empty-icon"><FileImage size={23} /></div><strong>Your photo library starts here</strong><span>Open an event and upload your first photographs.</span></div>
         ) : (
           <div className="recent-media-strip">
             {recentMedia.map((asset) => <MediaThumb key={asset.id} asset={asset} onClick={() => onOpenPhoto(asset)} compact />)}
