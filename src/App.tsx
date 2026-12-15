@@ -26,7 +26,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Upload,
   Users,
   Wifi,
   X,
