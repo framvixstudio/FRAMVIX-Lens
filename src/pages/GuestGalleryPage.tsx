@@ -9,6 +9,25 @@ const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/m
 
 type Props = { events: LensEvent[]; media: MediaAsset[] };
 
+function GuestResultCard({ asset, distance, onDownload }: { asset: MediaAsset; distance: number; onDownload: () => void }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  return (
+    <article className="guest-result-card">
+      {url && <img src={url} alt={asset.name} />}
+      <div>
+        <strong>{asset.name}</strong>
+        <span>Match distance {distance.toFixed(3)}</span>
+        {asset && onDownload && <button onClick={onDownload}><CheckCircle2 size={13} /> Download photo</button>}
+      </div>
+    </article>
+  );
+}
+
 export default function GuestGalleryPage({ events, media }: Props) {
   const { token = '' } = useParams();
   const event = events.find((item) => item.guestShareToken === token && item.guestShareEnabled);
@@ -107,10 +126,9 @@ export default function GuestGalleryPage({ events, media }: Props) {
         {results.length > 0 && (
           <section className="guest-matches">
             <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{results.length} moment{results.length === 1 ? '' : 's'} found.</h2><p>Please review the photos. Face matching may include incorrect or missed results.</p></div>
-            <div className="guest-result-grid">{results.map(({ asset, distance }) => {
-              const url = URL.createObjectURL(asset.blob);
-              return <article key={asset.id}><img src={url} alt={asset.name} onLoad={() => URL.revokeObjectURL(url)} /><div><strong>{asset.name}</strong><span>Match distance {distance.toFixed(3)}</span>{event.guestDownloadsEnabled && <button onClick={() => download(asset)}> <CheckCircle2 size={13} /> Download photo</button>}</div></article>;
-            })}</div>
+            <div className="guest-result-grid">{results.map(({ asset, distance }) => (
+              <GuestResultCard key={asset.id} asset={asset} distance={distance} onDownload={() => download(asset)} />
+            ))}</div>
           </section>
         )}
         <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your privacy matters.</strong><span>This search is restricted to one event. Your selfie is not retained. Matches are suggestions, not identity verification.</span></div></div>
