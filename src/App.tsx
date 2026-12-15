@@ -79,6 +79,7 @@ import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, uploadPhotoPreviewToCloud } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
+import { downloadWatermarkedAsset } from './lib/watermark';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
 import EventStudioWorkspace from './components/EventStudioWorkspace';
@@ -90,10 +91,12 @@ import {
   VIDEO_TYPES,
   DEFAULT_EVENT_SETTINGS,
   DEFAULT_GALLERY_DESIGN,
+  DEFAULT_WATERMARK_SETTINGS,
   type EventStatus,
   type EventGuest,
   type LensEvent,
   type MediaAsset,
+  type WatermarkSettings,
   type WorkspaceSnapshot,
 } from './lib/types';
 
@@ -156,6 +159,8 @@ function Workspace() {
           clientShareEnabled: localEvent.clientShareEnabled,
           guestShareEnabled: localEvent.guestShareEnabled,
           coverMediaId: localEvent.coverMediaId,
+          watermark: cloudEvent.watermark ?? localEvent.watermark,
+          driveFolder: cloudEvent.driveFolder ?? localEvent.driveFolder,
         };
       });
       next = {
@@ -337,7 +342,7 @@ function Workspace() {
 
       const message = assets.length + ' file(s) saved locally.' +
         (cloudUploaded ? ' ' + cloudUploaded + ' photo preview(s) synced to private cloud.' : '') +
-        (videos ? ' ' + videos + ' video(s) remain local until Drive upload is ready.' : '') +
+        (videos ? ' ' + videos + ' video(s) saved in this browser; their source files remain in Google Drive.' : '') +
         (cloudFailed ? ' ' + cloudFailed + ' photo preview(s) could not sync; local copies are safe.' : '') +
         (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : '');
       notify(message, cloudFailed || rejected ? 'info' : 'success');
@@ -643,6 +648,7 @@ function Workspace() {
           onClose={() => setSelectedPhoto(null)}
           onFavorite={handleFavorite}
           onDelete={handleDeletePhoto}
+          watermark={snapshot.events.find((item) => item.id === selectedPhoto.eventId)?.watermark}
         />
       )}
 
@@ -1086,7 +1092,7 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, onClose, onFavorite, onDelete }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void }) {
+function PhotoViewer({ asset, onClose, onFavorite, onDelete, watermark }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; watermark?: Partial<WatermarkSettings> }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(asset.blob);
@@ -1101,7 +1107,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete }: { asset: MediaAss
       <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
         <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
         <div className="viewer-stage">{url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}</div>
-        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> Stored locally</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => downloadBlob(asset.blob, asset.name)}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
+        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> Stored locally</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...watermark }).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
       </section>
     </div>
   );
