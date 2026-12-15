@@ -40,11 +40,15 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   );
   const imageCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
 
-  const update = async (kind: 'client' | 'guest', mode: 'create' | 'toggle' | 'rotate') => {
+  const update = async (kind: 'client' | 'guest', mode: 'create' | 'toggle' | 'rotate' | 'downloads') => {
     setBusy(kind);
     try {
       const next = { ...event };
-      if (kind === 'client') {
+      if (kind === 'client' && mode === 'downloads') {
+        next.clientDownloadsEnabled = next.clientDownloadsEnabled === false;
+      } else if (kind === 'guest' && mode === 'downloads') {
+        next.guestDownloadsEnabled = !next.guestDownloadsEnabled;
+      } else if (kind === 'client') {
         if (mode === 'create' || mode === 'rotate' || !next.clientShareToken) {
           next.clientShareToken = createShareToken();
           next.clientShareEnabled = true;
@@ -111,6 +115,8 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
               <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} /> {copied === kind ? 'Copied' : 'Copy link'}</button>
               <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR code</button>
               <button className="btn-outline" onClick={() => whatsappLink(kind)}><Smartphone size={13} /> WhatsApp</button>
+              <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
+              <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'downloads')}>Downloads {(isClient ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : 'Enable'}</button>
               <button className="btn-outline btn-danger-outline" disabled={busy === kind} onClick={() => update(kind, 'rotate')}><RefreshCw size={13} /> Regenerate</button>
             </div>
@@ -141,6 +147,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           {renderAccess('client')}
           {renderAccess('guest')}
         </div>
+        <div className="share-cover-row"><label htmlFor="gallery-cover">Client gallery cover</label><select id="gallery-cover" value={event.coverMediaId ?? ''} onChange={(change) => onSave({ ...event, coverMediaId: change.target.value || undefined })}><option value="">Use first event photo</option>{media.filter((asset) => asset.mimeType.startsWith('image/')).map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></div>
         <div className="share-security-note"><ShieldCheck size={14} /><span>Regenerating a link invalidates the previous local token. In production, links will be hashed server-side, revocable and backed by private media storage.</span></div>
       </div>
 
