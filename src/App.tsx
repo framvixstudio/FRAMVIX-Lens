@@ -75,6 +75,7 @@ import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/f
 import ShareAccessPanel from './components/ShareAccessPanel';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
+import EventStudioWorkspace from './components/EventStudioWorkspace';
 import {
   createId,
   formatBytes,
@@ -246,6 +247,21 @@ function Workspace() {
     notify('Event sharing settings updated.');
   }, [notify, refresh]);
 
+  const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
+    await saveEvent(event);
+    await refresh();
+    notify(action + ' saved.');
+  }, [notify, refresh]);
+
+  const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
+    await saveMedia(asset);
+    await refresh();
+  }, [refresh]);
+
+  const handleOpenCatEye = useCallback((eventId: string) => {
+    navigate('/cateye?event=' + encodeURIComponent(eventId));
+  }, [navigate]);
+
   const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
     if (!window.confirm('Delete "' + asset.name + '" from this browser workspace?')) return;
     await deleteMedia(asset.id);
@@ -389,7 +405,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} />} />
-            <Route path="/events/:id" element={<EventDetailPage events={snapshot.events} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onShareUpdate={handleShareUpdate} />} />
+            <Route path="/events/:id" element={<EventStudioWorkspace event={snapshot.events.find((item) => item.id === location.pathname.split('/').pop()) ?? snapshot.events[0]} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
@@ -658,86 +674,6 @@ function EventsPage({
           })}
         </div>
       )}
-    </>
-  );
-}
-
-function EventDetailPage({
-  events,
-  media,
-  uploading,
-  onEdit,
-  onUpload,
-  onOpenPhoto,
-  onExport,
-  onDeleteEvent,
-  onShareUpdate,
-}: {
-  events: LensEvent[];
-  media: MediaAsset[];
-  uploading: boolean;
-  onEdit: (event: LensEvent) => void;
-  onUpload: (eventId: string, files: FileList | File[]) => void;
-  onOpenPhoto: (asset: MediaAsset) => void;
-  onExport: (event: LensEvent) => void;
-  onDeleteEvent: (event: LensEvent) => void;
-  onShareUpdate: (event: LensEvent) => Promise<void>;
-}) {
-  const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const event = events.find((item) => item.id === id);
-  const assets = media.filter((asset) => asset.eventId === id);
-  const images = assets.filter((asset) => asset.mimeType.startsWith('image/')).length;
-  const videos = assets.length - images;
-
-  if (!event) return <div className="panel"><EmptyState icon={FolderOpen} title="Event not found" text="This event is not part of the current browser workspace." action={<PrimaryButton onClick={() => navigate('/events')}>Back to events</PrimaryButton>} /></div>;
-
-  const handleUpload = (eventTarget: ChangeEvent<HTMLInputElement>) => {
-    if (eventTarget.target.files) onUpload(id, eventTarget.target.files);
-    eventTarget.target.value = '';
-  };
-
-  return (
-    <>
-      <button className="back-link" onClick={() => navigate('/events')}><ArrowLeft size={14} /> All events</button>
-      <section className="event-detail-hero">
-        <div className="event-detail-art"><Aperture size={70} strokeWidth={1} /><span>FRAMVIX / {event.type.toUpperCase()}</span></div>
-        <div className="event-detail-info">
-          <div className="event-detail-overline"><span>{event.type}</span><StatusBadge status={event.status} /></div>
-          <h1>{event.name}</h1>
-          <div className="event-detail-meta"><span><CalendarDays size={14} /> {formatDate(event.date)}</span><span><UserRound size={14} /> {event.clientName || 'Client not added'}</span><span><Info size={14} /> {event.venue || 'Venue not added'}</span></div>
-          <p>{event.notes || 'No event notes yet. Add a short brief, shoot instructions or delivery reminder.'}</p>
-        </div>
-        <div className="event-detail-actions">
-          <button className="btn-outline" onClick={() => onEdit(event)}><Pencil size={15} /> Edit</button>
-          <button className="btn-outline btn-danger-outline" onClick={() => onDeleteEvent(event)}><Trash2 size={15} /></button>
-        </div>
-      </section>
-
-      <div className="event-stats-row">
-        <div><span>MEDIA FILES</span><strong>{assets.length}</strong></div>
-        <div><span>PHOTOGRAPHS</span><strong>{images}</strong></div>
-        <div><span>VIDEOS</span><strong>{videos}</strong></div>
-        <div><span>FAVOURITES</span><strong>{assets.filter((asset) => asset.favorite).length}</strong></div>
-      </div>
-
-      <ShareAccessPanel event={event} media={assets} onSave={onShareUpdate} />
-
-      <section className="panel event-media-panel">
-        <PanelHeader eyebrow="EVENT CONTENT" title="Event media" action={
-          <div className="panel-actions">
-            {assets.length > 0 && <button className="btn-outline" onClick={() => onExport(event)}><Download size={14} /> Export ZIP</button>}
-            <label className={'btn-primary upload-label' + (uploading ? ' is-loading' : '')} htmlFor="event-media-upload"><Upload size={15} />{uploading ? 'Adding files…' : 'Upload media'}<input id="event-media-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" multiple disabled={uploading} onChange={handleUpload} /></label>
-          </div>
-        } />
-        <div className="media-panel-subtitle"><span>Original files stay in this browser workspace.</span><span>{assets.length} file(s)</span></div>
-        {assets.length === 0 ? (
-          <div className="event-media-empty"><div className="upload-drop-icon"><Upload size={22} /></div><strong>Start this event's photo collection</strong><p>Add the edited photographs and videos. They'll stay organised under this event.</p><label className="btn-primary upload-label" htmlFor="event-media-upload"><Upload size={15} /> Choose files<input id="event-media-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" multiple onChange={handleUpload} /></label></div>
-        ) : (
-          <MediaGrid assets={assets} onOpen={onOpenPhoto} />
-        )}
-      </section>
-      <div className="event-bottom-note"><ShieldCheck size={15} /><span>Face indexing is a separate opt-in action inside CatEye AI. No face data is generated until you start it.</span><button onClick={() => navigate('/cateye')}>Open CatEye AI <ArrowUpRight size={13} /></button></div>
     </>
   );
 }
