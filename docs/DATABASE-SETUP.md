@@ -40,7 +40,7 @@ Use private buckets; do not make event originals public. The draft defines:
 - \`lens-originals\`: private original photo/video objects.
 - \`lens-previews\`: private, optimized gallery previews.
 
-Storage object paths begin with the authenticated owner UUID and include event/media IDs. Client and guest pages receive short-lived signed URLs only after server-side token validation. The app's media metadata keeps a storage-provider field so a future FRAMVIX Google Drive integration can be added without reshaping the event/gallery model.
+Full-resolution originals are stored in the FRAMVIX-owned Google Drive account. OAuth refresh tokens remain server-side only. Supabase stores private, optimized gallery previews in `lens-previews`; its object paths begin with the authenticated owner UUID and include event/media IDs. Client and guest pages receive short-lived signed preview URLs only after server-side token validation. The `storage_provider` field keeps the media model flexible if an alternative originals provider is needed later.
 
 ## Edge Functions required before real online sharing
 
