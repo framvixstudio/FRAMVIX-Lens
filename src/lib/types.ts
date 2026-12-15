@@ -30,6 +30,7 @@ export interface MediaAsset {
   createdAt: string;
   favorite: boolean;
   clientSelected?: boolean;
+  clientFavourited?: boolean;
   faceDescriptors: number[][];
   faceIndexedAt?: string;
   blob: Blob;
