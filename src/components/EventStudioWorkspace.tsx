@@ -1,0 +1,820 @@
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  Activity,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  Aperture,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CircleAlert,
+  CloudUpload,
+  Copy,
+  Download,
+  Eye,
+  FileImage,
+  FileVideo,
+  Filter,
+  Folder,
+  FolderPlus,
+  Grid2X2,
+  Heart,
+  Images,
+  Link2,
+  Lock,
+  Mail,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  QrCode,
+  RefreshCw,
+  ScanFace,
+  Search,
+  Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserRound,
+  Users,
+  Video,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import type {
+  DownloadMode,
+  EventFolder,
+  EventGuest,
+  EventSettings,
+  GalleryDesign,
+  GuestAccessMode,
+  LensActivity,
+  LensEvent,
+  MediaAsset,
+  SelectionPhase,
+} from '../lib/types';
+import {
+  DEFAULT_EVENT_SETTINGS,
+  DEFAULT_GALLERY_DESIGN,
+  createId,
+  formatBytes,
+  formatDate,
+} from '../lib/types';
+import ShareAccessPanel from './ShareAccessPanel';
+
+type EventTab =
+  | 'settings'
+  | 'photos'
+  | 'access'
+  | 'cover'
+  | 'face'
+  | 'videos'
+  | 'selections'
+  | 'sharing'
+  | 'analytics';
+
+type Props = {
+  event: LensEvent;
+  media: MediaAsset[];
+  uploading: boolean;
+  onEdit: (event: LensEvent) => void;
+  onUpdate: (event: LensEvent, action?: string) => Promise<void>;
+  onUpload: (eventId: string, files: FileList | File[]) => void;
+  onOpenPhoto: (asset: MediaAsset) => void;
+  onSaveMedia: (asset: MediaAsset) => Promise<void>;
+  onFavorite: (asset: MediaAsset) => void;
+  onDeleteMedia: (asset: MediaAsset) => void;
+  onExport: (event: LensEvent) => void;
+  onDeleteEvent: (event: LensEvent) => void;
+  onOpenCatEye: (eventId: string) => void;
+};
+
+const tabs: Array<{ id: EventTab; label: string; icon: LucideIcon }> = [
+  { id: 'settings', label: 'Basic Settings', icon: SlidersHorizontal },
+  { id: 'photos', label: 'Photos & Folders', icon: Images },
+  { id: 'access', label: 'Access Details', icon: Users },
+  { id: 'cover', label: 'Cover Page & Themes', icon: Aperture },
+  { id: 'face', label: 'Face Search', icon: ScanFace },
+  { id: 'videos', label: 'Videos', icon: Video },
+  { id: 'selections', label: 'Selections', icon: CheckCircle2 },
+  { id: 'sharing', label: 'Share QR & Links', icon: QrCode },
+  { id: 'analytics', label: 'Activity & Analytics', icon: Activity },
+];
+
+function makeActivity(action: string, details: string): LensActivity {
+  return { id: createId('activity'), action, actor: 'FRAMVIX Studio', details, createdAt: new Date().toISOString() };
+}
+
+function toggleValue(value: boolean) {
+  return value ? 'On' : 'Off';
+}
+
+function EventToggle({
+  icon: Icon,
+  title,
+  description,
+  value,
+  onChange,
+  tone = 'orange',
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  tone?: string;
+}) {
+  return (
+    <div className="event-toggle-row">
+      <span className={'event-toggle-icon tone-' + tone}><Icon size={17} /></span>
+      <span className="event-toggle-copy"><strong>{title}</strong><small>{description}</small></span>
+      <button
+        type="button"
+        className={'lens-switch' + (value ? ' is-on' : '')}
+        role="switch"
+        aria-checked={value}
+        aria-label={title + ' ' + toggleValue(value)}
+        onClick={() => onChange(!value)}
+      ><i /></button>
+    </div>
+  );
+}
+
+function EventField({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  placeholder,
+  min,
+  max,
+}: {
+  label: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  type?: string;
+  placeholder?: string;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <label className="event-field">
+      <span>{label}</span>
+      <input type={type} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} min={min} max={max} />
+    </label>
+  );
+}
+
+function EventSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <label className="event-field">
+      <span>{label}</span>
+      <span className="event-select-wrap">
+        <select value={value} onChange={(event) => onChange(event.target.value)}>
+          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ChevronDown size={14} />
+      </span>
+    </label>
+  );
+}
+
+function EventMetric({ icon: Icon, label, value, tone = 'orange' }: { icon: LucideIcon; label: string; value: string | number; tone?: string }) {
+  return <div className="event-workspace-metric"><span className={'event-metric-icon tone-' + tone}><Icon size={17} /></span><div><small>{label}</small><strong>{value}</strong></div></div>;
+}
+
+function LocalMediaCard({
+  asset,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  asset: MediaAsset;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+  onOpen: () => void;
+}) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  const video = asset.mimeType.startsWith('video/');
+  return (
+    <article className={'event-media-tile' + (selected ? ' is-selected' : '')}>
+      <button className="event-media-tile-preview" onClick={onOpen} title={asset.name}>
+        {url && (video ? <video src={url} muted preload="metadata" /> : <img src={url} loading="lazy" alt={asset.name} />)}
+        {video && <span className="event-media-video-tag"><PlayIcon /> VIDEO</span>}
+        <span className="event-media-open"><Eye size={14} /> Preview</span>
+      </button>
+      <label className="event-media-check"><input type="checkbox" checked={selected} onChange={(change) => onSelect(change.target.checked)} /><span /></label>
+      <div className="event-media-tile-meta">
+        <strong title={asset.name}>{asset.name}</strong>
+        <small>{formatBytes(asset.size)} · {asset.folderId ? 'In folder' : 'Unsorted'}</small>
+      </div>
+    </article>
+  );
+}
+
+function PlayIcon() {
+  return <FileVideo size={12} />;
+}
+
+function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!cover) {
+      setUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(cover.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [cover]);
+  const templateClass = 'cover-preview-frame cover-template-' + design.template;
+  return (
+    <div className={templateClass} style={{ backgroundColor: design.backgroundColor, ['--cover-accent' as string]: design.accentColor }}>
+      {url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
+      <div className="cover-preview-overlay" style={{ opacity: design.coverOverlay / 100 }} />
+      <div className="cover-preview-inner">
+        {design.showLogo && <span className="cover-preview-logo">FRAMVIX <i /> STUDIO</span>}
+        <span className="cover-preview-eyebrow">A STORY CAPTURED WITH CARE</span>
+        <strong>{design.coverTitle || event.clientName || event.name}</strong>
+        <span className="cover-preview-subtitle">{design.subtitle}</span>
+        <span className="cover-preview-meta">{design.showDate && formatDate(event.date)}{design.showDate && design.showVenue && event.venue ? ' · ' : ''}{design.showVenue ? event.venue : ''}</span>
+        <span className="cover-preview-button">{design.buttonLabel}</span>
+      </div>
+      <span className="cover-preview-device">LIVE PREVIEW · WEB</span>
+    </div>
+  );
+}
+
+export default function EventStudioWorkspace({
+  event,
+  media,
+  uploading,
+  onEdit,
+  onUpdate,
+  onUpload,
+  onOpenPhoto,
+  onSaveMedia,
+  onFavorite,
+  onDeleteMedia,
+  onExport,
+  onDeleteEvent,
+  onOpenCatEye,
+}: Props) {
+  const [tab, setTab] = useState<EventTab>('settings');
+  const [query, setQuery] = useState('');
+  const [folderFilter, setFolderFilter] = useState('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [guestQuery, setGuestQuery] = useState('');
+  const [guestFilter, setGuestFilter] = useState<'all' | 'selection' | 'guest' | 'admin'>('all');
+  const [guestName, setGuestName] = useState('');
+  const [guestMobile, setGuestMobile] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestRole, setGuestRole] = useState<'guest' | 'admin'>('guest');
+  const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => ({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
+  const [designSaved, setDesignSaved] = useState(true);
+  const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
+  const [showMoreSettings, setShowMoreSettings] = useState(false);
+
+  const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
+  const folders = event.folders ?? [];
+  const guests = event.guests ?? [];
+  const assets = media.filter((asset) => asset.eventId === event.id && !asset.isHidden);
+  const photos = assets.filter((asset) => asset.mimeType.startsWith('image/'));
+  const videos = assets.filter((asset) => asset.mimeType.startsWith('video/'));
+  const shortlisted = assets.filter((asset) => asset.clientFavourited);
+  const finalSelection = assets.filter((asset) => asset.clientSelected);
+  const indexedPhotos = photos.filter((asset) => asset.faceIndexedAt);
+  const sortedFolders = [...folders].sort((a, b) => a.sortOrder - b.sortOrder);
+  const selectionCount = finalSelection.length;
+  const filteredAssets = useMemo(() => assets.filter((asset) => {
+    const matchesQuery = asset.name.toLowerCase().includes(query.toLowerCase().trim());
+    const matchesFolder = folderFilter === 'all' || (folderFilter === 'unsorted' ? !asset.folderId : asset.folderId === folderFilter);
+    return matchesQuery && matchesFolder;
+  }), [assets, folderFilter, query]);
+  const filteredGuests = guests.filter((guest) => {
+    const search = guestQuery.toLowerCase().trim();
+    const matchesQuery = !search || [guest.name, guest.mobile, guest.email].some((value) => value.toLowerCase().includes(search));
+    const matchesFilter = guestFilter === 'all'
+      || (guestFilter === 'selection' && guest.accessMode === 'selected-folders')
+      || (guestFilter === 'guest' && guest.role === 'guest')
+      || (guestFilter === 'admin' && guest.role === 'admin');
+    return matchesQuery && matchesFilter;
+  });
+  const cover = media.find((asset) => asset.id === event.coverMediaId && asset.mimeType.startsWith('image/')) ?? photos[0];
+
+  useEffect(() => {
+    setDesignDraft({
+      ...DEFAULT_GALLERY_DESIGN,
+      ...event.galleryDesign,
+      coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name,
+      welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage,
+    });
+    setDesignSaved(true);
+    setSelectedIds([]);
+    setTab('settings');
+  }, [event.id]);
+
+  const save = async (patch: Partial<LensEvent>, action: string, details: string) => {
+    const activityLog = [makeActivity(action, details), ...(event.activityLog ?? [])].slice(0, 100);
+    await onUpdate({ ...event, ...patch, activityLog, updatedAt: new Date().toISOString() }, action);
+  };
+
+  const updateSettings = (patch: Partial<EventSettings>, action = 'Event settings updated') => {
+    void save({ settings: { ...settings, ...patch } }, action, Object.entries(patch).map(([key, value]) => key + ': ' + String(value)).join(', '));
+  };
+
+  const updateGuest = (guestId: string, patch: Partial<EventGuest>) => {
+    const nextGuests = guests.map((guest) => guest.id === guestId ? { ...guest, ...patch } : guest);
+    void save({ guests: nextGuests }, 'Guest access updated', 'Updated permissions for ' + (guests.find((guest) => guest.id === guestId)?.name ?? 'guest'));
+  };
+
+  const addGuest = (formEvent: FormEvent<HTMLFormElement>) => {
+    formEvent.preventDefault();
+    if (!guestName.trim()) return;
+    const guest: EventGuest = {
+      id: createId('guest'),
+      name: guestName.trim(),
+      mobile: guestMobile.trim(),
+      email: guestEmail.trim(),
+      role: guestRole,
+      adminAccess: guestRole === 'admin',
+      screenshotAllowed: false,
+      downloadAllowed: guestRole === 'admin',
+      allPhotosAllowed: false,
+      blocked: false,
+      accessMode: 'selfie-only',
+      registeredAt: new Date().toISOString(),
+    };
+    void save({ guests: [...guests, guest] }, 'Guest registered', guest.name + ' added to event access list');
+    setGuestName('');
+    setGuestMobile('');
+    setGuestEmail('');
+    setGuestRole('guest');
+  };
+
+  const removeGuest = (guest: EventGuest) => {
+    if (!window.confirm('Remove ' + guest.name + ' from this event access list?')) return;
+    void save({ guests: guests.filter((item) => item.id !== guest.id) }, 'Guest removed', guest.name + ' access record removed');
+  };
+
+  const addFolder = (formEvent: FormEvent<HTMLFormElement>) => {
+    formEvent.preventDefault();
+    const name = newFolderName.trim();
+    if (!name) return;
+    if (folders.some((folder) => folder.name.toLowerCase() === name.toLowerCase())) {
+      window.alert('A folder with this name already exists.');
+      return;
+    }
+    const folder: EventFolder = { id: createId('folder'), name, color: '#e78a43', sortOrder: folders.length, createdAt: new Date().toISOString() };
+    void save({ folders: [...folders, folder] }, 'Folder created', name + ' folder added');
+    setNewFolderName('');
+  };
+
+  const toggleSelected = (assetId: string, checked: boolean) => {
+    setSelectedIds((current) => checked ? Array.from(new Set([...current, assetId])) : current.filter((id) => id !== assetId));
+  };
+
+  const bulkMove = async (folderId: string) => {
+    const selected = assets.filter((asset) => selectedIds.includes(asset.id));
+    for (const asset of selected) await onSaveMedia({ ...asset, folderId: folderId || undefined });
+    setSelectedIds([]);
+  };
+
+  const bulkFavorite = async () => {
+    const selected = assets.filter((asset) => selectedIds.includes(asset.id));
+    for (const asset of selected) await onSaveMedia({ ...asset, favorite: true });
+    setSelectedIds([]);
+  };
+
+  const exportGuests = () => {
+    const rows = [['Name', 'Mobile', 'Email', 'Role', 'Access Mode', 'Blocked', 'Registered At'], ...guests.map((guest) => [guest.name, guest.mobile, guest.email, guest.role, guest.accessMode, String(guest.blocked), guest.registeredAt])];
+    const csv = rows.map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = event.name.replace(/[^a-z0-9-_]+/gi, '-') + '-guests.csv';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const saveDesign = async () => {
+    await save({ galleryDesign: designDraft, galleryWelcome: designDraft.welcomeMessage }, 'Gallery design saved', designDraft.template + ' theme saved');
+    setDesignSaved(true);
+  };
+
+  const updateDesign = (patch: Partial<GalleryDesign>) => {
+    setDesignDraft((current) => ({ ...current, ...patch }));
+    setDesignSaved(false);
+  };
+
+  const handleUpload = (change: ChangeEvent<HTMLInputElement>) => {
+    if (change.target.files) onUpload(event.id, change.target.files);
+    change.target.value = '';
+  };
+
+  const setCover = (assetId: string) => {
+    void save({ coverMediaId: assetId || undefined }, 'Cover photo changed', assetId ? 'Selected cover photo updated' : 'Cover photo reset');
+  };
+
+  const updateSelectionPhase = (phase: SelectionPhase) => {
+    updateSettings({
+      selectionPhase: phase,
+      selectionLockedAt: phase === 'locked' ? new Date().toISOString() : undefined,
+    }, phase === 'locked' ? 'Client selection locked' : 'Client selection phase changed');
+  };
+
+  const handleMediaOpen = (asset: MediaAsset) => onOpenPhoto(asset);
+
+  const renderSettings = () => (
+    <div className="event-tab-layout">
+      <section className="event-tab-main">
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Event Details</strong><small>Update basic information and publishing controls.</small></div><button className="btn-outline" onClick={() => onEdit(event)}><Pencil size={13} /> Edit details</button></div>
+          <div className="event-config-body">
+            <div className="event-config-summary"><div><span>EVENT / COUPLE NAME</span><strong>{event.name}</strong></div><div><span>EVENT DATE</span><strong>{formatDate(event.date)}</strong></div><div><span>CLIENT</span><strong>{event.clientName || 'Not added'}</strong></div><div><span>EVENT ID</span><strong>{event.id.slice(-8).toUpperCase()}</strong></div></div>
+            <div className="event-toggle-grid">
+              <EventToggle icon={Upload} title="Publish event" description="Allow the client and guests to open this event's gallery links." value={settings.published} onChange={(value) => updateSettings({ published: value }, value ? 'Event published' : 'Event unpublished')} tone="blue" />
+              <EventToggle icon={Eye} title="Show in Live Connect" description="Expose this event to the future camera upload receiver." value={settings.showInLiveApp} onChange={(value) => updateSettings({ showInLiveApp: value })} tone="green" />
+            </div>
+          </div>
+        </div>
+
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Photo Selection Settings</strong><small>Control how clients shortlist and approve final photographs.</small></div></div>
+          <div className="event-config-body">
+            <div className="event-config-grid three">
+              <EventField label="Maximum final photo selection (0 = unlimited)" type="number" min={0} max={10000} value={settings.maxPhotoSelection} onChange={(value) => updateSettings({ maxPhotoSelection: Math.max(0, Number(value) || 0) }, 'Selection limit updated')} />
+              <EventField label="Selection deadline" type="date" value={settings.selectionDeadline} onChange={(value) => updateSettings({ selectionDeadline: value }, 'Selection deadline updated')} />
+              <EventField label="Auto archive after (days)" type="number" min={0} max={3650} value={settings.autoArchiveDays} onChange={(value) => updateSettings({ autoArchiveDays: Math.max(0, Number(value) || 0) }, 'Archive retention updated')} />
+            </div>
+            <div className="event-toggle-grid">
+              <EventToggle icon={CheckCircle2} title="Lock final selections" description="Prevent further client changes until the studio reopens selections." value={settings.selectionPhase === 'locked'} onChange={(value) => updateSelectionPhase(value ? 'locked' : 'final')} tone="violet" />
+              <EventToggle icon={CalendarDays} title="Instagram follow gate" description="Placeholder setting: follow verification needs a separate platform integration." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
+            </div>
+            <div className="event-inline-note"><CircleAlert size={14} /> Auto archive moves an event out of active galleries; it never permanently deletes originals.</div>
+          </div>
+        </div>
+
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Photo Download Permission</strong><small>Choose what clients and guests can download from this event.</small></div></div>
+          <div className="event-config-body">
+            <div className="event-download-options">
+              {([
+                ['disabled', 'Off / Disabled', 'Guests can only view photos'],
+                ['free', 'Free', 'Permitted guests can download'],
+                ['client-only', 'Client only', 'Only the main client can download'],
+                ['paid', 'Paid', 'Paid downloads require a payment provider'],
+              ] as Array<[DownloadMode, string, string]>).map(([value, label, description]) => (
+                <button key={value} className={'event-download-option' + (settings.downloadMode === value ? ' is-selected' : '')} onClick={() => updateSettings({ downloadMode: value }, 'Download permissions changed')}>
+                  <span className="event-download-option-icon">{value === 'paid' ? '₹' : value === 'disabled' ? '⊘' : <Download size={17} />}</span>
+                  <span><strong>{label}</strong><small>{description}</small></span>
+                  {settings.downloadMode === value && <CheckCircle2 size={15} />}
+                </button>
+              ))}
+            </div>
+            {settings.downloadMode === 'paid' && <div className="event-inline-note"><Info size={14} /> Paid mode is a configuration placeholder. No payments are collected until a payment gateway is connected.</div>}
+            <div className="event-toggle-grid">
+              <EventToggle icon={Lock} title="Download password" description="Password-protected downloads need a future guest verification flow." value={settings.downloadPasswordEnabled} onChange={(value) => updateSettings({ downloadPasswordEnabled: value })} tone="blue" />
+              <EventToggle icon={ShieldCheck} title="Screenshot deterrence" description="Adds branded overlays to supported previews; browser screenshots cannot be fully blocked." value={settings.screenshotWatermark} onChange={(value) => updateSettings({ screenshotWatermark: value })} tone="green" />
+            </div>
+            {settings.downloadPasswordEnabled && <div className="event-inline-note"><Lock size={14} /> Password setting is saved as local configuration only; do not use a real password until secure backend storage is connected.</div>}
+          </div>
+        </div>
+
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Guest Registration Permission</strong><small>Choose what details are requested when a guest opens the event.</small></div></div>
+          <div className="event-config-body">
+            <EventToggle icon={Users} title="Require guest registration" description="Ask guests to register before opening the guest discovery experience." value={settings.guestRegistrationRequired} onChange={(value) => updateSettings({ guestRegistrationRequired: value })} tone="blue" />
+            <div className="event-registration-fields">
+              <label><input type="checkbox" checked={settings.guestRequireName} onChange={(change) => updateSettings({ guestRequireName: change.target.checked })} /> Guest name</label>
+              <label><input type="checkbox" checked={settings.guestRequirePhone} onChange={(change) => updateSettings({ guestRequirePhone: change.target.checked })} /> Mobile number</label>
+              <label><input type="checkbox" checked={settings.guestRequireEmail} onChange={(change) => updateSettings({ guestRequireEmail: change.target.checked })} /> Email address</label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside className="event-tab-side">
+        <div className="event-side-card">
+          <div className="eyebrow">EVENT HEALTH</div>
+          <h3>Delivery snapshot</h3>
+          <div className="event-side-stat"><span>Media uploaded</span><strong>{assets.length}</strong></div>
+          <div className="event-side-stat"><span>Guest registrations</span><strong>{guests.length}</strong></div>
+          <div className="event-side-stat"><span>Final selections</span><strong>{selectionCount}</strong></div>
+          <div className="event-side-stat"><span>AI indexed</span><strong>{indexedPhotos.length}/{photos.length}</strong></div>
+          <div className="event-side-divider" />
+          <span className="event-side-helper">Current status</span>
+          <span className="event-status-label">{event.status.toUpperCase()}</span>
+        </div>
+        <div className="event-side-card">
+          <div className="eyebrow">QUICK ACTIONS</div>
+          <button className="event-side-action" onClick={() => setTab('photos')}><Images size={15} /> Manage photographs <ArrowRight size={13} /></button>
+          <button className="event-side-action" onClick={() => setTab('access')}><Users size={15} /> Manage guest access <ArrowRight size={13} /></button>
+          <button className="event-side-action" onClick={() => setTab('cover')}><Aperture size={15} /> Design gallery cover <ArrowRight size={13} /></button>
+          <button className="event-side-action" onClick={() => setTab('sharing')}><QrCode size={15} /> Share event gallery <ArrowRight size={13} /></button>
+        </div>
+      </aside>
+    </div>
+  );
+
+  const renderPhotos = () => (
+    <div className="event-tab-stack">
+      <div className="event-media-toolbar">
+        <label className="event-search"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search photos by file name…" /></label>
+        <EventSelect label="Folder" value={folderFilter} onChange={setFolderFilter} options={[{ value: 'all', label: 'All photos' }, { value: 'unsorted', label: 'Unsorted' }, ...sortedFolders.map((folder) => ({ value: folder.id, label: folder.name }))]} />
+        <div className="event-media-counts"><span><small>TOTAL</small><strong>{photos.length}</strong></span><span><small>SEL</small><strong>{finalSelection.length}</strong></span><span><small>FAV</small><strong>{assets.filter((asset) => asset.favorite).length}</strong></span><span><small>AI</small><strong>{indexedPhotos.length}</strong></span></div>
+        <label className="btn-primary event-upload-button" htmlFor="event-workspace-upload"><Upload size={14} />{uploading ? 'Uploading…' : 'Upload Photos'}<input id="event-workspace-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" disabled={uploading} onChange={handleUpload} /></label>
+      </div>
+      <div className="event-folder-tabs">
+        <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={15} /> All Photos <b>{assets.length}</b></button>
+        <button className={folderFilter === 'unsorted' ? 'is-active' : ''} onClick={() => setFolderFilter('unsorted')}><Folder size={15} /> Unsorted <b>{assets.filter((asset) => !asset.folderId).length}</b></button>
+        {sortedFolders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={15} /> {folder.name} <b>{assets.filter((asset) => asset.folderId === folder.id).length}</b></button>)}
+        <form className="event-add-folder" onSubmit={addFolder}><input value={newFolderName} onChange={(change) => setNewFolderName(change.target.value)} placeholder="New folder name" aria-label="New folder name" /><button type="submit" title="Create folder"><FolderPlus size={16} /></button></form>
+      </div>
+      {selectedIds.length > 0 && (
+        <div className="event-bulk-toolbar">
+          <strong>{selectedIds.length} selected</strong>
+          <EventSelect label="Move to folder" value="" onChange={(folderId) => { void bulkMove(folderId); }} options={[{ value: '', label: 'Choose folder…' }, ...sortedFolders.map((folder) => ({ value: folder.id, label: folder.name }))]} />
+          <button className="btn-outline" onClick={() => void bulkFavorite()}><Heart size={13} /> Favourite selected</button>
+          <button className="btn-outline" onClick={() => setSelectedIds([])}>Clear</button>
+        </div>
+      )}
+      {filteredAssets.length === 0 ? (
+        <div className="event-module-empty"><span><Images size={25} /></span><strong>{assets.length ? 'No files match this view.' : 'Your event collection starts here.'}</strong><small>{assets.length ? 'Try another folder or filename search.' : 'Upload event photos and videos. Create folders for Mehendi, Haldi, Ceremony and Reception.'}</small></div>
+      ) : (
+        <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} />)}</div>
+      )}
+      <div className="event-module-foot"><ShieldCheck size={14} /> Original files are preserved in the current local workspace. Cloud backup and large-library upload queue require the separate backend.</div>
+    </div>
+  );
+
+  const renderAccess = () => (
+    <div className="event-tab-stack">
+      <div className="event-workspace-metrics">
+        <EventMetric icon={Users} label="Registered guests" value={guests.length} tone="blue" />
+        <EventMetric icon={CheckCircle2} label="Selection access" value={guests.filter((guest) => guest.accessMode === 'selected-folders').length} tone="green" />
+        <EventMetric icon={Lock} label="Blocked" value={guests.filter((guest) => guest.blocked).length} tone="red" />
+      </div>
+      <section className="event-config-card">
+        <div className="event-config-heading"><div><strong>Add a guest or team member</strong><small>Register people and configure their access separately for this event.</small></div></div>
+        <form className="event-guest-form" onSubmit={addGuest}>
+          <EventField label="Guest / member name" value={guestName} onChange={setGuestName} placeholder="Full name" />
+          <EventField label="Mobile number" value={guestMobile} onChange={setGuestMobile} placeholder="+91…" />
+          <EventField label="Email address" value={guestEmail} onChange={setGuestEmail} placeholder="name@example.com" />
+          <EventSelect label="Role" value={guestRole} onChange={(value) => setGuestRole(value as 'guest' | 'admin')} options={[{ value: 'guest', label: 'Guest' }, { value: 'admin', label: 'Admin / Team' }]} />
+          <button className="btn-primary" type="submit" disabled={!guestName.trim()}><Plus size={14} /> Add to event</button>
+        </form>
+      </section>
+      <section className="event-config-card">
+        <div className="event-config-heading"><div><strong>Guest Access Registry</strong><small>Individual event permissions. These controls are local preview settings until guest sign-in/token enforcement is deployed.</small></div><button className="btn-outline" onClick={exportGuests} disabled={!guests.length}><Download size={13} /> Export CSV</button></div>
+        <div className="event-guest-toolbar">
+          <label className="event-search"><Search size={14} /><input value={guestQuery} onChange={(change) => setGuestQuery(change.target.value)} placeholder="Search name, mobile or email…" /></label>
+          <div className="event-mini-tabs">{(['all', 'selection', 'guest', 'admin'] as const).map((filter) => <button key={filter} className={guestFilter === filter ? 'is-active' : ''} onClick={() => setGuestFilter(filter)}>{filter === 'all' ? 'All' : filter === 'selection' ? 'Selection access' : filter === 'guest' ? 'Guest' : 'Admin'}</button>)}</div>
+        </div>
+        {filteredGuests.length === 0 ? <div className="event-module-empty compact"><span><Users size={22} /></span><strong>{guests.length ? 'No guests match.' : 'No guests registered yet.'}</strong><small>Add guests above or enable guest registration in Basic Settings.</small></div> : (
+          <div className="event-guest-list">
+            <div className="event-guest-table-head"><span>GUEST</span><span>ROLE</span><span>ADMIN</span><span>SCREENSHOT</span><span>DOWNLOAD</span><span>ALL PHOTOS</span><span>BLOCKED</span><span>ACTION</span></div>
+            {filteredGuests.map((guest) => (
+              <div className={'event-guest-row' + (guest.blocked ? ' guest-blocked' : '')} key={guest.id}>
+                <div className="event-guest-identity"><span className="event-guest-avatar">{guest.name.slice(0,1).toUpperCase()}</span><span><strong>{guest.name}</strong><small>{guest.mobile || guest.email || 'No contact added'}</small></span></div>
+                <span className={'event-guest-role role-' + guest.role}>{guest.role.toUpperCase()}</span>
+                <button className={'lens-switch small' + (guest.adminAccess ? ' is-on' : '')} role="switch" aria-checked={guest.adminAccess} aria-label="Admin access" onClick={() => updateGuest(guest.id, { adminAccess: !guest.adminAccess, role: !guest.adminAccess ? 'admin' : 'guest' })}><i /></button>
+                <button className={'lens-switch small' + (guest.screenshotAllowed ? ' is-on' : '')} role="switch" aria-checked={guest.screenshotAllowed} aria-label="Screenshot permission" onClick={() => updateGuest(guest.id, { screenshotAllowed: !guest.screenshotAllowed })}><i /></button>
+                <button className={'lens-switch small' + (guest.downloadAllowed ? ' is-on' : '')} role="switch" aria-checked={guest.downloadAllowed} aria-label="Download permission" onClick={() => updateGuest(guest.id, { downloadAllowed: !guest.downloadAllowed })}><i /></button>
+                <button className={'lens-switch small' + (guest.allPhotosAllowed ? ' is-on' : '')} role="switch" aria-checked={guest.allPhotosAllowed} aria-label="All photo permission" onClick={() => updateGuest(guest.id, { allPhotosAllowed: !guest.allPhotosAllowed, accessMode: !guest.allPhotosAllowed ? 'all-photos' : 'selfie-only' })}><i /></button>
+                <button className={'lens-switch small danger' + (guest.blocked ? ' is-on' : '')} role="switch" aria-checked={guest.blocked} aria-label="Block guest" onClick={() => updateGuest(guest.id, { blocked: !guest.blocked })}><i /></button>
+                <div className="event-guest-actions"><select value={guest.accessMode} onChange={(change) => updateGuest(guest.id, { accessMode: change.target.value as GuestAccessMode })}><option value="selfie-only">Selfie only</option><option value="all-photos">All photos</option><option value="selected-folders">Selected folders</option></select><button className="mini-icon-btn mini-danger" onClick={() => removeGuest(guest)} title="Remove guest"><Trash2 size={13} /></button></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <div className="event-module-foot"><ShieldCheck size={14} /> A gallery link is not a per-person identity. Production guest permissions will be checked through individual guest sessions and server-side access rules.</div>
+    </div>
+  );
+
+  const renderCover = () => (
+    <div className="event-cover-editor">
+      <div className="event-cover-editor-sidebar">
+        <div className="event-editor-save"><span><i className={designSaved ? 'saved' : ''} />{designSaved ? 'All changes saved' : 'Unsaved changes'}</span><button className="btn-primary" onClick={() => void saveDesign()} disabled={designSaved}><Check size={14} /> Save design</button></div>
+        <div className="event-editor-block">
+          <div className="eyebrow">01 / COVER PHOTO</div>
+          <EventSelect label="Choose cover image" value={event.coverMediaId ?? ''} onChange={setCover} options={[{ value: '', label: 'Use first event photo' }, ...photos.map((asset) => ({ value: asset.id, label: asset.name }))]} />
+          <small className="event-editor-hint">{photos.length ? 'Choose the image that introduces this gallery.' : 'Upload event photos before choosing a cover.'}</small>
+        </div>
+        <div className="event-editor-block">
+          <div className="eyebrow">02 / DESIGN TEMPLATE</div>
+          <div className="event-theme-grid">
+            {([
+              ['editorial', 'Editorial', 'Classic typography'],
+              ['luxury', 'Luxury', 'Deep cinematic'],
+              ['modern', 'Modern', 'Clean and bold'],
+              ['minimal', 'Minimal', 'Quiet and refined'],
+              ['floral', 'Romantic', 'Soft celebration'],
+            ] as Array<[GalleryDesign['template'], string, string]>).map(([template, label, detail]) => (
+              <button key={template} className={'event-theme-choice theme-' + template + (designDraft.template === template ? ' is-selected' : '')} onClick={() => updateDesign({ template })}><span className="event-theme-swatch" /><strong>{label}</strong><small>{detail}</small>{designDraft.template === template && <CheckCircle2 size={14} />}</button>
+            ))}
+          </div>
+        </div>
+        <div className="event-editor-block">
+          <div className="eyebrow">03 / CONTENT & BRANDING</div>
+          <EventField label="Cover title" value={designDraft.coverTitle} onChange={(value) => updateDesign({ coverTitle: value })} />
+          <EventField label="Subtitle" value={designDraft.subtitle} onChange={(value) => updateDesign({ subtitle: value })} />
+          <label className="event-field"><span>Welcome message</span><textarea rows={3} value={designDraft.welcomeMessage} onChange={(change) => updateDesign({ welcomeMessage: change.target.value })} /></label>
+          <EventField label="Main button label" value={designDraft.buttonLabel} onChange={(value) => updateDesign({ buttonLabel: value })} />
+          <div className="event-colour-fields"><label><span>Accent colour</span><input type="color" value={designDraft.accentColor} onChange={(change) => updateDesign({ accentColor: change.target.value })} /></label><label><span>Canvas colour</span><input type="color" value={designDraft.backgroundColor} onChange={(change) => updateDesign({ backgroundColor: change.target.value })} /></label></div>
+          <EventToggle icon={Aperture} title="Show FRAMVIX logo" description="Display studio branding on the cover." value={designDraft.showLogo} onChange={(value) => updateDesign({ showLogo: value })} />
+          <EventToggle icon={CalendarDays} title="Show date and venue" description="Display event details on the cover." value={designDraft.showDate && designDraft.showVenue} onChange={(value) => updateDesign({ showDate: value, showVenue: value })} />
+          <label className="event-field"><span>Photo corner style</span><span className="event-select-wrap"><select value={designDraft.photoShape} onChange={(change) => updateDesign({ photoShape: change.target.value as GalleryDesign['photoShape'] })}><option value="editorial">Editorial</option><option value="rounded">Rounded</option><option value="square">Square</option></select><ChevronDown size={14} /></span></label>
+        </div>
+      </div>
+      <div className="event-cover-editor-preview">
+        <div className="event-cover-preview-toolbar"><span><Eye size={14} /> Live gallery preview</span><span>DESKTOP <i /> TABLET <i /> MOBILE</span></div>
+        <CoverPreview design={designDraft} event={event} cover={cover} />
+        <div className="event-cover-preview-caption">Preview updates as you edit. Save to apply the design to this event's client gallery.</div>
+      </div>
+    </div>
+  );
+
+  const renderFace = () => (
+    <div className="event-tab-layout">
+      <section className="event-tab-main">
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>CatEye AI — Event Face Search</strong><small>Build a searchable face index for this event only.</small></div><span className="event-tab-status"><ScanFace size={14} /> On-device preview</span></div>
+          <div className="event-config-body">
+            <div className="event-workspace-metrics">
+              <EventMetric icon={Images} label="Event photos" value={photos.length} />
+              <EventMetric icon={ScanFace} label="Indexed photos" value={indexedPhotos.length} tone="violet" />
+              <EventMetric icon={UserRound} label="Detected faces" value={indexedPhotos.reduce((total, asset) => total + asset.faceDescriptors.length, 0)} tone="blue" />
+            </div>
+            <div className="event-inline-note"><ShieldCheck size={14} /> CatEye AI is event-scoped. Guest notice and consent must be confirmed before indexing, and guests must opt in before selfie search.</div>
+            <button className="btn-primary" onClick={() => onOpenCatEye(event.id)}><ScanFace size={15} /> Open CatEye AI for this event <ArrowRight size={14} /></button>
+          </div>
+        </div>
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Face Index Checklist</strong><small>Review readiness before publishing guest discovery.</small></div></div>
+          <div className="event-checklist">
+            <div><CheckCircle2 size={16} className={photos.length ? 'check-good' : ''} /><span>Event photos uploaded</span><b>{photos.length ? 'Ready' : 'Missing'}</b></div>
+            <div><CheckCircle2 size={16} className={settings.published ? 'check-good' : ''} /><span>Event published</span><b>{settings.published ? 'Ready' : 'Draft'}</b></div>
+            <div><CheckCircle2 size={16} className={guests.length ? 'check-good' : ''} /><span>Guest registry configured</span><b>{guests.length ? guests.length + ' guests' : 'Optional'}</b></div>
+            <div><CheckCircle2 size={16} className={indexedPhotos.length === photos.length && photos.length ? 'check-good' : ''} /><span>Face index complete</span><b>{photos.length ? indexedPhotos.length + '/' + photos.length : 'No photos'}</b></div>
+          </div>
+        </div>
+      </section>
+      <aside className="event-tab-side">
+        <div className="event-side-card"><div className="eyebrow">PRIVACY</div><h3>Consent first</h3><p>Use face search only when guests have received notice and agreed. Selfies are not retained in the local preview. Matching results are candidates and need human review.</p><button className="event-side-action" onClick={() => onOpenCatEye(event.id)}>Review index <ArrowRight size={13} /></button></div>
+      </aside>
+    </div>
+  );
+
+  const renderVideos = () => (
+    <div className="event-tab-stack">
+      <div className="event-workspace-metrics">
+        <EventMetric icon={Video} label="Total videos" value={videos.length} tone="violet" />
+        <EventMetric icon={HardDriveIcon} label="Video storage" value={formatBytes(videos.reduce((sum, asset) => sum + asset.size, 0))} tone="blue" />
+      </div>
+      <div className="event-module-header">
+        <div><strong>Event Films & Highlights</strong><small>Upload trailers, reels, teaser films and final edits.</small></div>
+        <label className="btn-primary event-upload-button" htmlFor="event-video-upload"><Upload size={14} /> Add videos<input id="event-video-upload" type="file" multiple accept="video/mp4,video/webm,video/quicktime" onChange={handleUpload} /></label>
+      </div>
+      {videos.length ? <div className="event-video-list">{videos.map((asset) => <div className="event-video-row" key={asset.id}><span className="event-video-icon"><FileVideo size={19} /></span><div><strong>{asset.name}</strong><small>{formatBytes(asset.size)} · Added {formatDate(asset.createdAt.slice(0,10))}</small></div><button className="btn-outline" onClick={() => onOpenPhoto(asset)}><Eye size={13} /> Preview</button><button className="mini-icon-btn mini-danger" onClick={() => onDeleteMedia(asset)}><Trash2 size={13} /></button></div>)}</div> : <div className="event-module-empty"><span><Video size={25} /></span><strong>No videos in this event yet.</strong><small>Add your cinematic trailer, reels or final event film.</small></div>}
+      <div className="event-module-foot"><Info size={14} /> Video streaming, adaptive quality and CDN delivery will be enabled with private cloud media storage.</div>
+    </div>
+  );
+
+  const renderSelections = () => (
+    <div className="event-tab-stack">
+      <div className="event-workspace-metrics">
+        <EventMetric icon={Heart} label="Client shortlist" value={shortlisted.length} tone="violet" />
+        <EventMetric icon={CheckCircle2} label="Final selections" value={finalSelection.length} tone="green" />
+        <EventMetric icon={SlidersHorizontal} label="Selection limit" value={settings.maxPhotoSelection || 'Unlimited'} tone="blue" />
+      </div>
+      <div className="event-selection-header">
+        <div><div className="eyebrow">CLIENT PROOFING</div><strong>Two-stage photo selection</strong><small>Clients shortlist their favourites, then submit the final set for studio delivery.</small></div>
+        <EventSelect label="Selection workflow" value={settings.selectionPhase} onChange={(value) => updateSelectionPhase(value as SelectionPhase)} options={[{ value: 'shortlist', label: 'Shortlisting' }, { value: 'final', label: 'Final selection open' }, { value: 'locked', label: 'Locked / submitted' }]} />
+      </div>
+      <div className="event-mini-tabs"><button className={selectionView === 'shortlist' ? 'is-active' : ''} onClick={() => setSelectionView('shortlist')}>Shortlist ({shortlisted.length})</button><button className={selectionView === 'final' ? 'is-active' : ''} onClick={() => setSelectionView('final')}>Final selection ({finalSelection.length})</button></div>
+      {selectionView === 'shortlist' ? (
+        shortlisted.length ? <div className="event-selection-list">{shortlisted.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Shortlisted" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: !asset.clientSelected })} actionLabel={asset.clientSelected ? 'Remove final' : 'Move to final'} />)}</div> : <div className="event-module-empty"><span><Heart size={25} /></span><strong>No client favourites yet.</strong><small>Guest/client favourites will appear here when the gallery is connected to cloud storage.</small></div>
+      ) : (
+        finalSelection.length ? <div className="event-selection-list">{finalSelection.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Final choice" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: false })} actionLabel="Remove from final" />)}</div> : <div className="event-module-empty"><span><CheckCircle2 size={25} /></span><strong>No final photos selected yet.</strong><small>Approved client choices will appear here.</small></div>
+      )}
+      <div className="event-selection-footer">
+        <span><ShieldCheck size={14} />{settings.selectionPhase === 'locked' ? 'Client selections are locked.' : 'Final selections remain editable until locked.'}</span>
+        <button className="btn-primary" onClick={() => updateSelectionPhase(settings.selectionPhase === 'locked' ? 'final' : 'locked')}><CheckCircle2 size={14} />{settings.selectionPhase === 'locked' ? 'Reopen selections' : 'Lock final selection'}</button>
+      </div>
+    </div>
+  );
+
+  const renderAnalytics = () => {
+    const activity = event.activityLog ?? [];
+    const downloads = event.downloadCount ?? 0;
+    const views = event.galleryViews ?? 0;
+    const searches = event.guestSearches ?? 0;
+    return (
+      <div className="event-tab-stack">
+        <div className="event-workspace-metrics analytics-grid">
+          <EventMetric icon={Eye} label="Gallery views" value={views} tone="blue" />
+          <EventMetric icon={Users} label="Registered guests" value={guests.length} tone="green" />
+          <EventMetric icon={Download} label="Downloads" value={downloads} tone="violet" />
+          <EventMetric icon={ScanFace} label="AI searches" value={searches} />
+        </div>
+        <div className="event-analytics-columns">
+          <section className="event-config-card">
+            <div className="event-config-heading"><div><strong>Event performance</strong><small>Metrics collected in this local preview.</small></div></div>
+            <div className="event-config-body">
+              <div className="event-side-stat"><span>Total media</span><strong>{assets.length}</strong></div>
+              <div className="event-side-stat"><span>Client shortlist</span><strong>{shortlisted.length}</strong></div>
+              <div className="event-side-stat"><span>Final selections</span><strong>{finalSelection.length}</strong></div>
+              <div className="event-side-stat"><span>Indexed photos</span><strong>{indexedPhotos.length}/{photos.length}</strong></div>
+              <div className="event-side-stat"><span>Storage used</span><strong>{formatBytes(assets.reduce((sum, asset) => sum + asset.size, 0))}</strong></div>
+            </div>
+          </section>
+          <section className="event-config-card">
+            <div className="event-config-heading"><div><strong>Recent activity</strong><small>Latest studio-side event changes.</small></div></div>
+            {activity.length ? <div className="event-activity-list">{activity.slice(0, 15).map((item) => <div key={item.id}><span className="event-activity-dot" /><div><strong>{item.action}</strong><small>{item.details}</small><em>{new Date(item.createdAt).toLocaleString('en-IN')}</em></div></div>)}</div> : <div className="event-module-empty compact"><span><Activity size={22} /></span><strong>No activity recorded yet.</strong><small>Changes to event settings, guests and folders will appear here.</small></div>}
+          </section>
+        </div>
+        <div className="event-module-foot"><Info size={14} /> Public gallery views and downloads will be counted once server-side delivery and analytics events are connected.</div>
+      </div>
+    );
+  };
+
+  const tabContent: Record<EventTab, () => JSX.Element> = {
+    settings: renderSettings,
+    photos: renderPhotos,
+    access: renderAccess,
+    cover: renderCover,
+    face: renderFace,
+    videos: renderVideos,
+    selections: renderSelections,
+    sharing: () => <ShareAccessPanel event={event} media={assets} onSave={(next) => onUpdate(next, 'Sharing settings updated')} />,
+    analytics: renderAnalytics,
+  };
+
+  return (
+    <div className="event-studio-workspace">
+      <button className="back-link" onClick={() => window.history.back()}><ArrowLeft size={14} /> Back to events</button>
+      <header className="event-studio-header">
+        <div className="event-studio-avatar">{(event.clientName || event.name).slice(0,2).toUpperCase()}</div>
+        <div className="event-studio-title">
+          <div><h1>{event.name}</h1><span className={'event-studio-status status-' + event.status}>{event.status.toUpperCase()}</span></div>
+          <p>Event ID: {event.id.slice(-6).toUpperCase()} <i /> Shoot date: {formatDate(event.date)}</p>
+        </div>
+        <div className="event-studio-header-actions">
+          <button className="btn-primary" onClick={() => setTab('sharing')}><QrCode size={14} /> Share QR & Links</button>
+          <button className="btn-outline" onClick={() => setTab('selections')}><CheckCircle2 size={14} /> Get Selection</button>
+          <button className="icon-btn" onClick={() => onEdit(event)} aria-label="Edit event"><MoreHorizontal size={18} /></button>
+        </div>
+      </header>
+      <nav className="event-studio-tabs" aria-label="Event workspace sections">
+        {tabs.map(({ id, label, icon: Icon }) => <button key={id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}><Icon size={15} />{label}{id === 'selections' && finalSelection.length > 0 && <b>{finalSelection.length}</b>}</button>)}
+      </nav>
+      <div className="event-studio-content">
+        {tabContent[tab]()}
+      </div>
+    </div>
+  );
+}
+
+function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: MediaAsset; label: string; onOpen: () => void; onAction: () => void; actionLabel: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  return (
+    <div className="event-selection-row">
+      <button className="event-selection-thumb" onClick={onOpen}>{url && <img src={url} alt={asset.name} />}</button>
+      <div><strong>{asset.name}</strong><small>{label} · {formatBytes(asset.size)}</small></div>
+      <button className="btn-outline" onClick={onAction}>{actionLabel}</button>
+    </div>
+  );
+}
+
+function HardDriveIcon() {
+  return <CloudUpload size={17} />;
+}
