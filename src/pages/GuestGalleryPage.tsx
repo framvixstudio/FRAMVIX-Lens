@@ -64,12 +64,15 @@ export default function GuestGalleryPage({ events, media }: Props) {
   };
 
   const download = (asset: MediaAsset) => {
+    if (!event.guestDownloadsEnabled) return;
     const url = URL.createObjectURL(asset.blob);
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = asset.name;
+    document.body.appendChild(anchor);
     anchor.click();
-    URL.revokeObjectURL(url);
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1800);
   };
 
   return (
@@ -106,7 +109,7 @@ export default function GuestGalleryPage({ events, media }: Props) {
             <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{results.length} moment{results.length === 1 ? '' : 's'} found.</h2><p>Please review the photos. Face matching may include incorrect or missed results.</p></div>
             <div className="guest-result-grid">{results.map(({ asset, distance }) => {
               const url = URL.createObjectURL(asset.blob);
-              return <article key={asset.id}><img src={url} alt={asset.name} onLoad={() => URL.revokeObjectURL(url)} /><div><strong>{asset.name}</strong><span>Match distance {distance.toFixed(3)}</span><button onClick={() => download(asset)}> <CheckCircle2 size={13} /> Download photo</button></div></article>;
+              return <article key={asset.id}><img src={url} alt={asset.name} onLoad={() => URL.revokeObjectURL(url)} /><div><strong>{asset.name}</strong><span>Match distance {distance.toFixed(3)}</span>{event.guestDownloadsEnabled && <button onClick={() => download(asset)}> <CheckCircle2 size={13} /> Download photo</button>}</div></article>;
             })}</div>
           </section>
         )}
