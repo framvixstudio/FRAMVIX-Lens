@@ -16,7 +16,8 @@ import {
   Folder,
 } from 'lucide-react';
 import type { LensEvent, MediaAsset } from '../lib/types';
-import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, formatBytes, formatDate } from '../lib/types';
+import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
+import { downloadWatermarkedAsset } from '../lib/watermark';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
@@ -131,16 +132,10 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const slug = slugify(event.clientName || event.name);
 
   const downloadAsset = (asset: MediaAsset) => {
-    if (!canDownload) return;
-    const url = URL.createObjectURL(asset.blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = asset.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1800);
-    void onDownload(event.id);
+    if (!canDownload || !event) return;
+    void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark })
+      .then(() => onDownload(event.id))
+      .catch((error: unknown) => window.alert(error instanceof Error ? error.message : 'Could not prepare this download.'));
   };
 
   return (
