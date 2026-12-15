@@ -4,53 +4,52 @@
 
 FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It is separate from the FRAMVIX public portfolio website and does not reuse that website's database or deployment.
 
-## Current local-first application
+## Current application
 
 ### Studio dashboard and event management
-- Gallero-inspired light admin dashboard with FRAMVIX identity.
-- All Galleries: totals, Ready/Completed/Uploading/In Selection filters, search, sorting, list/table and grid views.
+- Gallero-inspired All Galleries dashboard with totals, Ready/Completed/Uploading/In Selection filters, search, sorting, table and grid views.
 - Event create/edit/search/status/update/delete.
-- Event workspace with tabs for Basic Settings, Photos & Folders, Access Details, Cover Page & Themes, Face Search, Videos, Selections, Share QR & Links, and Activity & Analytics.
-- Event settings: publish, selection maximum/deadline/lock, archive retention, download mode, screenshot watermark setting and guest registration rules.
+- Multi-tab Event Studio: Basic Settings, Photos & Folders, Access Details, Cover Page & Themes, Face Search, Videos, Selections, Share QR & Links, Activity & Analytics.
+- Settings for publishing, selection maximum/deadline/lock, archive retention, download modes and guest registration policy.
+- Guest registry with per-event roles and individual access flags.
 
-### Media and guests
-- Local photo/video upload, persistent IndexedDB media, previews, studio favourites, download/delete and event ZIP export.
-- Event folders, filename search, multi-select, bulk move and bulk favourite.
-- Guest registry with roles, per-event admin/screenshot/download/all-photo/blocked flags and Selfie Only / All Photos / Selected Folders access modes.
-- Guest CSV export.
-- Video-only manager.
+### Client and guest gallery preview
+- Client page at /g/:event-slug/:token with cover design, folders, photos/films, favourites, final selection and download controls.
+- Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
+- Separate client/guest share links, QR, pause/regenerate and preview controls.
+- CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
 
-### Gallery and client delivery
-- Visual cover/theme editor with five layout presets, cover selection, typography, welcome message, brand visibility, colour controls and preview.
-- Client gallery at /g/:event-slug/:token: wedding cover, event folders, photos/films, favourites, final selection, watermark overlays and downloads.
-- Guest discovery at /guest/:event-slug/:token: registration preview, event-scoped CatEye selfie search and consent prompt.
-- Separate client/guest links, copy, QR, pause/enable, regenerate, preview, download permissions and cover selection.
-- Local event activity counts for views, downloads and AI searches.
+### Supabase connection
+- Supabase Auth email/password sign-in and first studio account creation.
+- Owner profile initialization on sign-in.
+- Cloud persistence for event details/settings, event folders, guest permission records and event activity.
+- Generated Supabase Database types in src/lib/database.types.ts.
+- RLS-protected studio data and a private lens-previews Storage bucket.
 
-### CatEye AI
-- In-browser face indexing and event-only selfie matching preview.
-- Guest opt-in before selfie processing; selfie is not saved.
-- Candidate matches only; not identity verification.
-- Clearable event face index.
+### Still local-only
+- Original photos/videos and their Blobs remain in this browser's IndexedDB.
+- Client favourites and final selections remain local until token-validating Edge Functions are deployed.
+- Cover image/media references remain local until private preview upload is implemented.
+- Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
+- No Drive OAuth connection, preview generation worker, signed URL delivery or public token validation Edge Functions are deployed.
+- Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
 
-**Live Connect is parked** for a later milestone. Camera Wi-Fi/FTP, USB/OTG and Android companion integration are not active.
+## Database project
 
-## Important: local preview vs production sharing
+Dedicated Supabase project:
+- Organization: framvix-lens
+- Project: FRAMVIX Lens
+- Project ref: phxlwsiapmyyotvgnvrb
+- Region: Mumbai / ap-south-1
+- URL: https://phxlwsiapmyyotvgnvrb.supabase.co
 
-The current app stores event records and media Blobs in IndexedDB in the browser profile. Client and guest links resolve against that same local browser data; they are for UX testing only. They are not internet-shareable and cannot be sent to actual clients yet.
+Do not use the FRAMVIX website's framvix-production project.
 
-A separate Lens Supabase project, server-side token verification, Edge Functions, private media previews and Drive originals are required for cross-device production galleries. Do not reuse the FRAMVIX website's framvix-production Supabase project.
+Applied migrations:
+- supabase/migrations/20261215213152_initial_lens_schema.sql
+- supabase/migrations/20261215213351_harden_rls_and_api.sql
 
-## Database
-
-- Active schema migration: supabase/migrations/20261216000100_initial_lens_schema.sql
-- Setup and Edge Function contracts: docs/DATABASE-SETUP.md
-- The old supabase/schema-draft.sql points to the active migration.
-- The migration has not been applied to a database.
-
-## Brand system
-
-Studio admin: soft lavender/ivory surfaces with FRAMVIX orange/copper accents. Client wedding galleries: warm ivory, editorial typography and event-specific cover design. The official FRAMVIX logo is used in app and client layouts.
+Both migration versions are recorded in the new Lens database. All 13 application tables have RLS enabled. The latest Supabase warning-level advisor check returned no findings.
 
 ## Local development
 
@@ -60,43 +59,63 @@ Requirements: Node.js 22+ and npm.
 git clone -b feature/studio-web-shell --single-branch https://github.com/framvixstudio/FRAMVIX-Lens.git
 cd FRAMVIX-Lens
 npm install
+~~~
+
+Create a local environment file from the template:
+
+~~~powershell
+Copy-Item .env.example .env.local
+~~~
+
+Set the following in .env.local:
+
+~~~env
+VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+~~~
+
+Get the project's publishable key from Supabase Dashboard > Project Settings > API Keys. Do not use a service-role/secret key or put any secret in a VITE_* variable. Keep .env.local out of Git.
+
+Then run:
+
+~~~bash
 npm run dev
 ~~~
 
 Open http://localhost:5173.
 
 Preview routes:
-- / — studio overview
+- / — studio overview (requires sign-in when Supabase env vars are configured)
 - /events — All Galleries
-- /events/<event-id> — event workspace and management tabs
-- /g/<event-slug>/<token> — client gallery (same browser profile only)
-- /guest/<event-slug>/<token> — guest discovery (same browser profile only)
-- /cateye — studio CatEye AI index/search workspace
+- /events/<event-id> — event workspace
+- /g/<event-slug>/<token> — local client gallery preview
+- /guest/<event-slug>/<token> — local guest discovery preview
+- /cateye — studio CatEye AI
 
-Verify before pushing:
+Verification:
 
 ~~~bash
 npm run lint
 npm run build
 ~~~
 
-No Supabase environment file is required for the local-first preview.
+## First studio account
 
-## Local data and backups
+1. Start the app with .env.local configured.
+2. Choose Create owner account on the FRAMVIX Lens sign-in screen.
+3. Register the studio email and password.
+4. If Supabase email confirmation is enabled, confirm the email first.
+5. Sign in. The app creates the FRAMVIX Studio profile for that authenticated owner.
 
-Events, media Blobs, folders, guest records, settings, gallery design and face descriptors are stored in IndexedDB in the current browser profile. Client favourites and final selections are separate from studio favourites. Data does not sync across devices.
+The owner account is distinct from the GitHub organization and the FRAMVIX public website login.
 
-Use Settings → Download workspace backup regularly. The backup includes event/media metadata and files but deliberately excludes face descriptors; re-index after restore if permitted.
+## Security and privacy
 
-## Security and current limitations
+- Never commit client photos, guest selfies, face embeddings, .env.local, service-role keys, Google OAuth refresh tokens or database passwords.
+- The private schema holds hashed gallery tokens, guest search consents and face embeddings. It is not exposed through the browser Data API.
+- Client/guest production access must be implemented through token-validating Edge Functions before sending real event links.
+- Keep face embeddings event-scoped, record consent/notice, provide opt-out/deletion and do not treat matches as identity proof.
+- Before real client media/biometrics are used, make the GitHub repository private and complete the privacy/security review.
+- Browser storage is not a cloud backup; continue maintaining workspace ZIP backups until private media sync is live.
 
-- No hosted authentication or cross-device sync yet.
-- Client/guest routes are local previews, not production access links.
-- No private Drive originals or Supabase preview upload is active yet.
-- No token-validation Edge Functions deployed yet.
-- Face matching is experimental and requires consent, human review and a deletion/retention policy.
-- Do not commit client photos, guest selfies, face embeddings, environment files, OAuth credentials or service-role keys.
-- Before real guest biometrics or client media are used, make the GitHub repository private and complete the privacy/security review.
-- Browser storage quotas vary; a ZIP backup is not an offsite backup.
-
-Live Connect and camera integration remain deferred.
+See docs/DATABASE-SETUP.md and docs/ROADMAP.md.
