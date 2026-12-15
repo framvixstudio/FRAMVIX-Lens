@@ -4,25 +4,26 @@ export default {
   theme: {
     extend: {
       colors: {
-        lens: {
-          canvas: '#f4f2ed',
-          surface: '#fffefa',
-          ink: '#202923',
-          muted: '#7e8980',
-          line: '#e7e4dc',
-          green: '#315c4b',
-          greenSoft: '#e8f0e9',
-          copper: '#bd794e',
-          copperSoft: '#f7ede4',
-          night: '#17211c',
-        },
+        void: '#09090c',
+        charcoal: '#141416',
+        elevated: '#1b1b1e',
+        ivory: '#f5f0e9',
+        muted: '#9d9aa0',
+        copper: '#d6a36d',
+        orange: '#ff7900',
+        'copper-soft': '#edc08d',
+        hairline: 'rgba(255,255,255,.085)',
       },
-      boxShadow: {
-        soft: '0 14px 42px rgba(35, 43, 37, 0.06)',
-        float: '0 24px 70px rgba(35, 43, 37, 0.13)',
+      fontFamily: {
+        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+        sans: ['Manrope', 'system-ui', '-apple-system', 'sans-serif'],
       },
-      borderRadius: {
-        '4xl': '2rem',
+      letterSpacing: {
+        editorial: '0.22em',
+        widest2: '0.32em',
+      },
+      transitionTimingFunction: {
+        cinematic: 'cubic-bezier(0.22, 1, 0.36, 1)',
       },
     },
   },
