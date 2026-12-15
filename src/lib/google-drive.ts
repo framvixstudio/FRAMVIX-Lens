@@ -54,7 +54,7 @@ let identityScript: Promise<void> | null = null;
 export function loadGoogleIdentityServices(): Promise<void> {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   if (!identityScript) {
-    identityScript = new Promise((resolve, reject) => {
+    identityScript = new Promise<void>((resolve, reject) => {
       const existing = document.querySelector<HTMLScriptElement>('script[data-google-identity]');
       const script = existing ?? document.createElement('script');
       const onReady = () => window.google?.accounts?.oauth2
@@ -74,7 +74,7 @@ export function loadGoogleIdentityServices(): Promise<void> {
       throw error;
     });
   }
-  return identityScript;
+  return identityScript ?? Promise.resolve();
 }
 
 /** Call from a user click after loadGoogleIdentityServices has completed. */
