@@ -24,7 +24,6 @@ import {
   Eye,
   FileImage,
   FileVideo,
-  Filter,
   FolderOpen,
   Grid2X2,
   List,
