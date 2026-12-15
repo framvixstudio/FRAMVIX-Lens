@@ -1724,3 +1724,55 @@ html, body { background: #e9eaf4; color: #20263d; }
   .gallery-admin-toolbar-actions > .btn-primary { flex: 1; justify-content: center; }
   .gallery-admin-toolbar .toolbar-count { margin-left: auto; }
 }
+
+
+/* FRAMVIX Lens — Supabase studio authentication */
+.lens-auth-screen { position: relative; display: grid; min-height: 100vh; overflow: hidden; place-items: center; padding: 35px 18px 70px; background: radial-gradient(ellipse at 50% 0%,rgba(214,163,109,.12),transparent 42%),radial-gradient(ellipse at 100% 100%,rgba(255,121,0,.075),transparent 34%),#09090c; isolation: isolate; }
+.lens-auth-ambient { position: absolute; z-index: -1; width: 480px; aspect-ratio: 1; border: 1px solid rgba(214,163,109,.09); border-radius: 50%; pointer-events: none; }
+.lens-auth-ambient-one { top: -330px; left: -130px; box-shadow: 0 0 0 48px rgba(214,163,109,.018),0 0 0 96px rgba(214,163,109,.012); }
+.lens-auth-ambient-two { right: -350px; bottom: -410px; width: 600px; border-color: rgba(255,121,0,.08); box-shadow: 0 0 0 55px rgba(255,121,0,.018),0 0 0 110px rgba(255,121,0,.01); }
+.lens-auth-card { width: min(100%,438px); border: 1px solid rgba(255,255,255,.105); border-radius: 22px; padding: 26px 28px 23px; background: linear-gradient(145deg,rgba(28,26,29,.97),rgba(16,15,19,.97)); box-shadow: 0 30px 100px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.035); }
+.lens-auth-brand { display: flex; flex-direction: column; align-items: center; gap: 9px; border-bottom: 1px solid rgba(255,255,255,.075); padding-bottom: 21px; }
+.lens-auth-brand img { display: block; width: 185px; max-height: 56px; object-fit: contain; }
+.lens-auth-brand > span { display: inline-flex; align-items: center; gap: 8px; color: #857b78; font-size: 6px; font-weight: 900; letter-spacing: .19em; }
+.lens-auth-brand > span i { width: 4px; height: 4px; border-radius: 50%; background: var(--orange); }
+.lens-auth-icon { display: grid; width: 49px; height: 49px; place-items: center; border: 1px solid rgba(255,154,61,.27); border-radius: 15px; margin: 25px auto 17px; color: #ff9a3d; background: rgba(255,121,0,.075); box-shadow: 0 0 34px rgba(255,121,0,.08); }
+.lens-auth-card > .eyebrow { justify-content: center; font-size: 7px; }
+.lens-auth-card h1 { margin: 11px 0 9px; color: #f4eee6; font-family: 'Cormorant Garamond',Georgia,serif; font-size: 43px; font-weight: 400; letter-spacing: -.04em; line-height: .98; text-align: center; }
+.lens-auth-card h1 em { color: #ff9a3d; font-weight: 400; }
+.lens-auth-description { max-width: 320px; margin: 0 auto; color: #968d91; font-size: 9px; line-height: 1.7; text-align: center; }
+.lens-auth-form { display: flex; flex-direction: column; gap: 13px; margin-top: 23px; }
+.lens-auth-form > label { display: flex; flex-direction: column; gap: 7px; color: #c2b6ab; font-size: 8px; font-weight: 800; }
+.lens-auth-form > label > span { display: inline-flex; align-items: center; gap: 7px; }
+.lens-auth-form > label > span svg { color: #cf9460; }
+.lens-auth-form input { width: 100%; min-height: 42px; border: 1px solid rgba(255,255,255,.11); border-radius: 9px; padding: 0 11px; color: #f3eee7; background: rgba(5,5,7,.34); font-size: 9px; outline: 0; transition: border-color 160ms ease,box-shadow 160ms ease; }
+.lens-auth-form input:focus { border-color: rgba(255,154,61,.52); box-shadow: 0 0 0 3px rgba(255,121,0,.08); }
+.lens-auth-form input::placeholder { color: #696269; }
+.lens-auth-password { position: relative; }
+.lens-auth-password input { padding-right: 43px; }
+.lens-auth-password button { position: absolute; top: 0; right: 0; display: grid; width: 41px; height: 42px; place-items: center; border: 0; color: #91878a; background: transparent; cursor: pointer; }
+.lens-auth-password button:hover { color: #ffb06e; }
+.lens-auth-submit { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 9px; border: 1px solid #f08b3e; border-radius: 9px; margin-top: 5px; padding: 0 14px; color: #1d120b; background: linear-gradient(135deg,#ff9e49,#e76c13); box-shadow: 0 9px 25px rgba(255,121,0,.13); font-size: 9px; font-weight: 900; cursor: pointer; transition: transform 150ms ease,filter 150ms ease,box-shadow 150ms ease; }
+.lens-auth-submit:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 12px 30px rgba(255,121,0,.18); }
+.lens-auth-submit:disabled { opacity: .55; cursor: wait; }
+.lens-auth-alert { display: flex; align-items: flex-start; gap: 8px; border: 1px solid rgba(226,140,131,.18); border-radius: 8px; padding: 9px 10px; color: #e3a09a; background: rgba(226,140,131,.065); font-size: 8px; line-height: 1.5; }
+.lens-auth-alert svg { flex: 0 0 auto; }
+.lens-auth-alert.success { border-color: rgba(130,196,154,.18); color: #9bc8a6; background: rgba(130,196,154,.055); }
+.lens-auth-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; border-top: 1px solid rgba(255,255,255,.075); margin-top: 18px; padding-top: 16px; color: #8b8185; font-size: 8px; }
+.lens-auth-switch button { border: 0; padding: 0; color: #ffad6b; background: transparent; font-size: 8px; font-weight: 850; cursor: pointer; }
+.lens-auth-switch button:hover { color: #fff; }
+.lens-auth-foot { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 17px; color: #696269; font-size: 7px; }
+.lens-auth-foot svg { color: #83b993; }
+.lens-auth-footer { position: absolute; right: 22px; bottom: 17px; left: 22px; display: flex; align-items: center; justify-content: space-between; color: #655e64; font-size: 6px; font-weight: 850; letter-spacing: .18em; }
+.lens-auth-footer span { display: inline-flex; align-items: center; gap: 6px; }
+.lens-auth-footer svg { color: var(--copper); }
+
+.top-signout-button { border-color: rgba(226,140,131,.16) !important; color: #d69b94 !important; }
+.top-signout-button:hover { border-color: rgba(226,140,131,.34) !important; color: #f0b1a9 !important; background: rgba(226,140,131,.055) !important; }
+.local-status-card .local-status-dot { background: #82c49a; }
+@media (max-width: 520px) {
+  .lens-auth-screen { align-items: center; padding: 20px 13px 65px; }
+  .lens-auth-card { border-radius: 17px; padding: 21px 18px 18px; }
+  .lens-auth-card h1 { font-size: 38px; }
+  .lens-auth-footer { right: 13px; left: 13px; flex-wrap: wrap; justify-content: center; gap: 7px 16px; font-size: 5px; }
+}
