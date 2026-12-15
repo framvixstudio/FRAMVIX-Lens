@@ -9,7 +9,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 ### Studio dashboard and event management
 - Gallero-inspired All Galleries dashboard with totals, Ready/Completed/Uploading/In Selection filters, search, sorting, table and grid views.
 - Event create/edit/search/status/update/delete.
-- Multi-tab Event Studio: Basic Settings, Photos & Folders, Access Details, Cover Page & Themes, Face Search, Videos, Selections, Share QR & Links, Activity & Analytics.
+- Multi-tab Event Studio: Basic Settings, Photos & Folders, Access Details, Cover Page & Themes, Face Search, Videos, Selections, Share QR & Links, Activity & Analytics, Watermark and Google Drive.
 - Settings for publishing, selection maximum/deadline/lock, archive retention, download modes and guest registration policy.
 - Guest registry with per-event roles and individual access flags.
 
@@ -18,6 +18,8 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
 - Separate client/guest share links, QR, pause/regenerate and preview controls.
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
+- Event-level delivery watermark editor with text, position, opacity, size and colour controls.
+- Google Drive event-folder connection by URL with read-only OAuth and on-demand import of supported photos/videos, including subfolders.
 
 ### Supabase connection
 - Supabase Auth email/password sign-in and first studio account creation.
@@ -30,9 +32,10 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 ### Still local-only
 - Original photos/videos and their Blobs remain in this browser's IndexedDB; only compressed photo previews and thumbnails are uploaded to private Supabase Storage.
 - Client favourites and final selections remain local until token-validating Edge Functions are deployed.
-- Cover image/media references remain local until private preview upload is implemented.
+- Cover-image references and some gallery metadata still have local-only fields pending full cloud media ID mapping.
 - Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
-- No Drive OAuth original upload, background retry worker, public signed URL delivery or token-validation Edge Functions are deployed. Videos remain local for now.
+- Google Drive is a read-only, on-demand import. It does not upload originals to Drive, watch folders in the background or store refresh tokens. Imported original copies are kept in this browser; compressed photo previews sync to private Supabase Storage. Imported videos remain local in this browser and in the source Drive folder.
+- Public signed URL delivery, gallery-token validation Edge Functions, background retry workers and video preview upload are not deployed.
 - Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
 
 ## Database project
@@ -73,9 +76,10 @@ Set the following in .env.local:
 ~~~env
 VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 ~~~
 
-Get the project's publishable key from Supabase Dashboard > Project Settings > API Keys. Do not use a service-role/secret key or put any secret in a VITE_* variable. Keep .env.local out of Git.
+Get the project's publishable key from Supabase Dashboard > Project Settings > API Keys. Do not use a service-role/secret key or put any secret in a VITE_* variable. The Google OAuth Client ID is a public web-client identifier; never add a Google client secret. Follow [Google Drive setup](docs/GOOGLE-DRIVE.md) to enable the Drive API and allow the localhost origin. Keep .env.local out of Git.
 
 Then run:
 
@@ -119,4 +123,4 @@ The owner account is distinct from the GitHub organization and the FRAMVIX publi
 - Before real client media/biometrics are used, make the GitHub repository private and complete the privacy/security review.
 - Browser storage is not a cloud backup; continue maintaining workspace ZIP backups until private media sync is live.
 
-See docs/DATABASE-SETUP.md and docs/ROADMAP.md.
+See [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md), [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
