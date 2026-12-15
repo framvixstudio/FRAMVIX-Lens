@@ -18,7 +18,6 @@ import {
   Heart,
   Images,
   Lock,
-  MoreHorizontal,
   Pencil,
   Plus,
   QrCode,
@@ -321,7 +320,7 @@ export default function EventStudioWorkspace({
     setDesignSaved(true);
     setSelectedIds([]);
     setTab('settings');
-  }, [event.id]);
+  }, [event.id, event.clientName, event.name, event.galleryDesign, event.galleryWelcome]);
 
   const save = async (patch: Partial<LensEvent>, action: string, details: string) => {
     const activityLog = [makeActivity(action, details), ...(event.activityLog ?? [])].slice(0, 100);
