@@ -67,11 +67,6 @@ grant execute on function private.lens_has_studio_access(uuid) to authenticated,
 grant execute on function private.lens_can_edit_studio(uuid) to authenticated, service_role;
 grant execute on function private.lens_is_studio_admin(uuid) to authenticated, service_role;
 
--- 2) Remove public-schema helper RPCs; policies use private equivalents.
-drop function if exists public.lens_has_studio_access(uuid);
-drop function if exists public.lens_can_edit_studio(uuid);
-drop function if exists public.lens_is_studio_admin(uuid);
-
 -- The updated_at trigger uses only built-ins. Pin its search_path.
 alter function public.lens_set_updated_at() set search_path = pg_catalog;
 
@@ -301,3 +296,8 @@ create policy "Lens studio editors delete private previews"
     bucket_id = 'lens-previews'
     and private.lens_can_edit_studio(((storage.foldername(name))[1])::uuid)
   );
+
+-- All policies have now been rewired to private helpers; public RPCs are unused.
+drop function if exists public.lens_has_studio_access(uuid);
+drop function if exists public.lens_can_edit_studio(uuid);
+drop function if exists public.lens_is_studio_admin(uuid);
