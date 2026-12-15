@@ -26,8 +26,8 @@ The first schema draft is at \`supabase/schema-draft.sql\`. It is a reviewable s
 
 Each event can have two different links:
 
-- Client: \`/g/<random-token>\` — event gallery, favourites and final selections.
-- Guest: \`/guest/<random-token>\` — event-scoped CatEye discovery and permitted downloads.
+- Client: \`/g/<event-slug>/<random-token>\` — event gallery, favourites and final selections.
+- Guest: \`/guest/<event-slug>/<random-token>\` — event-scoped CatEye discovery and permitted downloads.
 
 The raw token is only returned when a link is created. Production stores its SHA-256 digest, never the original token. Revoke/rotate invalidates the previous token. Optional expiry can be added per event.
 
