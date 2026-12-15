@@ -28,7 +28,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Stamp,
-  HardDrive,
   Trash2,
   Upload,
   UserRound,
@@ -79,6 +78,7 @@ type Props = {
   onEdit: (event: LensEvent) => void;
   onUpdate: (event: LensEvent, action?: string) => Promise<void>;
   onUpload: (eventId: string, files: FileList | File[]) => void;
+  onImportDriveFiles: (eventId: string, files: File[]) => Promise<void>;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -270,6 +270,7 @@ export default function EventStudioWorkspace({
   onEdit,
   onUpdate,
   onUpload,
+  onImportDriveFiles,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -645,7 +646,7 @@ export default function EventStudioWorkspace({
       event={event}
       onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive folder connected' : 'Google Drive folder disconnected', source ? source.folderName : 'Removed the event folder connection')}
       onImportFiles={async (files, source) => {
-        await onUpload(event.id, files);
+        await onImportDriveFiles(event.id, files);
         await save({ driveFolder: source }, 'Google Drive files imported', files.length + ' original file(s) were imported from ' + source.folderName);
       }}
     />
