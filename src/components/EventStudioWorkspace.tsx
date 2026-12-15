@@ -69,7 +69,9 @@ type EventTab =
   | 'videos'
   | 'selections'
   | 'sharing'
-  | 'analytics';
+  | 'analytics'
+  | 'watermark'
+  | 'drive';
 
 type Props = {
   event: LensEvent;
