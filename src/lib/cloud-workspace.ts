@@ -431,6 +431,22 @@ export async function loadCloudMedia(ownerId: string, existingIds: Set<string>):
   return loaded.filter((asset): asset is MediaAsset => asset !== null);
 }
 
+export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsset) {
+  if (!supabase || !isDatabaseUuid(asset.id)) return;
+  const { error } = await supabase
+    .from('media_assets')
+    .update({
+      folder_id: asset.folderId && isDatabaseUuid(asset.folderId) ? asset.folderId : null,
+      is_hidden: Boolean(asset.isHidden),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('owner_id', ownerId)
+    .eq('event_id', asset.eventId)
+    .eq('id', asset.id)
+    .eq('storage_provider', 'supabase');
+  if (error) throw error;
+}
+
 async function removeCloudMediaObjects(rows: Array<Pick<MediaRow, 'preview_bucket' | 'preview_path' | 'thumbnail_bucket' | 'thumbnail_path'>>) {
   if (!supabase) return;
   const byBucket = new Map<string, string[]>();
