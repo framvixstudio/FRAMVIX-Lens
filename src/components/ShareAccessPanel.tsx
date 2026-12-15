@@ -36,11 +36,11 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   const [copied, setCopied] = useState<'client' | 'guest' | null>(null);
   const clientUrl = useMemo(
     () => event.clientShareToken ? window.location.origin + '/g/' + slugify(event.clientName || event.name) + '/' + event.clientShareToken : '',
-    [event.clientShareToken],
+    [event.clientShareToken, event.clientName, event.name],
   );
   const guestUrl = useMemo(
     () => event.guestShareToken ? window.location.origin + '/guest/' + slugify(event.clientName || event.name) + '/' + event.guestShareToken : '',
-    [event.guestShareToken],
+    [event.guestShareToken, event.clientName, event.name],
   );
   const imageCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
 
