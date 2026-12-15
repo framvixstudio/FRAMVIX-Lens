@@ -114,7 +114,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             <div className="share-access-actions">
               <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} /> {copied === kind ? 'Copied' : 'Copy link'}</button>
               <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR code</button>
-              <button className="btn-outline" onClick={() => whatsappLink(kind)}><Smartphone size={13} /> WhatsApp</button>
+              <button className="btn-outline" disabled title="Enabled after cloud hosting is connected"><Smartphone size={13} /> WhatsApp later</button>
               <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'downloads')}>Downloads {(isClient ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : 'Enable'}</button>
@@ -138,8 +138,9 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
         <span className="share-panel-icon"><ShieldCheck size={17} /></span>
       </div>
       <div className="share-panel-body">
+        <div className="share-local-preview-note"><ShieldCheck size={14} /><span>LOCAL PREVIEW ONLY · These links open only in this browser profile. Do not send to clients yet.</span></div>
         <div className="share-panel-intro">
-          <div><strong>One event. Two experiences.</strong><span>Share the full gallery with your client and a separate discovery link with guests.</span></div>
+          <div><strong>One event. Two experiences.</strong><span>Preview the client and guest experience. Cloud sharing activates after the Lens backend is connected.</span></div>
           <div className="share-asset-count">{imageCount} photos ready</div>
         </div>
         {!imageCount && <div className="share-warning">Add photographs before sharing. These local preview links work only in the browser profile holding this event data.</div>}
