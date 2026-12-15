@@ -143,7 +143,8 @@ create table if not exists public.events (
   download_count bigint not null default 0 check (download_count >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (owner_id, slug)
+  unique (owner_id, slug),
+  unique (owner_id, id)
 );
 
 create index if not exists events_owner_date_idx
@@ -159,7 +160,7 @@ create index if not exists events_owner_status_idx
 create table if not exists public.event_folders (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
+  event_id uuid not null,
   name text not null,
   description text,
   color text not null default '#e78a43',
@@ -167,13 +168,16 @@ create table if not exists public.event_folders (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (event_id, name),
-  unique (event_id, id)
+  unique (event_id, id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade
 );
 
 create table if not exists public.media_assets (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
+  event_id uuid not null,
   folder_id uuid,
   file_name text not null,
   mime_type text not null,
@@ -201,7 +205,13 @@ create table if not exists public.media_assets (
   uploaded_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (event_id, id)
+  unique (event_id, id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (event_id, folder_id)
+    references public.event_folders(event_id, id)
+    on delete set null (folder_id)
 );
 
 alter table public.events
@@ -230,7 +240,8 @@ create table if not exists public.guest_profiles (
   mobile text,
   email text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (owner_id, id)
 );
 
 create index if not exists guest_profiles_owner_name_idx
@@ -239,8 +250,8 @@ create index if not exists guest_profiles_owner_name_idx
 create table if not exists public.event_guest_access (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
-  guest_profile_id uuid references public.guest_profiles(id) on delete set null,
+  event_id uuid not null,
+  guest_profile_id uuid,
   guest_name text not null,
   mobile text,
   email text,
@@ -258,7 +269,13 @@ create table if not exists public.event_guest_access (
   device_label text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (event_id, id)
+  unique (event_id, id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (owner_id, guest_profile_id)
+    references public.guest_profiles(owner_id, id)
+    on delete set null (guest_profile_id)
 );
 
 create index if not exists event_guest_access_event_idx
@@ -274,7 +291,7 @@ create index if not exists event_guest_access_mobile_idx
 create table if not exists private.gallery_access_tokens (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
+  event_id uuid not null,
   guest_access_id uuid references public.event_guest_access(id) on delete cascade,
   access_type text not null
     check (access_type in ('client','guest','individual')),
@@ -284,7 +301,11 @@ create table if not exists private.gallery_access_tokens (
   expires_at timestamptz,
   last_used_at timestamptz,
   revoked_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (event_id, id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade
 );
 
 create index if not exists gallery_access_tokens_event_idx
@@ -297,16 +318,22 @@ create index if not exists gallery_access_tokens_event_idx
 create table if not exists public.client_selections (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
+  event_id uuid not null,
   media_asset_id uuid not null,
-  access_token_id uuid not null references private.gallery_access_tokens(id) on delete cascade,
+  access_token_id uuid not null,
   selection_phase text not null default 'shortlist'
     check (selection_phase in ('shortlist','final')),
   note text,
   selected_at timestamptz not null default now(),
   unique (access_token_id, media_asset_id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
   foreign key (event_id, media_asset_id)
     references public.media_assets(event_id, id)
+    on delete cascade,
+  foreign key (event_id, access_token_id)
+    references private.gallery_access_tokens(event_id, id)
     on delete cascade
 );
 
@@ -321,8 +348,14 @@ create table if not exists public.guest_favorites (
   access_token_id uuid not null references private.gallery_access_tokens(id) on delete cascade,
   created_at timestamptz not null default now(),
   unique (access_token_id, media_asset_id),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
   foreign key (event_id, media_asset_id)
     references public.media_assets(event_id, id)
+    on delete cascade,
+  foreign key (event_id, access_token_id)
+    references private.gallery_access_tokens(event_id, id)
     on delete cascade
 );
 
@@ -333,8 +366,8 @@ create table if not exists public.guest_favorites (
 create table if not exists public.media_jobs (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
-  media_asset_id uuid references public.media_assets(id) on delete set null,
+  event_id uuid not null,
+  media_asset_id uuid,
   job_type text not null
     check (job_type in ('drive-upload','preview-generation','thumbnail-generation','face-index','delete-media')),
   status text not null default 'queued'
@@ -346,7 +379,13 @@ create table if not exists public.media_jobs (
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   started_at timestamptz,
-  completed_at timestamptz
+  completed_at timestamptz,
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (event_id, media_asset_id)
+    references public.media_assets(event_id, id)
+    on delete set null (media_asset_id)
 );
 
 create index if not exists media_jobs_event_status_idx
@@ -355,13 +394,16 @@ create index if not exists media_jobs_event_status_idx
 create table if not exists public.activity_events (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid references public.events(id) on delete set null,
+  event_id uuid,
   actor_user_id uuid references auth.users(id) on delete set null,
   actor_label text not null default 'FRAMVIX Studio',
   action text not null,
   details text,
   metadata jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete set null (event_id)
 );
 
 create index if not exists activity_events_event_date_idx
@@ -374,13 +416,19 @@ create index if not exists activity_events_event_date_idx
 create table if not exists private.guest_search_consents (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  event_id uuid not null references public.events(id) on delete cascade,
-  access_token_id uuid not null references private.gallery_access_tokens(id) on delete cascade,
+  event_id uuid not null,
+  access_token_id uuid not null,
   guest_session_hash char(64) not null,
   notice_version text not null,
   accepted_at timestamptz not null default now(),
   revoked_at timestamptz,
-  unique (access_token_id, guest_session_hash, notice_version)
+  unique (access_token_id, guest_session_hash, notice_version),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (event_id, access_token_id)
+    references private.gallery_access_tokens(event_id, id)
+    on delete cascade
 );
 
 create table if not exists private.face_embeddings (
@@ -393,6 +441,9 @@ create table if not exists private.face_embeddings (
   model_version text not null,
   embedding jsonb not null,
   created_at timestamptz not null default now(),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id)
+    on delete cascade,
   foreign key (event_id, media_asset_id)
     references public.media_assets(event_id, id)
     on delete cascade,
