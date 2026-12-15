@@ -140,3 +140,19 @@ export async function replaceWorkspace(snapshot: WorkspaceSnapshot) {
   snapshot.media.forEach((asset) => media.put(asset));
   await transactionDone(transaction);
 }
+
+
+export async function updateMediaClientSelection(mediaId: string, clientSelected: boolean) {
+  const database = await openDatabase();
+  const transaction = database.transaction(MEDIA_STORE, 'readwrite');
+  const store = transaction.objectStore(MEDIA_STORE);
+  const asset = await requestResult(store.get(mediaId)) as MediaAsset | undefined;
+  if (!asset) {
+    transaction.abort();
+    throw new Error('Photo no longer exists in this workspace.');
+  }
+  asset.clientSelected = clientSelected;
+  store.put(asset);
+  await transactionDone(transaction);
+  return asset;
+}
