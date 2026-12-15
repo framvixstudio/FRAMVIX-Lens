@@ -46,7 +46,7 @@ Use these exact timestamps in future CLI migration history. They match the versi
 | private.guest_search_consents | Event-scoped guest consent version and timestamp |
 | private.face_embeddings | Event-scoped biometric descriptors for server-side search |
 
-All 13 application tables have RLS enabled. The helper functions used by RLS are in the non-exposed private schema. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
+All 14 application tables have RLS enabled. The helper functions used by RLS are in the non-exposed private schema. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
 
 The latest warning-level Supabase advisor check returned no findings. This is a useful check, not a replacement for end-to-end security testing.
 
