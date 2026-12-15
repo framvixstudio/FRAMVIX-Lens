@@ -295,7 +295,7 @@ function Workspace() {
         </button>
         <NavLink to="/settings" className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}>
           <Settings2 size={18} strokeWidth={1.8} />
-          <span>Settings</span>
+          <span>Studio Settings</span>
         </NavLink>
 
         <div className="sidebar-bottom">
@@ -322,7 +322,7 @@ function Workspace() {
                   <item.icon size={18} /><span>{item.label}</span>
                 </NavLink>
               ))}
-              <NavLink to="/settings" onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}><Settings2 size={18} /><span>Settings</span></NavLink>
+              <NavLink to="/settings" onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}><Settings2 size={18} /><span>Studio Settings</span></NavLink>
             </nav>
           </div>
         </div>
