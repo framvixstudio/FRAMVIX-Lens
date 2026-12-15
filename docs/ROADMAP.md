@@ -8,53 +8,53 @@
 - [x] Add lint, typecheck and production build checks
 
 ## Milestone 1 — Local-first studio workspace
-- [x] FRAMVIX black, ivory and orange/copper visual system
-- [x] Responsive desktop sidebar and mobile navigation
-- [x] Dashboard with event/media counts and recent activity
+- [x] FRAMVIX black, ivory and orange/copper admin visual system
+- [x] Gallero-inspired light admin layout and responsive navigation
+- [x] Dashboard with event/media counts and activity widgets
 - [x] Event create, edit, search, status filter, sort and delete
 - [x] Event workspace with client details and studio notes
 - [x] Local image/video upload and persistent IndexedDB media records
-- [x] Gallery grid, preview, favourites, download and delete
+- [x] Gallery grid, preview, studio favourites, download and delete
 - [x] Event ZIP export and full workspace backup/restore
 - [x] Local storage usage information and destructive clear flow
 - [x] Park Live Connect controls for a later milestone
 
-## Milestone 2 — CatEye AI preview
-- [x] Browser-side face model loading
-- [x] Consent-gated, event-scoped photo indexing
-- [x] Guest opt-in before selfie search
-- [x] Selfie descriptors processed in memory and not saved
-- [x] Event-only candidate matching
-- [x] Clear face index for a selected event
-- [ ] Validate model and thresholds with a consented test dataset
-- [ ] Add match-review workflow and low-confidence fallback
-- [ ] Review model maintenance, licensing and browser compatibility
+## Milestone 2 — Client and guest portal preview
+- [x] Event-specific client and guest bearer-token links (local preview only)
+- [x] Client wedding gallery route with cover, collection, films and photo viewer
+- [x] Client favourites and final delivery selections
+- [x] Guest selfie-discovery route with affirmative opt-in
+- [x] Link copy, WhatsApp handoff and SVG QR generation
+- [x] Pause and regenerate links in local preview
+- [x] Per-event download permission toggles and cover selection
+- [x] Draft separate Supabase schema, RLS and storage policies
+- [ ] Validate second-browser/second-device behaviour after backend is connected
 
 ## Milestone 3 — Separate Lens backend
-- [ ] Create a separate Supabase project for Lens
+- [ ] Create a new Supabase project for Lens (do not reuse website project)
 - [ ] Owner authentication and session handling
-- [ ] Events, media assets and audit-event schema
-- [ ] RLS policies and automated policy tests
-- [ ] Secure backup/export and restore testing
+- [ ] Apply reviewed SQL schema as a CLI-generated migration
+- [ ] Validate RLS and Storage policies with test users
+- [ ] Deploy create/resolve/revoke gallery-link Edge Functions
+- [ ] Deploy client selection/favourites Edge Function
 - [ ] Cross-device synchronization
 - [ ] Migrate local workspace data safely
 
 ## Milestone 4 — Private media storage
-- [ ] Least-privilege Google OAuth flow
+- [ ] Least-privilege Google OAuth flow or private Supabase media storage
 - [ ] Server-side credential vault
-- [ ] Private event folder creation
+- [ ] Private event folder/object creation
 - [ ] Resumable original upload and checksum verification
-- [ ] Authorized preview delivery
+- [ ] Authorized preview delivery with short-lived signed URLs
 - [ ] Retention and deletion workflow
 
-## Milestone 5 — Smart Galleries / client delivery
-- [ ] Authenticated client access and event-scoped guest access
-- [ ] Revocable private QR/share links
-- [ ] Favourites and client selections
-- [ ] Authorized downloads and delivery status
-- [ ] Video delivery
-- [ ] WhatsApp share handoff
-- [ ] Online photo discovery page with privacy notice
+## Milestone 5 — CatEye AI production pathway
+- [x] Local browser model preview
+- [x] Event-scoped local indexing and guest selfie match preview
+- [ ] Select final model and validate licensing/accuracy with consented test data
+- [ ] Build server-side event-scoped face search
+- [ ] Add consent audit, opt-out and deletion workflows
+- [ ] Review rate limits, retention and match-review workflow
 
 ## Milestone 6 — Live Connect (deferred)
 - [ ] Nikon Z5II FTP prototype
