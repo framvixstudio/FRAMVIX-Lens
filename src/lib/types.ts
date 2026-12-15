@@ -11,6 +11,12 @@ export interface LensEvent {
   notes: string;
   status: EventStatus;
   galleryEnabled: boolean;
+  clientShareToken?: string;
+  guestShareToken?: string;
+  clientShareEnabled?: boolean;
+  guestShareEnabled?: boolean;
+  coverMediaId?: string;
+  galleryWelcome?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -23,6 +29,7 @@ export interface MediaAsset {
   size: number;
   createdAt: string;
   favorite: boolean;
+  clientSelected?: boolean;
   faceDescriptors: number[][];
   faceIndexedAt?: string;
   blob: Blob;
