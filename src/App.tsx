@@ -158,6 +158,8 @@ function Workspace() {
           galleryEnabled: false,
           clientShareEnabled: false,
           guestShareEnabled: false,
+          clientDownloadsEnabled: true,
+          guestDownloadsEnabled: false,
           galleryWelcome: draft.galleryWelcome,
           createdAt: now,
           updatedAt: now,
