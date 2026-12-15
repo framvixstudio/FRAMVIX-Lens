@@ -50,8 +50,8 @@ Useful preview routes:
 - / — studio admin
 - /events — event list
 - /events/<event-id> — event workspace and share controls
-- /g/<client-token> — client gallery (same browser profile only)
-- /guest/<guest-token> — guest selfie discovery (same browser profile only)
+- /g/<event-slug>/<client-token> — client gallery (same browser profile only)
+- /guest/<event-slug>/<guest-token> — guest selfie discovery (same browser profile only)
 
 Verify before pushing:
 
