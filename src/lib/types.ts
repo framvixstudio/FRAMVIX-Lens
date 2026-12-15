@@ -24,6 +24,7 @@ export interface MediaAsset {
   createdAt: string;
   favorite: boolean;
   faceDescriptors: number[][];
+  faceIndexedAt?: string;
   blob: Blob;
 }
 
