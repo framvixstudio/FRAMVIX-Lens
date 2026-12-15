@@ -49,7 +49,7 @@ Applied migrations:
 - supabase/migrations/20261215213152_initial_lens_schema.sql
 - supabase/migrations/20261215213351_harden_rls_and_api.sql
 
-Both migration versions are recorded in the new Lens database. All 13 application tables have RLS enabled. The latest Supabase warning-level advisor check returned no findings.
+Both migration versions are recorded in the new Lens database. All 14 application tables have RLS enabled. The latest Supabase warning-level advisor check returned no findings.
 
 ## Local development
 
