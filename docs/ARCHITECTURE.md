@@ -1,70 +1,76 @@
 # FRAMVIX Lens — Architecture
 
-## Current local-first implementation
+## Current application
 
-~~~text
-FRAMVIX Lens Web App (React + Vite)
-  |-- Dashboard / Events / Galleries / Settings
-  |-- CatEye AI (browser-side model)
-  v
-IndexedDB (current browser profile)
-  |-- Event records
-  |-- Original uploaded media Blobs
-  |-- Event-scoped face descriptors
-  v
-Local actions
-  |-- Preview / favourite / download / delete
-  |-- Event ZIP export
-  |-- Full workspace backup / restore
-~~~
+FRAMVIX Lens is a standalone React + Vite + TypeScript studio workspace. It uses a dedicated FRAMVIX Lens Supabase project, separate from the public FRAMVIX website database.
 
-This is the active development mode. It is not a hosted multi-user backend. No cloud data sync is active.
+```text
+FRAMVIX Lens Studio
+  |-- Auth / Dashboard / Events / Event Studio
+  |-- Photo & Video manager / Folders / Guest controls
+  |-- Watermark editor / Event Google Drive connector
+  |-- CatEye AI (browser-side preview)
+  |
+  +--> Supabase Auth + Postgres
+  |      |-- Owner-scoped event metadata, folders, guests and activity
+  |      |-- Event settings in custom_settings JSON
+  |
+  +--> Private Supabase Storage
+  |      |-- Compressed photo previews and thumbnails only
+  |
+  +--> IndexedDB (current browser profile)
+  |      |-- Imported/original media Blobs
+  |      |-- Local face descriptors and local preview state
+  |
+  +--> Google Drive (user's own account)
+         |-- Read-only, on-demand event-folder import
+         |-- Original files remain in the user's Drive folder
+```
 
-## Frontend
+## Frontend and local media
 
-React + Vite + TypeScript + Tailwind CSS. Mobile-first responsive interface with the FRAMVIX black, ivory and orange/copper brand tokens.
+The application uses React, Vite, TypeScript, Tailwind CSS and IndexedDB. Event metadata and selected event settings sync to the dedicated Lens Supabase project when a studio owner signs in. Original photo/video Blobs continue to be stored in the current browser's IndexedDB; browser storage quotas vary, so a browser profile is not a permanent archive.
 
-## Local persistence
+When an image is uploaded or imported from Drive, Lens creates a reduced JPEG preview and thumbnail and uploads those derivatives to the private `lens-previews` bucket. These are not the original image files. The private bucket uses authenticated access and owner/event-scoped object paths. Video originals are currently kept in IndexedDB and in the connected Drive source folder; video preview upload is not implemented yet.
 
-IndexedDB stores event records and the selected media files in the browser profile. Keep media Blobs in IndexedDB, not localStorage. Browser storage quotas vary by browser and device; provide workspace backup and show storage estimates. A browser profile is not a reliable permanent archive.
+## Event watermarking
+
+Each event can store a watermark configuration in the `events.custom_settings` JSON field. The delivery renderer creates a new JPEG copy for image downloads and event ZIP exports, applying the configured text, position, opacity, size and colour. It does not mutate the source Blob, indexed original or cloud preview. Videos are not watermarked by this image renderer. Browser screenshot overlays are a separate deterrence feature and cannot fully prevent screenshots.
+
+## Google Drive integration
+
+The current connector uses Google Identity Services' browser token model and the Drive REST API. It requests the read-only `drive.readonly` scope, validates the pasted folder ID, lists supported media in nested folders, and imports files when the operator explicitly selects **Sync new files**.
+
+- The Google OAuth access token is held in component memory only; Lens does not store the Google password, client secret or refresh token.
+- The event metadata stores the folder URL/ID and imported Drive file IDs, not the OAuth token.
+- Imported photos/videos are copied into the current browser's IndexedDB. Photo preview derivatives are uploaded to the private Lens bucket.
+- The source originals remain in Google Drive. The connector does not delete or modify Drive files.
+- This is an on-demand read-only import, not a background watcher or automatic upload/sync service. A new sign-in may be required after the token expires.
+- Public production use of the broad read-only Drive scope may require Google's OAuth verification. Keep the OAuth client restricted to approved web origins and test users until the consent-screen requirements are complete.
+
+See [Google Drive setup](./GOOGLE-DRIVE.md) for OAuth configuration.
+
+## Client and guest delivery status
+
+The client and guest gallery pages currently remain local preview workflows. Their existing share tokens are not yet validated by production server-side APIs, and the browser does not yet have a secure public-gallery delivery endpoint for private cloud previews. Do not publish these preview URLs as production client delivery links. Production delivery requires token create/resolve/revoke functions, signed or authenticated private media URLs, event/guest permissions, server-side selection/favourite writes and access expiry.
 
 ## CatEye AI
 
-The current preview loads the face model into the browser, detects faces in event images, and stores descriptors alongside the corresponding local media record.
-
-Pipeline:
-1. Studio operator selects one event and confirms that guests have received notice and agreed to indexing.
-2. Load the browser face model.
-3. Detect faces in that event's images and generate descriptors.
-4. For each guest search, require affirmative opt-in.
-5. Process the selfie in memory and require exactly one detectable face.
-6. Compare only with descriptors for the selected event.
-7. Return candidate photographs for manual review.
-8. Do not persist the selfie. Allow the event face index to be cleared.
-
-The model and thresholds are experimental. Validate with a consented test set across lighting, angle, occlusion and group shots. Never describe this as identity verification or an access-control factor.
-
-## Future backend
-
-A separate Lens Supabase project is planned for owner authentication, events, media metadata and RLS. Do not reuse the existing FRAMVIX website's production database. Hosted galleries require server-side authorization; hiding UI controls is not a security boundary.
-
-## Google Drive
-
-Drive is a planned primary location for original media. OAuth tokens and refresh tokens must stay in server-side secret storage. Use the narrowest viable Drive OAuth scope and resumable upload. Do not route huge original files through a small edge-function request body.
+The current face model runs in the browser. The operator selects one event and confirms appropriate notice/consent before indexing; guest selfies are processed in memory and are not saved. Descriptors remain local to the browser and are not synchronized to other studio devices. Matches are suggestions for manual review, never identity verification or an access-control factor.
 
 ## Camera ingestion
 
-Live Connect is deferred. Treat every camera transport as a separate adapter. FTP receiver, Wi-Fi device import and USB/OTG must normalize into a common ingestion job interface. The browser app alone is not a reliable universal background camera receiver; validate device protocols and use Android-native support where needed.
+Live Connect remains deferred. Each camera transport should be implemented as a separate adapter with a common ingestion queue. FTP, Wi-Fi import and USB/OTG need real-device compatibility testing; a browser tab is not a reliable universal background camera receiver.
 
 ## Privacy and security
 
-- Guest notice/opt-in before selfie processing.
-- Event-level isolation in every face-search query.
-- No persistent selfie storage.
-- Face-index deletion and workspace backup/restore.
-- Never commit secrets, client images or biometric data.
-- Add audit trails and formal retention policy before hosted production use.
+- Keep all Supabase secret/service-role keys on trusted servers, never in browser environment variables.
+- Keep event records and storage objects owner-scoped with RLS.
+- Do not commit OAuth client secrets, user media, face descriptors or access tokens.
+- Request explicit guest opt-in for selfie search; retain no selfie.
+- Add public-gallery token validation, signed preview URLs, access expiry, audit trails and retention controls before external event delivery.
+- Provide deletion and backup/restore workflows before production rollout.
 
 ## Free-tier operating model
 
-The current local-first milestone requires no hosted backend. Later free-tier services still have quotas and availability limits. Do not promise unlimited Drive capacity, cloud processing or bandwidth.
+Supabase, Google Drive and browser storage all have limits and quotas. Do not promise unlimited storage, bandwidth, unattended transfer or background camera ingestion.
