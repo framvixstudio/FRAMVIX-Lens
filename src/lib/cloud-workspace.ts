@@ -162,7 +162,7 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
       created_at: item.createdAt,
     }));
   if (activities.length) {
-    const { error } = await supabase.from('activity_events').upsert(activities, { onConflict: 'id' });
+    const { error } = await supabase.from('activity_events').upsert(activities, { onConflict: 'id', ignoreDuplicates: true });
     if (error) throw error;
   }
   return { synced: true };
