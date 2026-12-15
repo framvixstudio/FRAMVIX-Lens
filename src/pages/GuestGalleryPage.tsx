@@ -9,7 +9,7 @@ const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/m
 
 type Props = { events: LensEvent[]; media: MediaAsset[] };
 
-function GuestResultCard({ asset, distance, onDownload }: { asset: MediaAsset; distance: number; onDownload: () => void }) {
+function GuestResultCard({ asset, distance, onDownload, downloadsEnabled }: { asset: MediaAsset; distance: number; onDownload: () => void; downloadsEnabled: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(asset.blob);
@@ -22,7 +22,7 @@ function GuestResultCard({ asset, distance, onDownload }: { asset: MediaAsset; d
       <div>
         <strong>{asset.name}</strong>
         <span>Match distance {distance.toFixed(3)}</span>
-        {asset && onDownload && <button onClick={onDownload}><CheckCircle2 size={13} /> Download photo</button>}
+        {downloadsEnabled && <button onClick={onDownload}><CheckCircle2 size={13} /> Download photo</button>}
       </div>
     </article>
   );
@@ -127,7 +127,7 @@ export default function GuestGalleryPage({ events, media }: Props) {
           <section className="guest-matches">
             <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{results.length} moment{results.length === 1 ? '' : 's'} found.</h2><p>Please review the photos. Face matching may include incorrect or missed results.</p></div>
             <div className="guest-result-grid">{results.map(({ asset, distance }) => (
-              <GuestResultCard key={asset.id} asset={asset} distance={distance} onDownload={() => download(asset)} />
+              <GuestResultCard key={asset.id} asset={asset} distance={distance} onDownload={() => download(asset)} downloadsEnabled={Boolean(event.guestDownloadsEnabled)} />
             ))}</div>
           </section>
         )}
