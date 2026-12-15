@@ -81,13 +81,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     }
   };
 
-  const whatsappLink = (kind: 'client' | 'guest') => {
-    const url = kind === 'client' ? clientUrl : guestUrl;
-    const message = kind === 'client'
-      ? 'Your FRAMVIX Studio event gallery is ready. View your photographs here: ' + url
-      : 'Find your event photographs with FRAMVIX Lens: ' + url;
-    window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
-  };
+
 
   const renderAccess = (kind: 'client' | 'guest') => {
     const isClient = kind === 'client';
