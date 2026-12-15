@@ -1,4 +1,74 @@
 export type EventStatus = 'upcoming' | 'live' | 'processing' | 'delivered' | 'archived';
+export type DownloadMode = 'disabled' | 'free' | 'client-only' | 'paid';
+export type GuestAccessMode = 'selfie-only' | 'all-photos' | 'selected-folders';
+export type GalleryTemplate = 'editorial' | 'luxury' | 'modern' | 'minimal' | 'floral';
+export type SelectionPhase = 'shortlist' | 'final' | 'locked';
+
+export interface EventSettings {
+  published: boolean;
+  showInLiveApp: boolean;
+  maxPhotoSelection: number;
+  selectionDeadline: string;
+  autoArchiveDays: number;
+  downloadMode: DownloadMode;
+  downloadPasswordEnabled: boolean;
+  downloadPassword?: string;
+  screenshotWatermark: boolean;
+  instagramFollowRequired: boolean;
+  guestRegistrationRequired: boolean;
+  guestRequireName: boolean;
+  guestRequirePhone: boolean;
+  guestRequireEmail: boolean;
+  selectionPhase: SelectionPhase;
+  selectionLockedAt?: string;
+}
+
+export interface EventFolder {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface EventGuest {
+  id: string;
+  name: string;
+  mobile: string;
+  email: string;
+  role: 'guest' | 'admin';
+  adminAccess: boolean;
+  screenshotAllowed: boolean;
+  downloadAllowed: boolean;
+  allPhotosAllowed: boolean;
+  blocked: boolean;
+  accessMode: GuestAccessMode;
+  registeredAt: string;
+  deviceLabel?: string;
+}
+
+export interface GalleryDesign {
+  template: GalleryTemplate;
+  coverTitle: string;
+  subtitle: string;
+  welcomeMessage: string;
+  accentColor: string;
+  backgroundColor: string;
+  showLogo: boolean;
+  showDate: boolean;
+  showVenue: boolean;
+  coverOverlay: number;
+  photoShape: 'editorial' | 'rounded' | 'square';
+  buttonLabel: string;
+}
+
+export interface LensActivity {
+  id: string;
+  action: string;
+  actor: string;
+  details?: string;
+  createdAt: string;
+}
 
 export interface LensEvent {
   id: string;
@@ -19,6 +89,14 @@ export interface LensEvent {
   guestDownloadsEnabled?: boolean;
   coverMediaId?: string;
   galleryWelcome?: string;
+  settings?: Partial<EventSettings>;
+  folders?: EventFolder[];
+  guests?: EventGuest[];
+  galleryDesign?: Partial<GalleryDesign>;
+  activityLog?: LensActivity[];
+  galleryViews?: number;
+  guestSearches?: number;
+  downloadCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +111,8 @@ export interface MediaAsset {
   favorite: boolean;
   clientSelected?: boolean;
   clientFavourited?: boolean;
+  folderId?: string;
+  isHidden?: boolean;
   faceDescriptors: number[][];
   faceIndexedAt?: string;
   blob: Blob;
@@ -57,6 +137,38 @@ export const EVENT_TYPES = [
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
+
+export const DEFAULT_EVENT_SETTINGS: EventSettings = {
+  published: false,
+  showInLiveApp: false,
+  maxPhotoSelection: 0,
+  selectionDeadline: '',
+  autoArchiveDays: 365,
+  downloadMode: 'free',
+  downloadPasswordEnabled: false,
+  screenshotWatermark: true,
+  instagramFollowRequired: false,
+  guestRegistrationRequired: false,
+  guestRequireName: true,
+  guestRequirePhone: false,
+  guestRequireEmail: false,
+  selectionPhase: 'shortlist',
+};
+
+export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
+  template: 'editorial',
+  coverTitle: '',
+  subtitle: 'A story captured with care',
+  welcomeMessage: 'The beautiful moments, thoughtfully captured and gathered in one place.',
+  accentColor: '#c58a55',
+  backgroundColor: '#f5f1e9',
+  showLogo: true,
+  showDate: true,
+  showVenue: true,
+  coverOverlay: 45,
+  photoShape: 'editorial',
+  buttonLabel: 'Explore gallery',
+};
 
 export function createId(prefix: string) {
   return prefix + '_' + crypto.randomUUID();
