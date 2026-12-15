@@ -1,23 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  ArrowDownToLine,
-  ArrowLeft,
   ArrowRight,
   Aperture,
   CalendarDays,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Heart,
-  Image as ImageIcon,
   Images,
   LockKeyhole,
   Play,
   ShieldCheck,
   Sparkles,
-  Video,
   X,
 } from 'lucide-react';
 import type { LensEvent, MediaAsset } from '../lib/types';
@@ -67,7 +61,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect 
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'selected'>('all');
   const [activePhoto, setActivePhoto] = useState<MediaAsset | null>(null);
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled);
-  const assets = event ? media.filter((asset) => asset.eventId === event.id) : [];
+  const assets = useMemo(() => event ? media.filter((asset) => asset.eventId === event.id) : [], [event, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
   const selected = assets.filter((asset) => asset.clientSelected);
