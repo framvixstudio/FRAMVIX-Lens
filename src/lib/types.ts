@@ -15,6 +15,8 @@ export interface LensEvent {
   guestShareToken?: string;
   clientShareEnabled?: boolean;
   guestShareEnabled?: boolean;
+  clientDownloadsEnabled?: boolean;
+  guestDownloadsEnabled?: boolean;
   coverMediaId?: string;
   galleryWelcome?: string;
   createdAt: string;
