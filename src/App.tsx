@@ -129,6 +129,8 @@ function Workspace() {
   const [selectedPhoto, setSelectedPhoto] = useState<MediaAsset | null>(null);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
+  const authUserId = authSession?.user?.id;
+  const authUserEmail = authSession?.user?.email;
 
   const refresh = useCallback(async () => {
     const local = await getWorkspaceSnapshot();
@@ -212,19 +214,18 @@ function Workspace() {
   }, []);
 
   useEffect(() => {
-    const user = authSession?.user;
-    if (!user || !supabase) return;
+    if (!authUserId || !supabase) return;
     let alive = true;
     void (async () => {
       try {
-        await ensureStudioProfile(user.id, user.email);
+        await ensureStudioProfile(authUserId, authUserEmail);
         await refresh();
       } catch (error) {
         if (alive) notify(error instanceof Error ? 'Cloud profile: ' + error.message : 'Could not initialize the cloud studio profile.', 'error');
       }
     })();
     return () => { alive = false; };
-  }, [authSession?.user?.id, refresh, notify]);
+  }, [authUserId, authUserEmail, refresh, notify]);
 
   const handleSaveEvent = useCallback(async (draft: EventDraft, existing?: LensEvent) => {
     const now = new Date().toISOString();
