@@ -1,59 +1,98 @@
-# FRAMVIX Lens — Database and Client Portal Setup
+# FRAMVIX Lens — Database and Production Setup
 
-## Do not reuse the FRAMVIX website project
+## 1. Separate Supabase project only
 
-FRAMVIX Lens needs its own Supabase project. The connected FRAMVIX Studio account currently exposes an existing project named \`framvix-production\`; that is the public website's project and must not be used for Lens.
+FRAMVIX Lens must have its own Supabase project. The existing FRAMVIX website project framvix-production is not part of this app and must never receive Lens tables or migrations.
 
-The only Supabase organization currently visible in the FRAMVIX Studio connection is **FRAMVIX Studio**. A new project should be created there only after the owner confirms the organization and the quoted creation cost.
+The currently connected Supabase organization is **FRAMVIX Studio**. The separate Lens project has not yet been created. The checked project-creation quote was **US$0/month for project creation**; this does not mean unlimited ongoing usage. Supabase free-plan quotas and storage/egress limits still apply.
 
-## What the database will store
+Preferred region: Mumbai (ap-south-1).
 
-### Public studio tables (authenticated studio owner only)
-- \`studio_profiles\`: studio account metadata.
-- \`events\`: event details, client information, gallery settings, event status and cover image.
-- \`media_assets\`: file metadata and private object references (not the file bytes).
-- \`client_selections\`: photographs selected by the client for final delivery.
-- \`client_favorites\`: photographs favourited by the client.
-- \`audit_events\`: important studio-side actions.
+## 2. Active migration
 
-### Private schema (server-side only)
-- \`private.gallery_access_tokens\`: SHA-256 digests of client and guest bearer tokens, event scope, expiry and revocation state.
-- \`private.guest_search_consents\`: event-specific consent version and timestamp; no selfie is stored.
+The complete first schema is:
 
-The first schema draft is at \`supabase/schema-draft.sql\`. It is a reviewable schema draft, not yet a CLI-generated migration and has not been applied to any project.
+supabase/migrations/20261216000100_initial_lens_schema.sql
 
-## Event URL model
+The older supabase/schema-draft.sql is retained as a pointer to the migration. Review the migration before applying it to the new Lens project.
 
-Each event can have two different links:
+### Public tables
 
-- Client: \`/g/<event-slug>/<random-token>\` — event gallery, favourites and final selections.
-- Guest: \`/guest/<event-slug>/<random-token>\` — event-scoped CatEye discovery and permitted downloads.
+| Table | Purpose |
+|---|---|
+| studio_profiles | Studio identity, brand and contact details |
+| team_members | Owner-invited studio roles |
+| events | Event details, publishing, settings, design and gallery counts |
+| event_folders | Event albums/folders |
+| media_assets | Photo/video metadata and storage references |
+| guest_profiles | Guest contact details |
+| event_guest_access | Per-event guest permissions |
+| client_selections | Shortlist/final choices |
+| guest_favorites | Guest favourites |
+| media_jobs | Upload, preview and AI-index jobs |
+| activity_events | Studio event activity and audit trail |
 
-The raw token is only returned when a link is created. Production stores its SHA-256 digest, never the original token. Revoke/rotate invalidates the previous token. Optional expiry can be added per event.
+### Private-schema tables
 
-Client/guest routes must never query private tables directly. Token validation and media authorization go through server-side Edge Functions.
+| Table | Purpose |
+|---|---|
+| private.gallery_access_tokens | SHA-256 token hashes, type, event scope, expiry and revoke state |
+| private.guest_search_consents | Event-scoped guest consent version and timestamp |
+| private.face_embeddings | Event-scoped biometric descriptors for server-side search |
 
-## Media storage
+The private schema is not granted to anon or authenticated. Edge Functions use server-side service credentials only.
 
-Use private buckets; do not make event originals public. The draft defines:
+## 3. Event link model
 
-- \`lens-originals\`: private original photo/video objects.
-- \`lens-previews\`: private, optimized gallery previews.
+Each event can have separate links:
 
-Full-resolution originals are stored in the FRAMVIX-owned Google Drive account. OAuth refresh tokens remain server-side only. Supabase stores private, optimized gallery previews in `lens-previews`; its object paths begin with the authenticated owner UUID and include event/media IDs. Client and guest pages receive short-lived signed preview URLs only after server-side token validation. The `storage_provider` field keeps the media model flexible if an alternative originals provider is needed later.
+- Client: /g/<event-slug>/<random-token>
+- Guest: /guest/<event-slug>/<random-token>
 
-## Edge Functions required before real online sharing
+The production token must be random and high entropy. Only the SHA-256 digest is stored in Postgres. The raw token is returned once when the link is created. Revoke/rotate invalidates the previous token; optional expiry is supported by the token model.
 
-1. \`create-gallery-link\`: authenticated studio owner creates/rotates/revokes a client or guest link. Generates random token, stores only SHA-256 hash, returns raw token once.
-2. \`resolve-gallery\`: public bearer token is verified, expiry/revocation checked, then safe event metadata and short-lived signed media URLs are returned.
-3. \`update-client-selection\`: validates client token and event scope before adding/removing a photo selection or favourite.
-4. \`guest-photo-search\`: validates guest link and affirmative consent, performs event-scoped search, applies rate limits, and returns possible matches only.
+Do not grant direct PostgREST table access to anon. All client/guest access goes through Edge Functions that validate token hash, event scope, publish status, expiry and revocation.
 
-The Edge Functions use the service-role/secret key only on the server. It must never be put in \`VITE_*\` variables or browser code.
+## 4. Media storage design
 
-## Frontend environment values
+- **Originals:** private FRAMVIX-owned Google Drive folders.
+- **Previews/thumbnails:** private Supabase Storage bucket lens-previews.
+- **Metadata:** public.media_assets.
+- **Access:** signed preview URLs issued only after token validation.
 
-Once the new Lens project is created, the frontend will need:
+Drive OAuth refresh tokens and the Supabase service-role key must remain server-side. Never expose either in VITE frontend variables.
+
+Suggested object path for a preview:
+
+<owner_uuid>/<event_uuid>/<media_uuid>/preview.webp
+
+Original RAW/JPEG/video content remains in Drive. A gallery view must not depend on a permanently public Drive link.
+
+## 5. Required Edge Functions
+
+1. create-gallery-link — authenticated owner/team admin creates, rotates and revokes client/guest links; generates random token and stores only its SHA-256 digest.
+2. resolve-gallery — validates the bearer token, event publish state, expiry and revocation, then returns safe metadata and short-lived signed preview URLs.
+3. register-guest — validates the guest event token and registration rules; records minimum required details and event-specific access.
+4. update-client-selection — validates client token, event scope, selection phase/deadline/maximum count before saving shortlist or final choices.
+5. update-guest-favorite — validates guest session/token and event scope before changing favourites.
+6. guest-photo-search — validates guest token and recorded consent, rate-limits the request, searches only that event's face index and returns possible matches.
+7. record-gallery-activity — records views, downloads and search activity after token validation.
+8. create-media-upload / complete-media-upload — authorizes original upload to Drive and preview upload to private Storage; verifies checksum before marking media ready.
+
+Edge Functions must not trust owner_id, event_id or guest_access_id supplied by the browser without deriving/validating them from the signed-in user or verified token.
+
+## 6. First owner setup
+
+1. Create a new Supabase project named framvix-lens inside the FRAMVIX Studio organization, Mumbai region.
+2. Configure the first studio owner login.
+3. Apply the migration using Supabase CLI after reviewing it.
+4. Confirm RLS and Storage policies with Supabase advisors and test users.
+5. Obtain the project URL and publishable key.
+6. Add local environment variables in .env.local.
+7. Deploy Edge Functions and server-side secrets.
+8. Only then test client/guest URLs in a second browser/device.
+
+## 7. Frontend environment
 
 ~~~env
 VITE_SUPABASE_URL=https://YOUR_LENS_PROJECT_REF.supabase.co
@@ -61,26 +100,22 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 VITE_APP_URL=http://localhost:5173
 ~~~
 
-Use the project's publishable key (or legacy anon key if that project still exposes it). Never supply the service-role/secret key. Put local values in \`.env.local\`; do not commit that file.
+Use the project's publishable key (or legacy anon key if that project still exposes it). Never add service-role/secret keys or Drive OAuth refresh tokens to the browser.
 
-## Owner setup checklist
+## 8. CLI migration steps
 
-- [ ] Confirm creating a separate project in the FRAMVIX Studio Supabase organization.
-- [ ] Create the new project in the Mumbai region (\`ap-south-1\`).
-- [ ] Obtain the project URL and publishable key.
-- [ ] Set up the first owner login (email/password or email OTP).
-- [ ] Apply the reviewed schema as a CLI-generated migration.
-- [ ] Confirm RLS and Storage policies with test queries/advisors.
-- [ ] Deploy the token and media Edge Functions.
-- [ ] Add \`lens.framvix.in\` DNS/custom domain after the hosted app is ready.
-- [ ] Test from a second browser/device before sending real client links.
+After the separate project exists and the Supabase CLI is linked to that project:
 
-## Important local-preview limitation
+~~~bash
+supabase login
+supabase link --project-ref YOUR_LENS_PROJECT_REF
+supabase db push
+~~~
 
-The current \`/g/:token\` and \`/guest/:token\` routes use the browser's IndexedDB. They are useful for testing the page design and selection interactions in the same browser profile only. They do not yet share media over the internet or across devices. Production links become real only after the separate Lens backend, private media storage and Edge Functions are connected.
+Before applying this migration to a real project, inspect the SQL and run a dry-run/CI database test. The migration has not been applied anywhere yet.
 
-## Current Supabase platform considerations
+## 9. Current limitations
 
-- New public-schema tables are no longer automatically exposed through the Data API on newer Supabase projects; schema grants must be explicit. This draft grants authenticated studio access and intentionally does not grant \`anon\` direct access.
-- RLS is enabled on all public and private application tables.
-- Private Storage objects require RLS or time-limited signed URLs; never use a public bucket for private client event photographs.
+The existing client and guest pages still use local IndexedDB. They are a design and workflow preview, not internet-shareable galleries. A second phone/browser cannot read another browser's IndexedDB. Real online sharing needs the new project, Edge Functions and private preview delivery.
+
+Face embeddings are sensitive biometric-related data. Keep them event-scoped, retain only as long as justified, record notice/consent, support opt-out/deletion and never treat matches as identity proof.
