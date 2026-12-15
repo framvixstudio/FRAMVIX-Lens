@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import type { LensEvent, MediaAsset, WorkspaceSnapshot } from './types';
+import { DEFAULT_WATERMARK_SETTINGS, type LensEvent, type MediaAsset, type WorkspaceSnapshot } from './types';
+import { createWatermarkedBlob } from './watermark';
 
 function extensionFor(asset: MediaAsset) {
   const known: Record<string, string> = {
@@ -19,8 +20,14 @@ export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
   const folder = zip.folder('FRAMVIX-Lens-' + event.name.replace(/[^a-z0-9-_]+/gi, '-'))!;
   folder.file('event.json', JSON.stringify({ ...event, exportedAt: new Date().toISOString() }, null, 2));
   const photos = folder.folder('media')!;
+  const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
   for (const asset of media) {
-    photos.file(asset.name || (asset.id + '.' + extensionFor(asset)), asset.blob);
+    const shouldWatermark = watermark.enabled && asset.mimeType.startsWith('image/');
+    const blob = shouldWatermark ? await createWatermarkedBlob(asset.blob, watermark) : asset.blob;
+    const filename = shouldWatermark
+      ? asset.name.replace(/\.[^.]+$/, '') + '-watermarked.jpg'
+      : asset.name || (asset.id + '.' + extensionFor(asset));
+    photos.file(filename, blob);
   }
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 } });
 }
