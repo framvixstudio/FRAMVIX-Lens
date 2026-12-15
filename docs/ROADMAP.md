@@ -4,30 +4,59 @@
 - [x] Establish product identity and boundaries
 - [x] Document architecture and camera targets
 - [x] Establish security/privacy baseline
-- [ ] Bootstrap web application
-- [ ] Add baseline lint/build checks
+- [x] Bootstrap web application
+- [x] Add lint, typecheck and production build checks
 
-## Milestone 1 — Mobile-first studio shell
-- [ ] Responsive navigation and dashboard
-- [ ] Event list and event workspace
-- [ ] Live Connect status/queue UI
-- [ ] CatEye AI overview and guest-search preview
-- [ ] Loading, empty, error and offline states
+## Milestone 1 — Local-first studio workspace
+- [x] FRAMVIX black, ivory and orange/copper visual system
+- [x] Responsive desktop sidebar and mobile navigation
+- [x] Dashboard with event/media counts and recent activity
+- [x] Event create, edit, search, status filter, sort and delete
+- [x] Event workspace with client details and studio notes
+- [x] Local image/video upload and persistent IndexedDB media records
+- [x] Gallery grid, preview, favourites, download and delete
+- [x] Event ZIP export and full workspace backup/restore
+- [x] Local storage usage information and destructive clear flow
+- [x] Park Live Connect controls for a later milestone
 
-## Milestone 2 — Authentication and data model
-- [ ] Separate Supabase project for Lens
-- [ ] Owner-only authentication initially
-- [ ] Events, media assets, upload jobs and audit events
-- [ ] RLS tests and backup/export workflow
+## Milestone 2 — CatEye AI preview
+- [x] Browser-side face model loading
+- [x] Consent-gated, event-scoped photo indexing
+- [x] Guest opt-in before selfie search
+- [x] Selfie descriptors processed in memory and not saved
+- [x] Event-only candidate matching
+- [x] Clear face index for a selected event
+- [ ] Validate model and thresholds with a consented test dataset
+- [ ] Add match-review workflow and low-confidence fallback
+- [ ] Review model maintenance, licensing and browser compatibility
 
-## Milestone 3 — Google Drive storage
-- [ ] Least-privilege OAuth flow
+## Milestone 3 — Separate Lens backend
+- [ ] Create a separate Supabase project for Lens
+- [ ] Owner authentication and session handling
+- [ ] Events, media assets and audit-event schema
+- [ ] RLS policies and automated policy tests
+- [ ] Secure backup/export and restore testing
+- [ ] Cross-device synchronization
+- [ ] Migrate local workspace data safely
+
+## Milestone 4 — Private media storage
+- [ ] Least-privilege Google OAuth flow
 - [ ] Server-side credential vault
-- [ ] Event folder creation
-- [ ] Resumable upload and checksum verification
-- [ ] Private preview delivery
+- [ ] Private event folder creation
+- [ ] Resumable original upload and checksum verification
+- [ ] Authorized preview delivery
+- [ ] Retention and deletion workflow
 
-## Milestone 4 — Live Connect
+## Milestone 5 — Smart Galleries / client delivery
+- [ ] Authenticated client access and event-scoped guest access
+- [ ] Revocable private QR/share links
+- [ ] Favourites and client selections
+- [ ] Authorized downloads and delivery status
+- [ ] Video delivery
+- [ ] WhatsApp share handoff
+- [ ] Online photo discovery page with privacy notice
+
+## Milestone 6 — Live Connect (deferred)
 - [ ] Nikon Z5II FTP prototype
 - [ ] Android companion / native upload service
 - [ ] Durable queue and retry
@@ -35,25 +64,10 @@
 - [ ] Z50, LUMIX S5 and D7200 adapters
 - [ ] Real-device compatibility test matrix
 
-## Milestone 5 — CatEye AI
-- [ ] Face detection pipeline
-- [ ] Recognition embedding model evaluation
-- [ ] Event-scoped vector search
-- [ ] Guest opt-in and selfie lifecycle
-- [ ] Accuracy threshold evaluation and manual fallback
-- [ ] Deletion/retention controls
-
-## Milestone 6 — Gallery and client workflow
-- [ ] Private QR/share links
-- [ ] Gallery grid and full-screen viewer
-- [ ] Favourites and selections
-- [ ] Authorized download
-- [ ] Video delivery
-- [ ] WhatsApp share handoff
-
 ## Milestone 7 — Production readiness
-- [ ] Security review
+- [ ] Security and privacy review
 - [ ] Mobile browser and Android QA
+- [ ] Face-model accuracy review and threshold calibration
+- [ ] Backup and restore rehearsal
 - [ ] Camera event rehearsal
-- [ ] Restore test
 - [ ] Manual production deployment
