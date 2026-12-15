@@ -41,8 +41,9 @@ function GuestResultCard({ asset, distance, onDownload, downloadsEnabled }: { as
 export default function GuestGalleryPage({ events, media, onRegister, onSearch, onDownload }: Props) {
   const { token = '' } = useParams();
   const event = events.find((item) => item.guestShareToken === token && item.guestShareEnabled && item.settings?.published);
+  const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
-  const assets = useMemo(() => event ? media.filter((item) => item.eventId === event.id && !item.isHidden) : [], [event?.id, media]);
+  const assets = useMemo(() => eventId ? media.filter((item) => item.eventId === eventId && !item.isHidden) : [], [eventId, media]);
   const indexed = assets.filter((item) => item.faceIndexedAt && item.faceDescriptors.length);
   const [selfie, setSelfie] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
