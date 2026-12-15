@@ -107,6 +107,7 @@ export async function clearFaceIndex(eventId: string) {
   const assets = await requestResult(store.index('eventId').getAll(IDBKeyRange.only(eventId))) as MediaAsset[];
   assets.forEach((asset) => {
     asset.faceDescriptors = [];
+    asset.faceIndexedAt = undefined;
     store.put(asset);
   });
   await transactionDone(transaction);
