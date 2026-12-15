@@ -170,8 +170,8 @@ export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
   buttonLabel: 'Explore gallery',
 };
 
-export function createId(prefix: string) {
-  return prefix + '_' + crypto.randomUUID();
+export function createId(_prefix: string) {
+  return crypto.randomUUID();
 }
 
 export function formatBytes(bytes: number) {
