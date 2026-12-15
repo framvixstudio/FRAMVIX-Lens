@@ -87,7 +87,7 @@ import {
   type WorkspaceSnapshot,
 } from './lib/types';
 
-type EventDraft = Pick<LensEvent, 'name' | 'type' | 'date' | 'venue' | 'clientName' | 'clientPhone' | 'notes'>;
+type EventDraft = Pick<LensEvent, 'name' | 'type' | 'date' | 'venue' | 'clientName' | 'clientPhone' | 'notes' | 'galleryWelcome'>;
 type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null;
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
@@ -156,6 +156,9 @@ function Workspace() {
           ...draft,
           status: 'upcoming',
           galleryEnabled: false,
+          clientShareEnabled: false,
+          guestShareEnabled: false,
+          galleryWelcome: draft.galleryWelcome,
           createdAt: now,
           updatedAt: now,
         };
@@ -666,6 +669,7 @@ function EventDetailPage({
   onOpenPhoto,
   onExport,
   onDeleteEvent,
+  onShareUpdate,
 }: {
   events: LensEvent[];
   media: MediaAsset[];
@@ -675,6 +679,7 @@ function EventDetailPage({
   onOpenPhoto: (asset: MediaAsset) => void;
   onExport: (event: LensEvent) => void;
   onDeleteEvent: (event: LensEvent) => void;
+  onShareUpdate: (event: LensEvent) => Promise<void>;
 }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -713,6 +718,8 @@ function EventDetailPage({
         <div><span>VIDEOS</span><strong>{videos}</strong></div>
         <div><span>FAVOURITES</span><strong>{assets.filter((asset) => asset.favorite).length}</strong></div>
       </div>
+
+      <ShareAccessPanel event={event} media={assets} onSave={onShareUpdate} />
 
       <section className="panel event-media-panel">
         <PanelHeader eyebrow="EVENT CONTENT" title="Event media" action={
@@ -872,6 +879,7 @@ function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: (
   const [clientName, setClientName] = useState(event?.clientName ?? '');
   const [clientPhone, setClientPhone] = useState(event?.clientPhone ?? '');
   const [notes, setNotes] = useState(event?.notes ?? '');
+  const [galleryWelcome, setGalleryWelcome] = useState(event?.galleryWelcome ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
   const [status, setStatus] = useState<EventStatus>(event?.status ?? 'upcoming');
 
   const submit = (formEvent: FormEvent<HTMLFormElement>) => {
@@ -885,6 +893,7 @@ function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: (
       clientName: clientName.trim(),
       clientPhone: clientPhone.trim(),
       notes: notes.trim(),
+      galleryWelcome: galleryWelcome.trim(),
     };
     if (event) onSave({ ...draft, status } as EventDraft, { ...event, status });
     else onSave(draft);
@@ -904,6 +913,7 @@ function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: (
             <div className="form-field form-field-wide"><label htmlFor="event-venue">Venue / location</label><input id="event-venue" value={venue} onChange={(change) => setVenue(change.target.value)} placeholder="Venue, city or address" /></div>
             {event && <div className="form-field"><label htmlFor="event-status">Event status</label><select id="event-status" value={status} onChange={(change) => setStatus(change.target.value as EventStatus)}><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="processing">Processing</option><option value="delivered">Delivered</option><option value="archived">Archived</option></select></div>}
             <div className="form-field form-field-wide"><label htmlFor="event-notes">Studio notes</label><textarea id="event-notes" value={notes} onChange={(change) => setNotes(change.target.value)} rows={3} placeholder="Shoot brief, deliverables, schedule or reminders…" /></div>
+            <div className="form-field form-field-wide"><label htmlFor="event-gallery-welcome">Client gallery welcome message</label><textarea id="event-gallery-welcome" value={galleryWelcome} onChange={(change) => setGalleryWelcome(change.target.value)} rows={2} placeholder="A personal note for the couple and their family…" /></div>
           </div>
           <div className="modal-footer"><span><ShieldCheck size={14} /> Saved to this browser</span><div><button type="button" className="btn-outline" onClick={onClose}>Cancel</button><PrimaryButton type="submit"><Check size={15} /> {event ? 'Save changes' : 'Create event'}</PrimaryButton></div></div>
         </form>
