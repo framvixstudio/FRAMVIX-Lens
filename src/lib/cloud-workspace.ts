@@ -68,7 +68,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): Tables<'events'>['Ins
     auto_archive_days: settings.autoArchiveDays,
     gallery_design: (event.galleryDesign ?? {}) as EventRow['gallery_design'],
     custom_settings: {} as EventRow['custom_settings'],
-    cover_media_id: event.coverMediaId && isDatabaseUuid(event.coverMediaId) ? event.coverMediaId : null,
+    cover_media_id: null, // Media IDs remain local until the private preview upload pipeline is connected.
     gallery_views: event.galleryViews ?? 0,
     guest_searches: event.guestSearches ?? 0,
     download_count: event.downloadCount ?? 0,
