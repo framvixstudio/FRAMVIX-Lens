@@ -13,9 +13,10 @@ import {
   ShieldCheck,
   Sparkles,
   X,
+  Folder,
 } from 'lucide-react';
 import type { LensEvent, MediaAsset } from '../lib/types';
-import { formatBytes, formatDate } from '../lib/types';
+import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, formatBytes, formatDate } from '../lib/types';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
@@ -24,9 +25,15 @@ type Props = {
   media: MediaAsset[];
   onFavorite: (asset: MediaAsset) => Promise<void>;
   onSelect: (asset: MediaAsset) => Promise<void>;
+  onView: (eventId: string) => Promise<void>;
+  onDownload: (eventId: string) => Promise<void>;
 };
 
-function GalleryMedia({ asset, onClick }: { asset: MediaAsset; onClick: () => void }) {
+function slugify(value: string) {
+  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
+}
+
+function GalleryMedia({ asset, onClick, watermark }: { asset: MediaAsset; onClick: () => void; watermark: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(asset.blob);
@@ -38,41 +45,55 @@ function GalleryMedia({ asset, onClick }: { asset: MediaAsset; onClick: () => vo
     <button className="client-photo-card" onClick={onClick} title={asset.name}>
       {url && (isVideo ? <video src={url} preload="metadata" muted /> : <img src={url} alt={asset.name} loading="lazy" />)}
       {isVideo && <span className="client-video-tag"><Play size={12} fill="currentColor" /> FILM</span>}
+      {watermark && <span className="client-photo-watermark">FRAMVIX</span>}
       <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>
     </button>
   );
 }
 
-
-function ViewerMedia({ asset }: { asset: MediaAsset }) {
+function ViewerMedia({ asset, watermark }: { asset: MediaAsset; watermark: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [asset.blob]);
-  return asset.mimeType.startsWith('video/')
-    ? <video src={url} controls autoPlay playsInline />
-    : <img src={url} alt={asset.name} />;
+  return (
+    <div className="client-viewer-media-inner">
+      {asset.mimeType.startsWith('video/') ? <video src={url} controls autoPlay playsInline /> : <img src={url} alt={asset.name} />}
+      {watermark && <span className="client-viewer-watermark">FRAMVIX STUDIO</span>}
+    </div>
+  );
 }
 
-export default function ClientGalleryPage({ events, media, onFavorite, onSelect }: Props) {
+export default function ClientGalleryPage({ events, media, onFavorite, onSelect, onView, onDownload }: Props) {
   const { token = '' } = useParams();
-  const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'selected'>('all');
+  const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'favourites' | 'selected'>('all');
+  const [folderFilter, setFolderFilter] = useState('all');
   const [activePhoto, setActivePhoto] = useState<MediaAsset | null>(null);
-  const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled);
-  const assets = useMemo(() => event ? media.filter((asset) => asset.eventId === event.id) : [], [event, media]);
+  const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
+  const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
+  const design = { ...DEFAULT_GALLERY_DESIGN, ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' };
+  const assets = useMemo(() => event ? media.filter((asset) => asset.eventId === event.id && !asset.isHidden) : [], [event?.id, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
   const selected = assets.filter((asset) => asset.clientSelected);
+  const favourites = assets.filter((asset) => asset.clientFavourited);
   const cover = assets.find((asset) => asset.id === event?.coverMediaId && asset.mimeType.startsWith('image/')) ?? images[0];
+  const folders = [...(event?.folders ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
   const activeAsset = activePhoto ? assets.find((asset) => asset.id === activePhoto.id) ?? activePhoto : null;
-  const visible = useMemo(() => assets.filter((asset) => {
+  const folderAssets = assets.filter((asset) => folderFilter === 'all' || asset.folderId === folderFilter);
+  const visible = useMemo(() => folderAssets.filter((asset) => {
     if (filter === 'photos') return asset.mimeType.startsWith('image/');
     if (filter === 'films') return asset.mimeType.startsWith('video/');
+    if (filter === 'favourites') return Boolean(asset.clientFavourited);
     if (filter === 'selected') return Boolean(asset.clientSelected);
     return true;
-  }), [assets, filter]);
+  }), [assets, event?.id, filter, folderFilter]);
+
+  useEffect(() => {
+    if (event) void onView(event.id);
+  }, [event?.id, onView]);
 
   useEffect(() => {
     const onKey = (eventKey: KeyboardEvent) => {
@@ -94,12 +115,18 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect 
     return (
       <div className="client-gallery-shell client-link-unavailable">
         <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
-        <div className="client-unavailable-card"><span><LockKeyhole size={25} /></span><div className="eyebrow">PRIVATE GALLERY</div><h1>This gallery is unavailable.</h1><p>The link may have been paused, regenerated or opened in a browser that does not contain the local preview data.</p><small>FRAMVIX STUDIO · PRIVATE EVENT DELIVERY</small></div>
+        <div className="client-unavailable-card"><span><LockKeyhole size={25} /></span><div className="eyebrow">PRIVATE GALLERY</div><h1>This gallery is unavailable.</h1><p>The event may not be published, the link may have been paused or regenerated, or this local preview is being opened in another browser.</p><small>FRAMVIX STUDIO · PRIVATE EVENT DELIVERY</small></div>
       </div>
     );
   }
 
+  const canDownload = event.clientDownloadsEnabled !== false && settings.downloadMode !== 'disabled' && settings.downloadMode !== 'paid';
+  const selectionExpired = Boolean(settings.selectionDeadline && new Date(settings.selectionDeadline + 'T23:59:59').getTime() < Date.now());
+  const canFinalize = settings.selectionPhase === 'final' && !selectionExpired;
+  const slug = slugify(event.clientName || event.name);
+
   const downloadAsset = (asset: MediaAsset) => {
+    if (!canDownload) return;
     const url = URL.createObjectURL(asset.blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -108,70 +135,80 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect 
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1800);
+    void onDownload(event.id);
   };
 
   return (
-    <div className="client-gallery-shell">
+    <div className={'client-gallery-shell client-theme-' + design.template + ' client-shape-' + design.photoShape} style={{ backgroundColor: design.backgroundColor }}>
       <header className="client-gallery-header">
-        <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+        {design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}
         <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT GALLERY</span><span className="client-avatar">{(event.clientName || event.name).slice(0, 1).toUpperCase()}</span></div>
       </header>
 
       <main className="client-gallery-main">
         <section className="client-cover">
           {cover ? (
-            <div className="client-cover-image"><GalleryMedia asset={cover} onClick={() => setActivePhoto(cover)} /></div>
+            <div className="client-cover-image"><GalleryMedia asset={cover} onClick={() => setActivePhoto(cover)} watermark={settings.screenshotWatermark} /></div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
-          <div className="client-cover-shade" />
+          <div className="client-cover-shade" style={{ opacity: design.coverOverlay / 100 }} />
           <div className="client-cover-content">
-            <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>
-            <h1>{event.clientName || event.name}</h1>
-            <p>{event.galleryWelcome || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
-            <div className="client-cover-meta"><span><CalendarDays size={14} /> {formatDate(event.date)}</span>{event.venue && <span>{event.venue}</span>}</div>
-            {event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
+            {design.showLogo && <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>}
+            <h1>{design.coverTitle || event.clientName || event.name}</h1>
+            <p>{design.welcomeMessage || event.galleryWelcome || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
+            <div className="client-cover-meta">{design.showDate && <span><CalendarDays size={14} /> {formatDate(event.date)}</span>}{design.showVenue && event.venue && <span>{event.venue}</span>}</div>
+            {event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + slug + '/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
           </div>
           <div className="client-cover-index">FRAMVIX LENS <b>01 / MOMENTS</b></div>
         </section>
 
         <section className="client-gallery-intro">
           <div><div className="eyebrow">THE COLLECTION</div><h2>Every moment, <em>remembered.</em></h2><p>Relive the celebration, choose your favourites and keep your favourite memories close.</p></div>
-          <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>YOUR SELECTION</span></div></div>
+          <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>FINAL SELECTION</span></div></div>
         </section>
+
+        {folders.length > 0 && (
+          <div className="client-event-folders">
+            <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={13} /> All collections</button>
+            {folders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={13} /> {folder.name}</button>)}
+          </div>
+        )}
 
         <section className="client-collection">
           <div className="client-collection-toolbar">
             <div className="client-filter-tabs">
-              {(['all', 'photos', 'films', 'selected'] as const).map((item) => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item === 'all' ? 'All moments' : item === 'photos' ? 'Photographs' : item === 'films' ? 'Films' : 'My selection'}{item === 'selected' && selected.length > 0 && <i>{selected.length}</i>}</button>)}
+              {(['all', 'photos', 'films', 'favourites', 'selected'] as const).map((item) => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item === 'all' ? 'All moments' : item === 'photos' ? 'Photographs' : item === 'films' ? 'Films' : item === 'favourites' ? 'My favourites' : 'Final selection'}{item === 'selected' && selected.length > 0 && <i>{selected.length}</i>}{item === 'favourites' && favourites.length > 0 && <i>{favourites.length}</i>}</button>)}
             </div>
             <span className="client-results-count">{visible.length} MOMENTS</span>
           </div>
           {visible.length === 0 ? (
-            <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose photographs to build your favourites.' : 'The studio will add your photographs here soon.'}</span></div>
+            <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} />)}</div>
+            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} watermark={settings.screenshotWatermark} />)}</div>
           )}
         </section>
 
         <section className="client-selection-callout">
           <div className="client-selection-icon"><Heart size={20} /></div>
-          <div><strong>Your favourites, your story.</strong><span>Open any photograph and add it to your selection. The studio can use your choices for final delivery.</span></div>
-          <span className="selection-total">{selected.length} selected</span>
+          <div><strong>Your favourites, your story.</strong><span>{canFinalize ? 'Choose your final photographs. ' + (settings.maxPhotoSelection ? settings.maxPhotoSelection + ' photo limit.' : 'No selection limit.') : settings.selectionPhase === 'locked' ? 'Final selections have been locked by the studio.' : selectionExpired ? 'The selection deadline has passed.' : 'Add favourites now. Final selection opens when the studio enables it.'}</span></div>
+          <span className="selection-total">{selected.length}{settings.maxPhotoSelection ? ' / ' + settings.maxPhotoSelection : ''} selected</span>
         </section>
       </main>
 
-      <footer className="client-gallery-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
+      <footer className="client-gallery-footer">{design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}<span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
 
-      {activePhoto && (
+      {activeAsset && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
-            <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
-            <div className="client-viewer-media">{activeAsset && <ViewerMedia asset={activeAsset} />}</div>
+            <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activeAsset.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
+            <div className="client-viewer-media"><ViewerMedia asset={activeAsset} watermark={settings.screenshotWatermark} /></div>
             <div className="client-viewer-actions">
-              <button onClick={() => onFavorite(activeAsset ?? activePhoto)} className={activeAsset?.clientFavourited ? 'is-selected' : ''}><Heart size={15} fill={activeAsset?.clientFavourited ? 'currentColor' : 'none'} /> {activeAsset?.clientFavourited ? 'Favourited' : 'Favourite'}</button>
-              <button onClick={() => onSelect(activeAsset ?? activePhoto)} className={activeAsset?.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activeAsset?.clientSelected ? 'Selected' : 'Select for delivery'}</button>
-              {event.clientDownloadsEnabled !== false && <button onClick={() => downloadAsset(activeAsset ?? activePhoto)}><Download size={15} /> Download</button>}
+              <button onClick={() => void onFavorite(activeAsset)} className={activeAsset.clientFavourited ? 'is-selected' : ''}><Heart size={15} fill={activeAsset.clientFavourited ? 'currentColor' : 'none'} /> {activeAsset.clientFavourited ? 'Favourited' : 'Favourite'}</button>
+              <button disabled={!canFinalize || settings.selectionPhase === 'locked' || selectionExpired} onClick={() => void onSelect(activeAsset)} className={activeAsset.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activeAsset.clientSelected ? 'Remove selection' : 'Select for delivery'}</button>
+              {canDownload && <button onClick={() => downloadAsset(activeAsset)}><Download size={15} /> Download</button>}
             </div>
-            <div className="client-viewer-foot"><span>{formatBytes(activePhoto.size)}</span><span>Selection is saved in this browser preview</span></div>
+            {!canFinalize && <div className="client-selection-hint">{settings.selectionPhase === 'locked' ? 'Final selection is locked by the studio.' : selectionExpired ? 'The photo selection deadline has passed.' : 'The studio has not opened final photo selection yet.'}</div>}
+            {settings.downloadMode === 'paid' && <div className="client-selection-hint">Paid downloads are not active yet. Contact the studio for access.</div>}
+            <div className="client-viewer-foot"><span>{formatBytes(activeAsset.size)}</span><span>Selection and favourites are local preview data until cloud sync is connected.</span></div>
           </section>
         </div>
       )}
