@@ -83,7 +83,7 @@ Already connected:
 - Generated TypeScript database types.
 
 Still local-only:
-- Uploaded photo/video binary files and face descriptors.
+- Original photo/video files and face descriptors. Compressed photo previews and thumbnails are in the private lens-previews bucket; video previews are not uploaded yet.
 - Client favourites and final selections.
 - Client/guest bearer tokens and public gallery resolution.
 - Cover media file references and preview rendering.
@@ -94,13 +94,18 @@ Older local event IDs created before the UUID change cannot be automatically syn
 
 ## 5. Media storage architecture
 
-Target architecture:
-- Originals: private FRAMVIX-owned Google Drive folders.
-- Previews/thumbnails: private Supabase Storage bucket lens-previews.
-- Metadata: public.media_assets.
-- Guest/client preview delivery: short-lived signed URLs after server-side token validation.
+Current first stage:
+- Original photos/videos: local IndexedDB in the browser that performed the upload.
+- Compressed photo previews (max 1920px) and 520px thumbnails: private Supabase Storage bucket lens-previews.
+- Metadata: public.media_assets, with event/owner scoping and private object paths.
+- Signed-in studio devices hydrate private previews using the authenticated Storage API; guest/client access is not enabled.
 
-The private lens-previews bucket has been created with public access disabled and a restricted image MIME allowlist. The browser app does not yet upload previews to it.
+Next stage:
+- Originals: private FRAMVIX-owned Google Drive folders.
+- Guest/client preview delivery: short-lived signed URLs after server-side token validation.
+- Durable upload queue, retry, checksum validation and retention workflow.
+
+The private lens-previews bucket is non-public, limited to 20 MiB per object, and allows JPEG/PNG/WebP/AVIF. The current browser uploader emits compressed JPEG previews and thumbnails. Videos remain local.
 
 Drive OAuth refresh tokens and the Supabase service-role key must remain server-side. Do not store originals using permanently public Drive URLs.
 
