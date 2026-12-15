@@ -74,7 +74,7 @@ language sql
 stable
 security definer
 set search_path = public
-as $$
+as $
   select studio_owner = auth.uid()
     or exists (
       select 1
@@ -84,12 +84,32 @@ as $$
         and tm.status = 'active'
         and tm.role = 'admin'
     );
-$$;
+$;
+
+create or replace function public.lens_can_edit_studio(studio_owner uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select studio_owner = auth.uid()
+    or exists (
+      select 1
+      from public.team_members tm
+      where tm.owner_id = studio_owner
+        and tm.user_id = auth.uid()
+        and tm.status = 'active'
+        and tm.role in ('admin','editor','photographer')
+    );
+$;
 
 revoke all on function public.lens_has_studio_access(uuid) from public, anon;
 revoke all on function public.lens_is_studio_admin(uuid) from public, anon;
+revoke all on function public.lens_can_edit_studio(uuid) from public, anon;
 grant execute on function public.lens_has_studio_access(uuid) to authenticated, service_role;
 grant execute on function public.lens_is_studio_admin(uuid) to authenticated, service_role;
+grant execute on function public.lens_can_edit_studio(uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- Events and gallery configuration
@@ -171,6 +191,9 @@ create table if not exists public.event_folders (
   unique (event_id, id),
   foreign key (owner_id, event_id)
     references public.events(owner_id, id)
+    on delete cascade,
+  foreign key (event_id, guest_access_id)
+    references public.event_guest_access(event_id, id)
     on delete cascade
 );
 
@@ -292,7 +315,7 @@ create table if not exists private.gallery_access_tokens (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   event_id uuid not null,
-  guest_access_id uuid references public.event_guest_access(id) on delete cascade,
+  guest_access_id uuid,
   access_type text not null
     check (access_type in ('client','guest','individual')),
   token_hash char(64) not null unique,
@@ -540,66 +563,83 @@ create policy "Studio owner manages team"
 
 -- Events
 drop policy if exists "Studio members manage events" on public.events;
-create policy "Studio members manage events"
+drop policy if exists "Studio members read events" on public.events;
+create policy "Studio members read events"
+  on public.events for select to authenticated
+  using (public.lens_has_studio_access(owner_id));
+create policy "Studio editors manage events"
   on public.events for all to authenticated
-  using (public.lens_has_studio_access(owner_id))
-  with check (public.lens_has_studio_access(owner_id));
+  using (public.lens_can_edit_studio(owner_id))
+  with check (public.lens_can_edit_studio(owner_id));
 
 -- Event folders
 drop policy if exists "Studio members manage event folders" on public.event_folders;
-create policy "Studio members manage event folders"
-  on public.event_folders for all to authenticated
+drop policy if exists "Studio members read event folders" on public.event_folders;
+create policy "Studio members read event folders"
+  on public.event_folders for select to authenticated
   using (
     public.lens_has_studio_access(owner_id)
-    and exists (
-      select 1 from public.events e
-      where e.id = event_id and e.owner_id = event_folders.owner_id
-    )
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_folders.owner_id)
+  );
+create policy "Studio editors manage event folders"
+  on public.event_folders for all to authenticated
+  using (
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_folders.owner_id)
   )
   with check (
-    public.lens_has_studio_access(owner_id)
-    and exists (
-      select 1 from public.events e
-      where e.id = event_id and e.owner_id = event_folders.owner_id
-    )
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_folders.owner_id)
   );
 
 -- Media assets
 drop policy if exists "Studio members manage media assets" on public.media_assets;
-create policy "Studio members manage media assets"
-  on public.media_assets for all to authenticated
+drop policy if exists "Studio members read media assets" on public.media_assets;
+create policy "Studio members read media assets"
+  on public.media_assets for select to authenticated
   using (
     public.lens_has_studio_access(owner_id)
-    and exists (
-      select 1 from public.events e
-      where e.id = event_id and e.owner_id = media_assets.owner_id
-    )
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = media_assets.owner_id)
+  );
+create policy "Studio editors manage media assets"
+  on public.media_assets for all to authenticated
+  using (
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = media_assets.owner_id)
   )
   with check (
-    public.lens_has_studio_access(owner_id)
-    and exists (
-      select 1 from public.events e
-      where e.id = event_id and e.owner_id = media_assets.owner_id
-    )
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = media_assets.owner_id)
   );
 
 -- Guest profiles and event access
 drop policy if exists "Studio members manage guest profiles" on public.guest_profiles;
-create policy "Studio members manage guest profiles"
+drop policy if exists "Studio members read guest profiles" on public.guest_profiles;
+create policy "Studio members read guest profiles"
+  on public.guest_profiles for select to authenticated
+  using (public.lens_has_studio_access(owner_id));
+create policy "Studio editors manage guest profiles"
   on public.guest_profiles for all to authenticated
-  using (public.lens_has_studio_access(owner_id))
-  with check (public.lens_has_studio_access(owner_id));
+  using (public.lens_can_edit_studio(owner_id))
+  with check (public.lens_can_edit_studio(owner_id));
 
 drop policy if exists "Studio members manage event guest access" on public.event_guest_access;
-create policy "Studio members manage event guest access"
-  on public.event_guest_access for all to authenticated
-  using (public.lens_has_studio_access(owner_id))
-  with check (
+drop policy if exists "Studio members read event guest access" on public.event_guest_access;
+create policy "Studio members read event guest access"
+  on public.event_guest_access for select to authenticated
+  using (
     public.lens_has_studio_access(owner_id)
-    and exists (
-      select 1 from public.events e
-      where e.id = event_id and e.owner_id = event_guest_access.owner_id
-    )
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_guest_access.owner_id)
+  );
+create policy "Studio editors manage event guest access"
+  on public.event_guest_access for all to authenticated
+  using (
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_guest_access.owner_id)
+  )
+  with check (
+    public.lens_can_edit_studio(owner_id)
+    and exists (select 1 from public.events e where e.id = event_id and e.owner_id = event_guest_access.owner_id)
   );
 
 -- Client selections and guest favourites are studio-visible only.
@@ -616,10 +656,14 @@ create policy "Studio members read guest favorites"
 
 -- Media jobs and audit events
 drop policy if exists "Studio members manage media jobs" on public.media_jobs;
-create policy "Studio members manage media jobs"
+drop policy if exists "Studio members read media jobs" on public.media_jobs;
+create policy "Studio members read media jobs"
+  on public.media_jobs for select to authenticated
+  using (public.lens_has_studio_access(owner_id));
+create policy "Studio editors manage media jobs"
   on public.media_jobs for all to authenticated
-  using (public.lens_has_studio_access(owner_id))
-  with check (public.lens_has_studio_access(owner_id));
+  using (public.lens_can_edit_studio(owner_id))
+  with check (public.lens_can_edit_studio(owner_id));
 
 drop policy if exists "Studio members read activity events" on public.activity_events;
 create policy "Studio members read activity events"
@@ -629,7 +673,7 @@ create policy "Studio members read activity events"
 drop policy if exists "Studio members insert activity events" on public.activity_events;
 create policy "Studio members insert activity events"
   on public.activity_events for insert to authenticated
-  with check (public.lens_has_studio_access(owner_id));
+  with check (public.lens_can_edit_studio(owner_id));
 
 -- Private schema: no direct access for browser roles.
 revoke all on schema private from public, anon, authenticated;
@@ -679,15 +723,22 @@ set public = false,
     allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "Lens studio members manage private previews" on storage.objects;
-create policy "Lens studio members manage private previews"
-  on storage.objects for all to authenticated
+create policy "Lens studio members read private previews"
+  on storage.objects for select to authenticated
   using (
     bucket_id = 'lens-previews'
     and public.lens_has_studio_access(((storage.foldername(name))[1])::uuid)
+  );
+
+create policy "Lens studio editors manage private previews"
+  on storage.objects for all to authenticated
+  using (
+    bucket_id = 'lens-previews'
+    and public.lens_can_edit_studio(((storage.foldername(name))[1])::uuid)
   )
   with check (
     bucket_id = 'lens-previews'
-    and public.lens_has_studio_access(((storage.foldername(name))[1])::uuid)
+    and public.lens_can_edit_studio(((storage.foldername(name))[1])::uuid)
   );
 
 -- ---------------------------------------------------------------------------
