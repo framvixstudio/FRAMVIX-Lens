@@ -32,7 +32,17 @@ export async function buildWorkspaceArchive(snapshot: WorkspaceSnapshot) {
     version: 1,
     exportedAt: new Date().toISOString(),
     events: snapshot.events,
-    media: snapshot.media.map(({ blob: _blob, faceDescriptors: _faceDescriptors, faceIndexedAt: _faceIndexedAt, ...asset }) => ({ ...asset, faceDescriptors: [], faceIndexedAt: undefined })),
+    media: snapshot.media.map((asset) => ({
+      id: asset.id,
+      eventId: asset.eventId,
+      name: asset.name,
+      mimeType: asset.mimeType,
+      size: asset.size,
+      createdAt: asset.createdAt,
+      favorite: asset.favorite,
+      faceDescriptors: [],
+      faceIndexedAt: undefined,
+    })),
   };
   zip.file('workspace.json', JSON.stringify(metadata, null, 2));
   const mediaFolder = zip.folder('media')!;
