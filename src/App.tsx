@@ -10,19 +10,16 @@ import {
 import {
   Activity,
   Aperture,
-  Archive,
   ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  BadgeCheck,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   CircleAlert,
-  Clock3,
   Download,
   Eye,
   FileImage,
@@ -34,7 +31,6 @@ import {
   Home,
   Images,
   Info,
-  LayoutGrid,
   Menu,
   MoreHorizontal,
   Pencil,
@@ -51,7 +47,6 @@ import {
   Users,
   Wifi,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   BrowserRouter,
@@ -117,7 +112,6 @@ function Workspace() {
   const [selectedPhoto, setSelectedPhoto] = useState<MediaAsset | null>(null);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
-  const [refreshToken, setRefreshToken] = useState(0);
 
   const refresh = useCallback(async () => {
     const data = await getWorkspaceSnapshot();
@@ -141,7 +135,7 @@ function Workspace() {
         }
       });
     return () => { alive = false; };
-  }, [refreshToken]);
+  }, []);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, tone });
