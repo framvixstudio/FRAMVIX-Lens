@@ -1,4 +1,4 @@
-import type { Tables } from './database.types';
+import type { Tables, TablesInsert } from './database.types';
 import { supabase } from './supabase';
 import {
   DEFAULT_EVENT_SETTINGS,
@@ -10,9 +10,13 @@ import {
 } from './types';
 
 type EventRow = Tables<'events'>;
+type EventInsert = TablesInsert<'events'>;
 type FolderRow = Tables<'event_folders'>;
+type FolderInsert = TablesInsert<'event_folders'>;
 type GuestRow = Tables<'event_guest_access'>;
+type GuestInsert = TablesInsert<'event_guest_access'>;
 type ActivityRow = Tables<'activity_events'>;
+type ActivityInsert = TablesInsert<'activity_events'>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -27,7 +31,7 @@ function slugify(value: string) {
     .replace(/^-|-$/g, '');
 }
 
-function mapEventToRow(ownerId: string, event: LensEvent): Tables<'events'>['Insert'] {
+function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
   const suffix = event.id.slice(0, 8);
   return {
@@ -77,7 +81,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): Tables<'events'>['Ins
   };
 }
 
-function mapFolderToRow(ownerId: string, eventId: string, folder: EventFolder): FolderRow['Insert'] | null {
+function mapFolderToRow(ownerId: string, eventId: string, folder: EventFolder): FolderInsert | null {
   if (!isDatabaseUuid(folder.id)) return null;
   return {
     id: folder.id,
@@ -91,7 +95,7 @@ function mapFolderToRow(ownerId: string, eventId: string, folder: EventFolder): 
   };
 }
 
-function mapGuestToRow(ownerId: string, eventId: string, guest: EventGuest): GuestRow['Insert'] | null {
+function mapGuestToRow(ownerId: string, eventId: string, guest: EventGuest): GuestInsert | null {
   if (!isDatabaseUuid(guest.id)) return null;
   return {
     id: guest.id,
@@ -136,7 +140,7 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
 
   const folders = (event.folders ?? [])
     .map((folder) => mapFolderToRow(ownerId, event.id, folder))
-    .filter((folder): folder is FolderRow['Insert'] => Boolean(folder));
+    .filter((folder): folder is FolderInsert => Boolean(folder));
   if (folders.length) {
     const { error } = await supabase.from('event_folders').upsert(folders, { onConflict: 'id' });
     if (error) throw error;
@@ -144,7 +148,7 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
 
   const guests = (event.guests ?? [])
     .map((guest) => mapGuestToRow(ownerId, event.id, guest))
-    .filter((guest): guest is GuestRow['Insert'] => Boolean(guest));
+    .filter((guest): guest is GuestInsert => Boolean(guest));
   if (guests.length) {
     const { error } = await supabase.from('event_guest_access').upsert(guests, { onConflict: 'id' });
     if (error) throw error;
@@ -152,7 +156,7 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
 
   const activities = (event.activityLog ?? [])
     .filter((item) => isDatabaseUuid(item.id))
-    .map((item): ActivityRow['Insert'] => ({
+    .map((item): ActivityInsert => ({
       id: item.id,
       owner_id: ownerId,
       event_id: event.id,
@@ -168,7 +172,7 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
   return { synced: true };
 }
 
-function mapFolderFromRow(row: FolderRow['Row']): EventFolder {
+function mapFolderFromRow(row: FolderRow): EventFolder {
   return {
     id: row.id,
     name: row.name,
@@ -178,7 +182,7 @@ function mapFolderFromRow(row: FolderRow['Row']): EventFolder {
   };
 }
 
-function mapGuestFromRow(row: GuestRow['Row']): EventGuest {
+function mapGuestFromRow(row: GuestRow): EventGuest {
   return {
     id: row.id,
     name: row.guest_name,
@@ -196,7 +200,7 @@ function mapGuestFromRow(row: GuestRow['Row']): EventGuest {
   };
 }
 
-function mapActivityFromRow(row: ActivityRow['Row']): LensActivity {
+function mapActivityFromRow(row: ActivityRow): LensActivity {
   return {
     id: row.id,
     action: row.action,
