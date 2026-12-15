@@ -27,6 +27,7 @@ import {
   FolderOpen,
   Grid2X2,
   List,
+  LogOut,
   QrCode,
   HardDrive,
   Heart,
@@ -73,6 +74,10 @@ import {
   updateMediaClientSelection,
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
+import type { Session } from '@supabase/supabase-js';
+import AuthScreen from './components/AuthScreen';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { deleteEventFromCloud, ensureStudioProfile, loadCloudEvents, saveEventToCloud } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
@@ -117,6 +122,8 @@ function Workspace() {
   const navigate = useNavigate();
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>({ events: [], media: [] });
   const [ready, setReady] = useState(false);
+  const [authSession, setAuthSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [eventDialog, setEventDialog] = useState<LensEvent | 'new' | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<MediaAsset | null>(null);
@@ -124,9 +131,61 @@ function Workspace() {
   const [toast, setToast] = useState<ToastState>(null);
 
   const refresh = useCallback(async () => {
-    const data = await getWorkspaceSnapshot();
-    setSnapshot(data);
-    return data;
+    const local = await getWorkspaceSnapshot();
+    let next: WorkspaceSnapshot = local;
+    const ownerId = authSession?.user?.id;
+    if (supabase && ownerId) {
+      const cloudEvents = await loadCloudEvents(ownerId);
+      const localById = new Map(local.events.map((event) => [event.id, event]));
+      const merged = cloudEvents.map((cloudEvent) => {
+        const localEvent = localById.get(cloudEvent.id);
+        if (!localEvent) return cloudEvent;
+        localById.delete(cloudEvent.id);
+        return {
+          ...localEvent,
+          ...cloudEvent,
+          // Share tokens and media cover IDs remain local until their secure
+          // Edge Function and private media workflows are connected.
+          clientShareToken: localEvent.clientShareToken,
+          guestShareToken: localEvent.guestShareToken,
+          clientShareEnabled: localEvent.clientShareEnabled,
+          guestShareEnabled: localEvent.guestShareEnabled,
+          coverMediaId: localEvent.coverMediaId,
+        };
+      });
+      next = {
+        events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
+        media: local.media,
+      };
+    }
+    setSnapshot(next);
+    return next;
+  }, [authSession?.user?.id]);
+
+  useEffect(() => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
+    let alive = true;
+    void supabase.auth.getSession()
+      .then(({ data }) => {
+        if (alive) {
+          setAuthSession(data.session);
+          setAuthReady(true);
+        }
+      })
+      .catch(() => {
+        if (alive) setAuthReady(true);
+      });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthSession(session);
+      setAuthReady(true);
+    });
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -151,6 +210,21 @@ function Workspace() {
     setToast({ message, tone });
     window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  useEffect(() => {
+    const user = authSession?.user;
+    if (!user || !supabase) return;
+    let alive = true;
+    void (async () => {
+      try {
+        await ensureStudioProfile(user.id, user.email);
+        await refresh();
+      } catch (error) {
+        if (alive) notify(error instanceof Error ? 'Cloud profile: ' + error.message : 'Could not initialize the cloud studio profile.', 'error');
+      }
+    })();
+    return () => { alive = false; };
+  }, [authSession?.user?.id, refresh, notify]);
 
   const handleSaveEvent = useCallback(async (draft: EventDraft, existing?: LensEvent) => {
     const now = new Date().toISOString();
@@ -178,11 +252,19 @@ function Workspace() {
           updatedAt: now,
         };
     await saveEvent(event);
+    if (authSession?.user?.id) {
+      try {
+        const result = await saveEventToCloud(authSession.user.id, event);
+        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+      } catch (error) {
+        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
     await refresh();
     setEventDialog(null);
-    notify(existing ? 'Event details updated.' : 'Your event is ready.');
+    notify(existing ? 'Event details saved.' : 'Your event is ready.');
     if (!existing) navigate('/events/' + event.id);
-  }, [navigate, notify, refresh]);
+  }, [authSession?.user?.id, navigate, notify, refresh]);
 
   const handleDeleteEvent = useCallback(async (event: LensEvent) => {
     const count = snapshot.media.filter((asset) => asset.eventId === event.id).length;
@@ -190,11 +272,19 @@ function Workspace() {
       'Delete "' + event.name + '" and its ' + count + ' locally stored media file(s)? This cannot be undone.'
     );
     if (!confirmed) return;
+    if (authSession?.user?.id) {
+      try {
+        await deleteEventFromCloud(authSession.user.id, event.id);
+      } catch (error) {
+        notify('Could not delete the cloud event: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        return;
+      }
+    }
     await deleteEventAndMedia(event.id);
     await refresh();
     notify('Event and its local media were deleted.', 'info');
     if (location.pathname === '/events/' + event.id || location.pathname === '/galleries/' + event.id) navigate('/events');
-  }, [location.pathname, navigate, notify, refresh, snapshot.media]);
+  }, [authSession?.user?.id, location.pathname, navigate, notify, refresh, snapshot.media]);
 
   const handleUpload = useCallback(async (eventId: string, fileList: FileList | File[]) => {
     const files = Array.from(fileList);
@@ -302,9 +392,17 @@ function Workspace() {
 
   const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
     await saveEvent(event);
+    if (authSession?.user?.id) {
+      try {
+        const result = await saveEventToCloud(authSession.user.id, event);
+        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+      } catch (error) {
+        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
     await refresh();
     notify(action + ' saved.');
-  }, [notify, refresh]);
+  }, [authSession?.user?.id, notify, refresh]);
 
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset);
@@ -314,6 +412,13 @@ function Workspace() {
   const handleOpenCatEye = useCallback((eventId: string) => {
     navigate('/cateye?event=' + encodeURIComponent(eventId));
   }, [navigate]);
+
+  const handleSignOut = useCallback(async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) notify('Could not sign out: ' + error.message, 'error');
+    else notify('Signed out of FRAMVIX Lens.', 'info');
+  }, [notify]);
 
   const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
     if (!window.confirm('Delete "' + asset.name + '" from this browser workspace?')) return;
@@ -359,7 +464,7 @@ function Workspace() {
           '/settings': 'Studio Settings',
         } as Record<string, string>)[location.pathname] ?? 'Workspace';
 
-  if (!ready) {
+  if (!ready || !authReady) {
     return <div className="boot-screen"><div className="boot-mark"><Aperture size={28} /></div><div className="boot-wordmark">FRAMVIX <span>LENS</span></div><div className="boot-loader" /><p>Opening your studio workspace…</p></div>;
   }
 
@@ -372,6 +477,8 @@ function Workspace() {
       </Routes>
     );
   }
+
+  if (isSupabaseConfigured && !authSession) return <AuthScreen />;
 
   return (
     <div className="lens-shell">
@@ -412,7 +519,7 @@ function Workspace() {
         <div className="sidebar-bottom">
           <div className="local-status-card">
             <div className="local-status-icon"><HardDrive size={16} /></div>
-            <div><strong>Local workspace</strong><span>Saved on this device</span></div>
+            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Event settings sync · media local' : 'Saved on this device'}</span></div>
             <span className="local-status-dot" />
           </div>
           <div className="studio-profile">
@@ -442,7 +549,7 @@ function Workspace() {
       <div className="main-area">
         <div className="plan-banner">
           <div className="plan-banner-brand"><span>F</span><strong>FRAMVIX STUDIO</strong></div>
-          <div className="plan-banner-message"><strong>Studio workspace preview</strong><span>Local mode · Your event files stay on this browser</span></div>
+          <div className="plan-banner-message"><strong>{authSession ? 'Supabase-connected studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Event settings sync to cloud · media uploads remain local for now' : 'Local mode · Your event files stay on this browser'}</span></div>
           <button onClick={() => navigate('/settings')}>Backup workspace <ArrowUpRight size={13} /></button>
         </div>
         <header className="topbar">
@@ -454,7 +561,8 @@ function Workspace() {
             <button className="top-tool-button" onClick={() => navigate('/cateye')}><ScanFace size={15} /> CatEye AI</button>
             <button className="icon-btn top-refresh" onClick={handleRefresh} title="Refresh workspace" aria-label="Refresh workspace"><RefreshCw size={16} /></button>
             <button className="top-tool-button top-settings-button" onClick={() => navigate('/settings')}><Settings2 size={15} /> Studio Settings</button>
-            <div className="top-avatar">F</div>
+            {authSession && <button className="top-tool-button top-signout-button" onClick={() => void handleSignOut()}><LogOut size={15} /> Sign out</button>}
+            <div className="top-avatar" title={authSession?.user.email ?? 'FRAMVIX Studio'}>{authSession?.user.email?.slice(0, 1).toUpperCase() || 'F'}</div>
           </div>
         </header>
 
