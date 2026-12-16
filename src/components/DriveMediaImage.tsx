@@ -32,7 +32,6 @@ export default function DriveMediaImage({
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
   const isOverlay = Boolean(className?.split(/\\s+/).includes('client-watermark-logo'));
 
   useEffect(() => {
@@ -42,7 +41,6 @@ export default function DriveMediaImage({
     setUrl('');
     setFailed(false);
     setErrorMessage('');
-    setIsLoading(true);
 
     const load = async () => {
       try {
@@ -54,11 +52,9 @@ export default function DriveMediaImage({
         if (!active) return;
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
-        setIsLoading(false);
       } catch (error) {
         if (active) {
           setFailed(true);
-          setIsLoading(false);
           setErrorMessage(error instanceof Error ? error.message : 'The private Drive preview could not be loaded.');
         }
       }
