@@ -70,6 +70,7 @@ type GuestResponse = {
     screenshot_watermark?: boolean;
   };
   media?: GuestMedia[];
+  drive_only_media_count?: number;
 };
 
 type GuestMatch = GuestMedia & {
@@ -463,6 +464,15 @@ export default function GuestGalleryPage(props: Props) {
           </section>
         ) : (
           <>
+            {Boolean(guestAccess?.drive_only_media_count) && (
+              <div className="guest-privacy-note">
+                <ShieldCheck size={17} />
+                <div>
+                  <strong>{guestAccess?.drive_only_media_count} event original(s) are still being prepared.</strong>
+                  <span>These files remain safely in Google Drive. Only approved private previews are shown in this gallery.</span>
+                </div>
+              </div>
+            )}
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>

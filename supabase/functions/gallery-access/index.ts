@@ -56,6 +56,7 @@ type GalleryQuery<T> = PromiseLike<SupabaseResult<T[]>> & {
   select(columns: string): GalleryQuery<T>;
   eq(column: string, value: unknown): GalleryQuery<T>;
   not(column: string, operator: string, value: unknown): GalleryQuery<T>;
+  is(column: string, value: null): GalleryQuery<T>;
   order(column: string, options: { ascending: boolean }): GalleryQuery<T>;
   limit(count: number): PromiseLike<SupabaseResult<T[]>>;
 };
@@ -421,20 +422,23 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
 
       // Drive originals are intentionally not proxied through an unconfigured public endpoint.
       // Report their count rather than exposing a Drive URL or silently pretending the gallery is complete.
-      const { data: driveOnlyRows, error: driveOnlyError } = await admin
-        .from('media_assets')
-        .select('id')
-        .eq('owner_id', access.owner_id)
-        .eq('event_id', access.event_id)
-        .eq('storage_provider', 'google_drive')
-        .not('drive_file_id', 'is', null)
-        .limit(MAX_GALLERY_ITEMS);
-      if (driveOnlyError) {
-        console.error('gallery-access Drive count failed:', driveOnlyError.code ?? 'unknown');
-        return jsonResponse({ error: 'The gallery media status could not be loaded.' }, 500);
-      }
-      driveOnlyMediaCount = driveOnlyRows?.length ?? 0;
     }
+
+    // Count only Drive-backed media which still lacks a shareable private preview.
+    const { data: driveOnlyRows, error: driveOnlyError } = await admin
+      .from('media_assets')
+      .select('id')
+      .eq('owner_id', access.owner_id)
+      .eq('event_id', access.event_id)
+      .eq('storage_provider', 'google_drive')
+      .not('drive_file_id', 'is', null)
+      .is('preview_path', null)
+      .limit(MAX_GALLERY_ITEMS);
+    if (driveOnlyError) {
+      console.error('gallery-access Drive count failed:', driveOnlyError.code ?? 'unknown');
+      return jsonResponse({ error: 'The gallery media status could not be loaded.' }, 500);
+    }
+    driveOnlyMediaCount = driveOnlyRows?.length ?? 0;
   }
 
   return jsonResponse({

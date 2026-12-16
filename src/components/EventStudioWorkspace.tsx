@@ -85,6 +85,7 @@ type Props = {
   onImportDriveFiles: (eventId: string, items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onDriveSyncComplete: (eventId: string) => Promise<void>;
+  onGeneratePreviews: (eventId: string) => Promise<void>;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -279,6 +280,7 @@ export default function EventStudioWorkspace({
   onImportDriveFiles,
   onMarkDriveUploaded,
   onDriveSyncComplete,
+  onGeneratePreviews,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -568,6 +570,7 @@ export default function EventStudioWorkspace({
         <label className="event-search"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search photos by file name…" /></label>
         <EventSelect label="Folder" value={folderFilter} onChange={setFolderFilter} options={[{ value: 'all', label: 'All photos' }, { value: 'unsorted', label: 'Unsorted' }, ...sortedFolders.map((folder) => ({ value: folder.id, label: folder.name }))]} />
         <div className="event-media-counts"><span><small>TOTAL</small><strong>{photos.length}</strong></span><span><small>SEL</small><strong>{finalSelection.length}</strong></span><span><small>FAV</small><strong>{assets.filter((asset) => asset.favorite).length}</strong></span><span><small>AI</small><strong>{indexedPhotos.length}</strong></span></div>
+        <button className="btn-outline" onClick={() => void onGeneratePreviews(event.id)} disabled={uploading || !assets.some((asset) => asset.driveFileId)} title="Create any missing private gallery derivatives from media available in this browser"><Images size={14} />{uploading ? 'Preparing…' : 'Sync gallery previews'}</button>
         <label className="btn-primary event-upload-button" htmlFor="event-workspace-upload"><Upload size={14} />{uploading ? 'Uploading…' : 'Upload Photos'}<input id="event-workspace-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" disabled={uploading} onChange={handleUpload} /></label>
       </div>
       <div className="event-folder-tabs">
@@ -589,7 +592,7 @@ export default function EventStudioWorkspace({
       ) : (
         <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} onFavorite={() => onFavorite(asset)} />)}</div>
       )}
-      <div className="event-module-foot"><ShieldCheck size={14} /> Original files are preserved in the current local workspace. Cloud backup and large-library upload queue require the separate backend.</div>
+      <div className="event-module-foot"><ShieldCheck size={14} /> Original photos and videos remain in Google Drive. Compressed photo previews and thumbnails are stored in the private Lens bucket for secure client/guest delivery. Sync gallery previews to repair missing derivatives from files available in this browser.</div>
     </div>
   );
 
@@ -792,7 +795,7 @@ export default function EventStudioWorkspace({
         <label className="btn-primary event-upload-button" htmlFor="event-video-upload"><Upload size={14} /> Add videos<input id="event-video-upload" type="file" multiple accept="video/mp4,video/webm,video/quicktime" onChange={handleUpload} /></label>
       </div>
       {videos.length ? <div className="event-video-list">{videos.map((asset) => <div className="event-video-row" key={asset.id}><span className="event-video-icon"><FileVideo size={19} /></span><div><strong>{asset.name}</strong><small>{formatBytes(asset.size)} · Added {formatDate(asset.createdAt.slice(0,10))}</small></div><button className="btn-outline" onClick={() => onOpenPhoto(asset)}><Eye size={13} /> Preview</button><button className="mini-icon-btn mini-danger" onClick={() => onDeleteMedia(asset)}><Trash2 size={13} /></button></div>)}</div> : <div className="event-module-empty"><span><Video size={25} /></span><strong>No videos in this event yet.</strong><small>Add your cinematic trailer, reels or final event film.</small></div>}
-      <div className="event-module-foot"><Info size={14} /> Video streaming, adaptive quality and CDN delivery will be enabled with private cloud media storage.</div>
+      <div className="event-module-foot"><Info size={14} /> Original videos remain in Google Drive. Lens creates a private still-frame poster for the event UI; playable video previews, adaptive streaming and CDN delivery are not implemented yet.</div>
     </div>
   );
 
@@ -846,7 +849,7 @@ export default function EventStudioWorkspace({
         </div>
         <div className="event-analytics-columns">
           <section className="event-config-card">
-            <div className="event-config-heading"><div><strong>Event performance</strong><small>Metrics collected in this local preview.</small></div></div>
+            <div className="event-config-heading"><div><strong>Event performance</strong><small>Metrics recorded by the secure gallery backend.</small></div></div>
             <div className="event-config-body">
               <div className="event-side-stat"><span>Total media</span><strong>{assets.length}</strong></div>
               <div className="event-side-stat"><span>Client shortlist</span><strong>{shortlisted.length}</strong></div>
@@ -860,7 +863,7 @@ export default function EventStudioWorkspace({
             {activity.length ? <div className="event-activity-list">{activity.slice(0, 15).map((item) => <div key={item.id}><span className="event-activity-dot" /><div><strong>{item.action}</strong><small>{item.details}</small><em>{new Date(item.createdAt).toLocaleString('en-IN')}</em></div></div>)}</div> : <div className="event-module-empty compact"><span><Activity size={22} /></span><strong>No activity recorded yet.</strong><small>Changes to event settings, guests and folders will appear here.</small></div>}
           </section>
         </div>
-        <div className="event-module-foot"><Info size={14} /> Public gallery views and downloads will be counted once server-side delivery and analytics events are connected.</div>
+        <div className="event-module-foot"><Info size={14} /> Client/guest gallery opens and permitted downloads are recorded by the Lens backend. Face-search matches and selections remain event-scoped.</div>
       </div>
     );
   };
