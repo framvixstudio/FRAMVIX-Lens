@@ -134,7 +134,7 @@ function GuestResultCard({
     <article className="guest-result-card">
       <div className="guest-result-image">
         <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-        {(watermarkEnabled) && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
+        {(watermarkEnabled) && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
       </div>
       <div>
         <strong>{asset.name}</strong>
@@ -398,7 +398,7 @@ export default function GuestGalleryPage(props: Props) {
       noticeVersion: CONSENT_NOTICE_VERSION,
     });
     const logo = watermark.enabled
-      ? await fetchDriveMediaBlob(individualToken, undefined, 'preview', { sessionId, noticeVersion: CONSENT_NOTICE_VERSION })
+      ? await fetchDriveMediaBlob(individualToken, undefined, 'watermark', { sessionId, noticeVersion: CONSENT_NOTICE_VERSION })
       : null;
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
