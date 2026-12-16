@@ -907,12 +907,75 @@ export default function EventStudioWorkspace({
           <EventToggle icon={Aperture} title="Show FRAMVIX logo" description="Display studio branding on the cover." value={designDraft.showLogo} onChange={(value) => updateDesign({ showLogo: value })} />
           <EventToggle icon={CalendarDays} title="Show date and venue" description="Display event details on the cover." value={designDraft.showDate && designDraft.showVenue} onChange={(value) => updateDesign({ showDate: value, showVenue: value })} />
           <label className="event-field"><span>Photo corner style</span><span className="event-select-wrap"><select value={designDraft.photoShape} onChange={(change) => updateDesign({ photoShape: change.target.value as GalleryDesign['photoShape'] })}><option value="editorial">Editorial</option><option value="rounded">Rounded</option><option value="square">Square</option></select><ChevronDown size={14} /></span></label>
+          <EventField label="Brand name" value={designDraft.brandName} onChange={(value) => updateDesign({ brandName: value })} />
+          <EventField label="Brand tagline" value={designDraft.brandTagline} onChange={(value) => updateDesign({ brandTagline: value })} />
+          <EventField label="Collection eyebrow" value={designDraft.collectionEyebrow} onChange={(value) => updateDesign({ collectionEyebrow: value })} />
+          <EventField label="Collection heading" value={designDraft.collectionTitle} onChange={(value) => updateDesign({ collectionTitle: value })} />
+          <label className="event-field"><span>Collection description</span><textarea rows={2} value={designDraft.collectionDescription} onChange={(change) => updateDesign({ collectionDescription: change.target.value })} /></label>
+          <EventField label="Footer text" value={designDraft.footerText} onChange={(value) => updateDesign({ footerText: value })} />
+          <div className="event-inline-note"><Aperture size={14} /> For a custom image logo, upload your transparent PNG/WebP in the Watermark tab. The client page can use that studio logo when Show logo is enabled.</div>
+        </div>
+
+        <div className="event-editor-block">
+          <div className="eyebrow">04 / COLOURS & SURFACES</div>
+          <p className="event-editor-hint">Fine-tune the complete gallery canvas, text, cards, header and calls to action.</p>
+          <div className="gallery-design-color-grid">
+            {([
+              ['Page background', 'backgroundColor'],
+              ['Card / surface', 'surfaceColor'],
+              ['Main text', 'textColor'],
+              ['Muted text', 'mutedColor'],
+              ['Accent', 'accentColor'],
+              ['Header background', 'headerBackgroundColor'],
+              ['Button background', 'buttonColor'],
+              ['Button text', 'buttonTextColor'],
+            ] as Array<[string, keyof GalleryDesign]>).map(([label, field]) => (
+              <label key={field}><span>{label}</span><input type="color" value={designDraft[field] as string} onChange={(change) => updateDesign({ [field]: change.target.value } as Partial<GalleryDesign>)} /><code>{designDraft[field] as string}</code></label>
+            ))}
+          </div>
+          <EventSelect label="Background treatment" value={designDraft.backgroundStyle} onChange={(value) => updateDesign({ backgroundStyle: value as GalleryDesign['backgroundStyle'] })} options={[{ value: 'solid', label: 'Solid colour' }, { value: 'paper', label: 'Soft paper' }, { value: 'gradient', label: 'Subtle gradient' }]} />
+        </div>
+
+        <div className="event-editor-block">
+          <div className="eyebrow">05 / TYPOGRAPHY & LAYOUT</div>
+          <div className="gallery-design-control-grid">
+            <EventSelect label="Heading font" value={designDraft.headingFont} onChange={(value) => updateDesign({ headingFont: value as GalleryDesign['headingFont'] })} options={[{ value: 'serif', label: 'Cormorant · Editorial' }, { value: 'sans', label: 'Manrope · Modern' }]} />
+            <EventSelect label="Body font" value={designDraft.bodyFont} onChange={(value) => updateDesign({ bodyFont: value as GalleryDesign['bodyFont'] })} options={[{ value: 'sans', label: 'Manrope · Clean' }, { value: 'serif', label: 'Cormorant · Classic' }]} />
+            <EventSelect label="Typography scale" value={designDraft.fontScale} onChange={(value) => updateDesign({ fontScale: value as GalleryDesign['fontScale'] })} options={[{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Balanced' }, { value: 'large', label: 'Expressive' }]} />
+            <EventSelect label="Hero composition" value={designDraft.heroLayout} onChange={(value) => updateDesign({ heroLayout: value as GalleryDesign['heroLayout'] })} options={[{ value: 'cinematic', label: 'Cinematic' }, { value: 'centered', label: 'Centered' }, { value: 'left', label: 'Left aligned' }]} />
+            <EventSelect label="Photo grid columns" value={String(designDraft.gridColumns)} onChange={(value) => updateDesign({ gridColumns: Number(value) as GalleryDesign['gridColumns'] })} options={[{ value: '2', label: '2 columns' }, { value: '3', label: '3 columns' }, { value: '4', label: '4 columns' }]} />
+            <EventSelect label="Section spacing" value={designDraft.sectionSpacing} onChange={(value) => updateDesign({ sectionSpacing: value as GalleryDesign['sectionSpacing'] })} options={[{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }]} />
+          </div>
+        </div>
+
+        <div className="event-editor-block">
+          <div className="eyebrow">06 / BUTTONS, CARDS & DEPTH</div>
+          <div className="gallery-design-control-grid">
+            <EventSelect label="Button treatment" value={designDraft.buttonStyle} onChange={(value) => updateDesign({ buttonStyle: value as GalleryDesign['buttonStyle'] })} options={[{ value: 'solid', label: 'Solid' }, { value: 'outline', label: 'Outline' }, { value: 'soft', label: 'Soft fill' }]} />
+            <EventSelect label="Button corners" value={designDraft.buttonShape} onChange={(value) => updateDesign({ buttonShape: value as GalleryDesign['buttonShape'] })} options={[{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }]} />
+            <EventSelect label="Card shadow" value={designDraft.shadowStyle} onChange={(value) => updateDesign({ shadowStyle: value as GalleryDesign['shadowStyle'] })} options={[{ value: 'none', label: 'None' }, { value: 'soft', label: 'Soft' }, { value: 'deep', label: 'Deep' }]} />
+          </div>
+        </div>
+
+        <div className="event-editor-block">
+          <div className="eyebrow">07 / PAGE SECTIONS</div>
+          <p className="event-editor-hint">Choose which parts of the public client gallery should appear.</p>
+          <div className="gallery-design-section-toggles">
+            <EventToggle icon={Aperture} title="Header & brand" description="Show the gallery header and studio identity." value={designDraft.showHeader} onChange={(value) => updateDesign({ showHeader: value })} />
+            <EventToggle icon={Images} title="Collection introduction" description="Show the section heading and descriptive copy." value={designDraft.showCollectionIntro} onChange={(value) => updateDesign({ showCollectionIntro: value })} />
+            <EventToggle icon={Eye} title="Photo statistics" description="Show photo, favourites and selection counts." value={designDraft.showStats} onChange={(value) => updateDesign({ showStats: value })} />
+            <EventToggle icon={SlidersHorizontal} title="Collection filters" description="Show folders, favourites and selection filters." value={designDraft.showFilters} onChange={(value) => updateDesign({ showFilters: value })} />
+            <EventToggle icon={CheckCircle2} title="Selection summary" description="Show the client selection callout below the gallery." value={designDraft.showSelectionPanel} onChange={(value) => updateDesign({ showSelectionPanel: value })} />
+            <EventToggle icon={ArrowRight} title="Hero explore button" description="Show a call to action that scrolls to the photographs." value={designDraft.showCoverButton} onChange={(value) => updateDesign({ showCoverButton: value })} />
+            <EventToggle icon={CalendarDays} title="Event date" description="Display the date on the cover." value={designDraft.showDate} onChange={(value) => updateDesign({ showDate: value })} />
+            <EventToggle icon={Users} title="Venue" description="Display the venue on the cover." value={designDraft.showVenue} onChange={(value) => updateDesign({ showVenue: value })} />
+            <EventToggle icon={ShieldCheck} title="Footer" description="Show your closing brand message." value={designDraft.showFooter} onChange={(value) => updateDesign({ showFooter: value })} />
+          </div>
         </div>
       </div>
       <div className="event-cover-editor-preview">
-        <div className="event-cover-preview-toolbar"><span><Eye size={14} /> Live gallery preview</span><span>DESKTOP <i /> TABLET <i /> MOBILE</span></div>
         <CoverPreview design={designDraft} event={event} cover={cover} />
-        <div className="event-cover-preview-caption">Preview updates as you edit. Save to apply the design to this event's client gallery.</div>
+        <div className="event-cover-preview-caption">This preview shows the client page sections, not just the cover. Save to apply changes to the public gallery.</div>
       </div>
     </div>
   );
