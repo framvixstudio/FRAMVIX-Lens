@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import type { LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
 import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
-import { downloadWatermarkedAsset } from '../lib/watermark';
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import { supabase } from '../lib/supabase';
@@ -415,9 +414,20 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
 
   const downloadAsset = (asset: MediaAsset) => {
     if (!canDownload || !event) return;
-    void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark })
-      .then(() => onDownload(event.id))
-      .catch((error: unknown) => window.alert(error instanceof Error ? error.message : 'Could not prepare this download.'));
+    const settings = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    void (async () => {
+      const source = asset.driveFileId
+        ? await fetchDriveMediaBlob(token, asset.id, 'download')
+        : asset.blob;
+      if (!source) throw new Error('This photo is not available. Refresh the gallery and try again.');
+      const logo = settings.enabled
+        ? await fetchDriveMediaBlob(token, undefined, 'watermark')
+        : null;
+      const prepared = await createDeliveryBlob(source, logo, settings);
+      const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
+      triggerBlobDownload(prepared.blob, baseName + (settings.enabled ? '-watermarked.' : '.') + prepared.extension);
+      await onDownload(event.id);
+    })().catch((error: unknown) => window.alert(error instanceof Error ? error.message : 'Could not prepare this download.'));
   };
 
   return (
