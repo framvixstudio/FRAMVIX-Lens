@@ -1957,3 +1957,143 @@ html, body { background: #e9eaf4; color: #20263d; }
   .event-watermark-actions { align-items: stretch; }
   .event-watermark-actions > button { width: 100%; justify-content: center; }
 }
+
+
+/* Drive-native gallery branding and transparent logo watermark overlays */
+.client-photo-card,
+.client-cover-image,
+.guest-result-image,
+.client-viewer-media-inner {
+  position: relative;
+}
+
+.client-watermark-logo {
+  position: absolute;
+  z-index: 5;
+  right: 3%;
+  bottom: 3%;
+  display: block;
+  width: 18%;
+  max-width: 120px;
+  max-height: 28%;
+  object-fit: contain;
+  opacity: .72;
+  pointer-events: none;
+}
+
+.client-cover-image .client-watermark-logo {
+  right: 4%;
+  bottom: 4%;
+  width: min(20%, 190px);
+}
+
+.guest-result-image .client-watermark-logo {
+  width: 24%;
+  max-width: 84px;
+}
+
+.client-viewer-media-inner .client-watermark-logo {
+  width: 17%;
+  max-width: 160px;
+}
+
+.event-watermark-logo-upload {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid rgba(70,77,112,.12);
+  border-radius: 13px;
+  padding: 13px;
+  background: rgba(255,255,255,.42);
+}
+
+.event-watermark-logo-preview {
+  display: grid;
+  width: 110px;
+  height: 88px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed rgba(70,77,112,.2);
+  border-radius: 10px;
+  background-color: #f6f4ef;
+  background-image: linear-gradient(45deg,#e9e5dc 25%,transparent 25%),linear-gradient(-45deg,#e9e5dc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e9e5dc 75%),linear-gradient(-45deg,transparent 75%,#e9e5dc 75%);
+  background-size: 16px 16px;
+  background-position: 0 0,0 8px,8px -8px,-8px 0;
+}
+
+.event-watermark-logo-preview img {
+  display: block;
+  max-width: 88%;
+  max-height: 82%;
+  object-fit: contain;
+}
+
+.event-watermark-logo-preview span {
+  padding: 8px;
+  color: #7d899f;
+  font-size: 7px;
+  font-weight: 850;
+  letter-spacing: .1em;
+  text-align: center;
+}
+
+.event-watermark-logo-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.event-watermark-logo-copy > strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #39465b;
+  font-size: 11px;
+}
+
+.event-watermark-logo-copy > small {
+  color: #7d899f;
+  font-size: 8px;
+  line-height: 1.55;
+}
+
+.event-watermark-logo-copy .btn-outline {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  gap: 7px;
+}
+
+.event-watermark-logo-copy input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.event-watermark-preview > img {
+  z-index: 1;
+  max-width: 100%;
+  max-height: 130px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 8px rgba(0,0,0,.35));
+}
+
+@media (max-width: 620px) {
+  .event-watermark-logo-upload {
+    align-items: flex-start;
+  }
+  .event-watermark-logo-preview {
+    width: 82px;
+    height: 76px;
+  }
+  .client-watermark-logo {
+    width: 23%;
+  }
+}
