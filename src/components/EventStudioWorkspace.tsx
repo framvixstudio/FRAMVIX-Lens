@@ -706,7 +706,7 @@ export default function EventStudioWorkspace({
           </div>
         )}
       </section>
-      <div className="event-module-foot"><ShieldCheck size={14} /> A gallery link is not a per-person identity. Production guest permissions will be checked through individual guest sessions and server-side access rules.</div>
+      <div className="event-module-foot"><ShieldCheck size={14} /> A gallery link is not a per-person identity. Public guest access is validated against each individual's server-issued token; blocking or revoking a guest denies future requests.</div>
     </div>
   );
 
@@ -757,7 +757,7 @@ export default function EventStudioWorkspace({
     <div className="event-tab-layout">
       <section className="event-tab-main">
         <div className="event-config-card">
-          <div className="event-config-heading"><div><strong>CatEye AI — Event Face Search</strong><small>Build a searchable face index for this event only.</small></div><span className="event-tab-status"><ScanFace size={14} /> On-device preview</span></div>
+          <div className="event-config-heading"><div><strong>CatEye AI — Event Face Search</strong><small>Build a searchable face index for this event only.</small></div><span className="event-tab-status"><ScanFace size={14} /> Private cloud index</span></div>
           <div className="event-config-body">
             <div className="event-workspace-metrics">
               <EventMetric icon={Images} label="Event photos" value={photos.length} />
@@ -779,7 +779,7 @@ export default function EventStudioWorkspace({
         </div>
       </section>
       <aside className="event-tab-side">
-        <div className="event-side-card"><div className="eyebrow">PRIVACY</div><h3>Consent first</h3><p>Use face search only when guests have received notice and agreed. Selfies are not retained in the local preview. Matching results are candidates and need human review.</p><button className="event-side-action" onClick={() => onOpenCatEye(event.id)}>Review index <ArrowRight size={13} /></button></div>
+        <div className="event-side-card"><div className="eyebrow">PRIVACY</div><h3>Consent first</h3><p>Use face search only when guests have received notice and agreed. Guest selfie files stay in the browser; only a transient descriptor is used for event-scoped matching. Results are candidates and need human review.</p><button className="event-side-action" onClick={() => onOpenCatEye(event.id)}>Review index <ArrowRight size={13} /></button></div>
       </aside>
     </div>
   );
@@ -813,7 +813,7 @@ export default function EventStudioWorkspace({
       </div>
       <div className="event-mini-tabs"><button className={selectionView === 'shortlist' ? 'is-active' : ''} onClick={() => setSelectionView('shortlist')}>Shortlist ({shortlisted.length})</button><button className={selectionView === 'final' ? 'is-active' : ''} onClick={() => setSelectionView('final')}>Final selection ({finalSelection.length})</button></div>
       {selectionView === 'shortlist' ? (
-        shortlisted.length ? <div className="event-selection-list">{shortlisted.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Shortlisted" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: !asset.clientSelected })} actionLabel={asset.clientSelected ? 'Remove final' : 'Move to final'} />)}</div> : <div className="event-module-empty"><span><Heart size={25} /></span><strong>No client favourites yet.</strong><small>Guest/client favourites will appear here when the gallery is connected to cloud storage.</small></div>
+        shortlisted.length ? <div className="event-selection-list">{shortlisted.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Shortlisted" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: !asset.clientSelected })} actionLabel={asset.clientSelected ? 'Remove final' : 'Move to final'} />)}</div> : <div className="event-module-empty"><span><Heart size={25} /></span><strong>No client favourites yet.</strong><small>Client favourites will appear here when a client uses the secure gallery link.</small></div>
       ) : (
         finalSelection.length ? <div className="event-selection-list">{finalSelection.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Final choice" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: false })} actionLabel="Remove from final" />)}</div> : <div className="event-module-empty"><span><CheckCircle2 size={25} /></span><strong>No final photos selected yet.</strong><small>Approved client choices will appear here.</small></div>
       )}
