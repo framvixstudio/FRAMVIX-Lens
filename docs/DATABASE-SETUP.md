@@ -82,10 +82,10 @@ Already connected:
 - Event activity records.
 - Generated TypeScript database types.
 
-Still local-only:
+Still local-only / not production-ready:
 - Original photo/video files and face descriptors. Compressed photo previews and thumbnails are in the private lens-previews bucket; video previews are not uploaded yet.
 - Client favourites and final selections.
-- Client/guest bearer tokens and public gallery resolution.
+- Frontend share-link controls and gallery pages still use local browser state.
 - Cover media file references and preview rendering.
 - Guest selfie registration/search persistence.
 - Public client/guest view/download analytics.
@@ -109,11 +109,15 @@ The private lens-previews bucket is non-public, limited to 20 MiB per object, an
 
 Drive OAuth refresh tokens and the Supabase service-role key must remain server-side. Do not store originals using permanently public Drive URLs.
 
-## 6. Production Edge Functions still required
+## 6. Production Edge Functions and rollout status
 
-1. create-gallery-link — authenticated owner/team admin creates, rotates and revokes client/guest links; generates random bearer token and stores only its SHA-256 digest.
-2. resolve-gallery — validates token, event publish state, expiry and revocation, then returns safe event metadata and short-lived signed preview URLs.
-3. register-guest — validates guest event token and registration settings; records minimum required details and individual event access.
+The `feature/secure-gallery-access` branch now contains the first `gallery-access` Edge Function and a versioned migration for service-role-only RPCs. The function supports authenticated owner/admin link creation and revocation, hashed bearer-token resolution, and short-lived signed URLs for private client photo previews. The raw token is returned only at creation time; Postgres stores its SHA-256 digest. Guest discovery resolves the event and permissions but intentionally does not return the full gallery. Guest selfie search will require separate registration and explicit consent.
+
+**Not active yet:** the migration has not been applied to the production database, the Edge Function has not been deployed, and the frontend Share/Client Gallery components do not call this endpoint yet. Do not send current preview links to clients.
+
+Remaining production functions/workflows:
+
+1. register-guest — validates guest event token and registration settings; records minimum required details and individual event access.
 4. update-client-selection — validates token, event scope, selection phase/deadline/maximum count before saving shortlist or final choices.
 5. update-guest-favorite — validates guest token and event scope.
 6. guest-photo-search — validates guest token and consent; rate-limits the request; searches only that event's face index and returns possible matches.
