@@ -28,7 +28,7 @@ revoke all on function public.lens_can_access_drive_media(uuid, uuid) from publi
 grant execute on function public.lens_can_access_drive_media(uuid, uuid) to service_role;
 
 -- Correct the service-role grant for the replaced CatEye signature.
-revoke all on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer)
+revoke all on function public.lens_search_guest_faces_drive_native(text, text, text, jsonb, double precision, integer)
   from public, anon, authenticated;
-grant execute on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer)
+grant execute on function public.lens_search_guest_faces_drive_native(text, text, text, jsonb, double precision, integer)
   to service_role;
