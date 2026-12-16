@@ -38,6 +38,7 @@ export type GoogleDriveFile = {
   modifiedTime?: string;
   webViewLink?: string;
   md5Checksum?: string;
+  appProperties?: Record<string, string>;
 };
 
 export type GoogleDriveImportItem = {
@@ -341,7 +342,7 @@ async function listFolderChildren(accessToken: string, folderId: string): Promis
       q: "'" + folderId.replace(/'/g, "\\'") + "' in parents and trashed = false",
       pageSize: '1000',
       orderBy: 'name',
-      fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink,md5Checksum,capabilities(canDownload))',
+      fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink,md5Checksum,appProperties,capabilities(canDownload))',
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true',
     });
@@ -382,6 +383,7 @@ export async function listGoogleDriveMedia(accessToken: string, rootFolderId: st
         modifiedTime: file.modifiedTime,
         webViewLink: file.webViewLink,
         md5Checksum: file.md5Checksum,
+        appProperties: file.appProperties,
       });
       if (media.length >= 5000) break;
     }
