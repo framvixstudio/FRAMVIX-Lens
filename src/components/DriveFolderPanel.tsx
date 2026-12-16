@@ -161,8 +161,8 @@ export default function DriveFolderPanel({
       let skippedCount = oversized;
       let committedEntries = nextEntries;
 
-      for (let offset = 0; offset < importable.length; offset += 3) {
-        const batch = importable.slice(offset, offset + 3);
+      for (let offset = 0; offset < importable.length; offset += 1) {
+        const batch = importable.slice(offset, offset + 1);
         const items: GoogleDriveImportItem[] = [];
         const batchErrors: string[] = [];
         let downloadedBytes = 0;
