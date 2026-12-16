@@ -34,6 +34,7 @@ These files are committed but not yet applied to production:
 1. `20261216050000_drive_native_gallery_and_watermark.sql`
 2. `20261216050001_drive_native_guest_search.sql`
 3. `20261216050002_drive_media_access_rpc.sql`
+4. `20261216050003_drive_native_delivery_actions.sql`
 
 They add only private metadata/Vault references and new RPCs; they do not create or upload media objects. The new `gallery-access-drive` endpoint calls the new `lens_search_guest_faces_drive_native` RPC, leaving the original guest-search RPC intact.
 
@@ -103,7 +104,7 @@ Already connected:
 Current implementation limits:
 - Original photos/videos and gallery previews are sourced from Google Drive. Supabase Storage is not used for media bytes. The studio IndexedDB cache is populated by explicit Drive import/sync.
 - The currently deployed `gallery-access` v3 endpoint remains in place for the already-deployed frontend. The feature branch adds a separate `gallery-access-drive` endpoint plus `drive-media` and `drive-connect`; these new functions are not yet deployed to production.
-- The feature branch adds Vault-backed Google OAuth refresh-token storage and private Drive media proxying. The three Drive-native migrations are pending; do not mark them applied until they have been pushed to the dedicated Lens project.
+- The feature branch adds Vault-backed Google OAuth refresh-token storage and private Drive media proxying. The four Drive-native migrations are pending; do not mark them applied until they have been pushed to the dedicated Lens project.
 - Video thumbnails can be fetched from Drive, but playable/adaptive video streaming remains unimplemented.
 - Selected-folder guest access is still disabled until server-side folder permissions are completed.
 - WhatsApp, paid photo sales and background Drive watching remain separate work.
@@ -129,11 +130,11 @@ The production audit on 16 Dec 2026 found 383 Drive-backed media rows, zero rows
 
 The deployed `gallery-access` Edge Function v3 remains the compatibility endpoint for the currently deployed frontend. The feature branch adds three new Edge Functions: `gallery-access-drive` (Drive metadata + client/guest actions), `drive-media` (permission-checked Google Drive proxy) and `drive-connect` (server-side Google OAuth callback). The legacy endpoint is retained so the existing Vercel frontend is not broken by a backend-only rollout.
 
-**Production backend status at the time this document was updated:** the original six migrations remain applied and `gallery-access` v3 remains ACTIVE. The three new Drive-native migrations and additive Edge Functions are present on the feature branch but have not been applied/deployed here. After review, push the migrations and deploy the three additive functions using the steps in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md). The Vercel frontend should remain unchanged until the new local build has passed browser QA.
+**Production backend status at the time this document was updated:** the original six migrations remain applied and `gallery-access` v3 remains ACTIVE. The four new Drive-native migrations and additive Edge Functions are present on the feature branch but have not been applied/deployed here. After review, push the migrations and deploy the three additive functions using the steps in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md). The Vercel frontend should remain unchanged until the new local build has passed browser QA.
 
 Remaining work:
 
-1. Apply the three Drive-native migrations to the dedicated Lens project and deploy the additive Edge Functions after CI passes.
+1. Apply the four Drive-native migrations to the dedicated Lens project and deploy the additive Edge Functions after CI passes.
 2. Configure the Google OAuth server secrets, authorize the studio account and test encrypted refresh-token storage.
 3. Run [local end-to-end smoke tests](LOCAL-TESTING.md) for Drive import/upload, client/guest photos, CatEye, logo watermark and quality-controlled downloads.
 4. Build playable/adaptive video streaming while keeping video originals in Google Drive.
