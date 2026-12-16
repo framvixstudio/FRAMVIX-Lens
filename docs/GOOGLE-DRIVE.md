@@ -53,14 +53,14 @@ npm run dev
 4. Select **Connect source folder** and sign in with a Google account that can view the folder.
 5. Select **Sync changes** to import new or changed media from the folder and its subfolders.
 
-Lens records the source Drive file ID, original link, modification time and associated FRAMVIX Lens media ID. When the same Drive file is modified, the existing event media record is refreshed instead of creating a duplicate. If an imported source file is later missing from Drive, Lens marks it as missing; the local copy is retained and is not deleted.
+My Drive and Shared Drive folders are supported when the signed-in account has permission to view/download their media. Lens records the source Drive file ID, original link, modification time and associated FRAMVIX Lens media ID. When the same Drive file is modified, the existing event media record is refreshed instead of creating a duplicate. If an imported source file is later missing from Drive, Lens marks it as missing; the local copy is retained and is not deleted.
 
 Supported media types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The Google account must be able to view and download the source files. Browser imports are capped at **512 MiB per file**; larger files remain safe in the source Drive folder and are skipped.
 
 ## 5. Choose a destination and upload original files
 
 1. In the same event's **Google Drive** tab, select **Choose Drive folder**.
-2. Google Picker opens. Select the folder where this event's original files should be backed up.
+2. Google Picker opens with My Drive and Shared Drives available. Select the folder where this event's original files should be backed up.
 3. Lens saves that folder as the event's original-upload destination.
 4. Select **Upload originals**. Lens uploads local files which do not already have a Drive original reference.
 
