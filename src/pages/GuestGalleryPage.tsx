@@ -204,7 +204,7 @@ export default function GuestGalleryPage(props: Props) {
         return;
       }
       try {
-        const { data, error: resolveError } = await supabase.functions.invoke('gallery-access', {
+        const { data, error: resolveError } = await supabase.functions.invoke('gallery-access-drive', {
           body: { action: 'resolve', token },
         });
         if (resolveError || !data?.event || data.access_type !== 'guest') {
@@ -215,7 +215,7 @@ export default function GuestGalleryPage(props: Props) {
 
         const savedToken = sessionStorage.getItem('framvix-lens:individual-token:' + token) ?? '';
         if (savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
-          const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access', {
+          const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access-drive', {
             body: { action: 'resolve', token: savedToken },
           });
           if (!individualError && individualData?.access_type === 'individual' && individualData?.event?.id === data.event.id) {
@@ -253,7 +253,7 @@ export default function GuestGalleryPage(props: Props) {
     setRegistering(true);
     setError('');
     try {
-      const { data, error: registerError } = await supabase.functions.invoke('gallery-access', {
+      const { data, error: registerError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
           action: 'register-guest',
           token,
@@ -299,7 +299,7 @@ export default function GuestGalleryPage(props: Props) {
           : 'More than one face found. Please choose a selfie with only one person.');
       }
 
-      const { error: consentError } = await supabase.functions.invoke('gallery-access', {
+      const { error: consentError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
           action: 'set-consent',
           token: individualToken,
@@ -312,7 +312,7 @@ export default function GuestGalleryPage(props: Props) {
 
       setConsentSaved(true);
       setEngineState('Matching your one-time face descriptor against this event only…');
-      const { data, error: searchError } = await supabase.functions.invoke('gallery-access', {
+      const { data, error: searchError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
           action: 'search-guest',
           token: individualToken,
@@ -344,7 +344,7 @@ export default function GuestGalleryPage(props: Props) {
     setWithdrawing(true);
     setError('');
     try {
-      const { error: consentError } = await supabase.functions.invoke('gallery-access', {
+      const { error: consentError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
           action: 'set-consent',
           token: individualToken,
@@ -369,7 +369,7 @@ export default function GuestGalleryPage(props: Props) {
     if (!supabase || !individualToken || !sessionId) return;
     setError('');
     try {
-      const { data, error: favoriteError } = await supabase.functions.invoke('gallery-access', {
+      const { data, error: favoriteError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
           action: 'guest-favorite',
           token: individualToken,
@@ -403,7 +403,7 @@ export default function GuestGalleryPage(props: Props) {
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
     triggerBlobDownload(prepared.blob, baseName + (watermark.enabled ? '-watermarked.' : '.') + prepared.extension);
-    const { data, error: activityError } = await supabase.functions.invoke('gallery-access', {
+    const { data, error: activityError } = await supabase.functions.invoke('gallery-access-drive', {
       body: {
         action: 'guest-download',
         token: individualToken,
