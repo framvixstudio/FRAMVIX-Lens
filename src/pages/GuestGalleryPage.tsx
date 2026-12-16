@@ -18,9 +18,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
-import { formatDate, formatBytes } from '../lib/types';
+import { DEFAULT_WATERMARK_SETTINGS, formatDate, formatBytes, type WatermarkSettings } from '../lib/types';
 import { extractFaceDescriptors, loadFaceModels } from '../lib/face-engine';
 import { supabase } from '../lib/supabase';
+import DriveMediaImage from '../components/DriveMediaImage';
+import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
@@ -47,6 +49,7 @@ type GuestEvent = {
   guest_require_name?: boolean;
   guest_require_phone?: boolean;
   guest_require_email?: boolean;
+  watermark?: Partial<WatermarkSettings> | null;
 };
 
 type GuestMedia = {
@@ -55,8 +58,6 @@ type GuestMedia = {
   mime_type: string;
   width: number | null;
   height: number | null;
-  preview_url: string;
-  thumbnail_url: string;
 };
 
 type GuestResponse = {
@@ -93,37 +94,6 @@ function getSessionId(eventToken: string) {
   return next;
 }
 
-async function downloadWithWatermark(url: string, fileName: string) {
-  const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
-  if (!response.ok) throw new Error('The private photo preview has expired. Refresh your search results.');
-  const bitmap = await createImageBitmap(await response.blob());
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('This browser cannot prepare a watermarked download.');
-  context.drawImage(bitmap, 0, 0);
-  const fontSize = Math.max(16, Math.round(canvas.width * 0.025));
-  context.font = '600 ' + fontSize + 'px Arial, sans-serif';
-  context.textAlign = 'right';
-  context.textBaseline = 'bottom';
-  context.fillStyle = 'rgba(255,255,255,0.72)';
-  context.shadowColor = 'rgba(0,0,0,0.35)';
-  context.shadowBlur = Math.max(2, fontSize * 0.15);
-  context.fillText('FRAMVIX STUDIO', canvas.width - fontSize, canvas.height - fontSize);
-  bitmap.close();
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not create the download file.')), 'image/jpeg', 0.92);
-  });
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = (fileName.replace(/\.[^.]+$/, '') || 'framvix-photo') + '-watermarked.jpg';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(objectUrl);
-}
 
 function GuestResultCard({
   asset,
@@ -131,12 +101,18 @@ function GuestResultCard({
   onFavorite,
   showFavorite = true,
   label,
+  token,
+  sessionId,
+  watermarkEnabled,
 }: {
   asset: GuestMatch;
   onDownload: () => void;
   onFavorite?: () => void;
   showFavorite?: boolean;
   label?: string;
+  token: string;
+  sessionId: string;
+  watermarkEnabled: boolean;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -156,14 +132,14 @@ function GuestResultCard({
   return (
     <article className="guest-result-card">
       <div className="guest-result-image">
-        <img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} loading="lazy" />
-        {asset.screenshot_watermark && <span className="client-photo-watermark">FRAMVIX STUDIO</span>}
+        <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+        {(watermarkEnabled || asset.screenshot_watermark) && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
       </div>
       <div>
         <strong>{asset.name}</strong>
         <span>{label ?? ('Possible match · ' + asset.distance.toFixed(3))}</span>
         {showFavorite && onFavorite && <button onClick={onFavorite} className={asset.favorited ? 'is-selected' : ''}><Heart size={13} fill={asset.favorited ? 'currentColor' : 'none'} /> {asset.favorited ? 'Favourited' : 'Add favourite'}</button>}
-        {asset.download_allowed && <button onClick={() => void download()} disabled={downloading}><Download size={13} /> {downloading ? 'Preparing…' : 'Download watermarked preview'}</button>}
+        {asset.download_allowed && <button onClick={() => void download()} disabled={downloading}><Download size={13} /> {downloading ? 'Preparing…' : 'Download photo'}</button>}
         {error && <small className="guest-error">{error}</small>}
       </div>
     </article>
@@ -415,7 +391,17 @@ export default function GuestGalleryPage(props: Props) {
 
   const download = async (asset: GuestMatch) => {
     if (!asset.download_allowed || !supabase || !individualToken || !sessionId) return;
-    await downloadWithWatermark(asset.preview_url, asset.name);
+    const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
+    const source = await fetchDriveMediaBlob(individualToken, asset.id, 'download', {
+      sessionId,
+      noticeVersion: CONSENT_NOTICE_VERSION,
+    });
+    const logo = watermark.enabled
+      ? await fetchDriveMediaBlob(individualToken, undefined, 'preview', { sessionId, noticeVersion: CONSENT_NOTICE_VERSION })
+      : null;
+    const prepared = await createDeliveryBlob(source, logo, watermark);
+    const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
+    triggerBlobDownload(prepared.blob, baseName + (watermark.enabled ? '-watermarked.' : '.') + prepared.extension);
     const { data, error: activityError } = await supabase.functions.invoke('gallery-access', {
       body: {
         action: 'guest-download',
@@ -464,19 +450,10 @@ export default function GuestGalleryPage(props: Props) {
           </section>
         ) : (
           <>
-            {Boolean(guestAccess?.drive_only_media_count) && (
-              <div className="guest-privacy-note">
-                <ShieldCheck size={17} />
-                <div>
-                  <strong>{guestAccess?.drive_only_media_count} Drive original(s) do not have a shareable preview yet.</strong>
-                  <span>These files remain safely in Google Drive. Only approved private previews are shown in this gallery.</span>
-                </div>
-              </div>
-            )}
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
               </section>
             )}
             {permissions.access_mode === 'selected-folders' ? (
@@ -509,7 +486,7 @@ export default function GuestGalleryPage(props: Props) {
             {matches.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
-                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
+                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
               </section>
             )}
             {matches.length === 0 && consentSaved && !searching && <div className="guest-no-index"><Images size={14} /> No search results yet. Choose a selfie and start a new search.</div>}
