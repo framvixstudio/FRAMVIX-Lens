@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -632,6 +633,10 @@ function Workspace() {
     return { logoDriveFileId: remote.id, logoFileName: remote.name };
   }, [authUserId, handleUpdateEvent]);
 
+  const handleDriveOAuthResult = useCallback((message: string, tone: 'success' | 'error') => {
+    notify(message, tone);
+  }, [notify]);
+
   const handleConnectDrive = useCallback(async () => {
     if (!supabase) {
       notify('Supabase authentication must be configured before connecting Google Drive.', 'error');
@@ -849,6 +854,7 @@ function Workspace() {
 
         <main className="page-wrap">
           <Routes>
+            <Route path="/drive/callback" element={<DriveOAuthCallback onComplete={handleDriveOAuthResult} />} />
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
             <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
@@ -1780,6 +1786,85 @@ function SettingsPage({
 
 function IntegrationRow({ icon: Icon, title, text, status, tone }: { icon: typeof Activity; title: string; text: string; status: string; tone?: string }) {
   return <div className="integration-row"><span className="integration-icon"><Icon size={18} /></span><div className="integration-copy"><strong>{title}</strong><small>{text}</small></div><span className={'integration-status' + (tone ? ' integration-' + tone : '')}>{status}</span></div>;
+}
+
+function DriveOAuthCallback({ onComplete }: {
+  onComplete: (message: string, tone: 'success' | 'error') => void;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const started = useRef(false);
+  const [status, setStatus] = useState('Completing your secure Google Drive connection…');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    const googleError = params.get('error');
+
+    if (googleError) {
+      const message = googleError === 'access_denied'
+        ? 'Google Drive connection was cancelled. No account was connected.'
+        : 'Google returned a Drive authorization error. Please start the connection again.';
+      setStatus(message);
+      setFailed(true);
+      onComplete(message, 'error');
+      return;
+    }
+    if (!code || !state) {
+      const message = 'The Google callback is incomplete. Return to the event and connect Drive again.';
+      setStatus(message);
+      setFailed(true);
+      onComplete(message, 'error');
+      return;
+    }
+    if (!supabase) {
+      const message = 'Lens authentication is not configured. Google Drive was not connected.';
+      setStatus(message);
+      setFailed(true);
+      onComplete(message, 'error');
+      return;
+    }
+
+    void (async () => {
+      const { data, error } = await supabase.functions.invoke('drive-connect', {
+        body: { action: 'exchange', code, state },
+      });
+      if (error || data?.connected !== true) {
+        const message = data?.error || error?.message || 'Could not securely finish the Google Drive connection.';
+        setStatus(message);
+        setFailed(true);
+        onComplete(message, 'error');
+        return;
+      }
+      const message = data.message || 'Google Drive connected to FRAMVIX Lens.';
+      setStatus(message);
+      setFailed(false);
+      onComplete(message, 'success');
+      navigate('/events', { replace: true });
+    })().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Google Drive connection failed.';
+      setStatus(message);
+      setFailed(true);
+      onComplete(message, 'error');
+    });
+  }, [location.search, navigate, onComplete]);
+
+  return (
+    <div className="client-link-unavailable">
+      <div className="client-unavailable-card">
+        <span>{failed ? <CircleAlert size={25} /> : <HardDrive size={25} />}</span>
+        <div className="eyebrow">FRAMVIX LENS / GOOGLE DRIVE</div>
+        <h1>{failed ? 'Drive connection needs attention.' : 'Securing your Drive connection…'}</h1>
+        <p>{status}</p>
+        {failed && <button className="btn-primary" onClick={() => navigate('/events', { replace: true })}>Return to Lens</button>}
+      </div>
+    </div>
+  );
 }
 
 function NotFoundPage() {
