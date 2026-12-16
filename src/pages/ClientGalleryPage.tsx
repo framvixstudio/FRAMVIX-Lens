@@ -137,7 +137,7 @@ function CloudClientGallery({
     ? filtered
     : filtered.filter((asset) => asset.folder_id === folderFilter);
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
-  const showWatermark = Boolean(watermarkSettings.enabled || gallery.permissions?.screenshot_watermark || gallery.event.screenshot_watermark);
+  const showWatermark = Boolean(watermarkSettings.enabled && watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
     void supabase.functions.invoke('gallery-access', {
@@ -152,7 +152,7 @@ function CloudClientGallery({
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
   const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
-  const canDownload = Boolean(gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled);
+  const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
 
   const updatePhotoAction = async (asset: CloudGalleryResponse['media'][number], action: 'favorite' | 'selection', value: boolean) => {
     if (!supabase) return;
