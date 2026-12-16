@@ -763,3 +763,7 @@
   .gallery-designer-panel-body .gallery-design-color-grid { grid-template-columns: 1fr 1fr; }
   .gallery-builder-preview-wrap { padding: 8px; }
 }
+
+.gallery-builder-logo { display:block; width:auto; max-width:105px; height:24px; object-fit:contain; }
+.gallery-builder-header .drive-media-placeholder { display:flex; width:90px; min-height:22px; align-items:center; justify-content:center; color:var(--builder-muted); }
+.gallery-builder-header .drive-media-placeholder svg { width:14px; height:14px; }
