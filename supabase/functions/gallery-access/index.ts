@@ -11,6 +11,7 @@ const MAX_GALLERY_ITEMS = 500;
 const FACE_MODEL_NAME = 'vladmandic-face-api';
 const FACE_MODEL_VERSION = '1.7.15';
 const GUEST_CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
+const STUDIO_FACE_INDEX_NOTICE_VERSION = 'cateye-studio-event-index-v1';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -671,6 +672,28 @@ async function handleRecordClientActivity(body: RequestBody, ctx: EdgeContext) {
   return jsonResponse(data);
 }
 
+
+async function handleSetFaceIndexConsent(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to manage event face-index consent.' }, 401);
+  const actorId = getActorId(ctx);
+  if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
+  if (!isUuid(body.event_id) || typeof body.accepted !== 'boolean') {
+    return jsonResponse({ error: 'Provide a valid event ID and consent choice.' }, 400);
+  }
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_set_event_face_index_consent', {
+    p_event_id: body.event_id,
+    p_actor_id: actorId,
+    p_notice_version: STUDIO_FACE_INDEX_NOTICE_VERSION,
+    p_accepted: body.accepted,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data);
+}
+
 async function handleIndexFaces(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to sync the event face index.' }, 401);
   const actorId = getActorId(ctx);
@@ -765,6 +788,8 @@ const handler = withSupabase(
         return await handleStudioGalleryActions(ctx);
       case 'index-faces':
         return await handleIndexFaces(body, ctx);
+      case 'set-face-index-consent':
+        return await handleSetFaceIndexConsent(body, ctx);
       case 'clear-face-index':
         return await handleClearFaceIndex(body, ctx);
       default:
