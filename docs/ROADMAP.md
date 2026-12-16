@@ -99,6 +99,7 @@
 - [ ] Select/validate final model, license and thresholds
 - [x] Implement server-side studio notice acknowledgement, guest opt-in/withdrawal and face-index deletion
 - [x] Implement production event-scoped face search and per-session rate limits
+- [x] Invalidate prior CatEye results on each new guest search
 - [x] Deploy event-scoped face search, studio indexing consent and deletion path
 - [ ] Complete accuracy/privacy review and threshold calibration
 - [ ] Match-review and low-confidence workflow
