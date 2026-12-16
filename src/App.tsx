@@ -69,7 +69,6 @@ import {
   replaceWorkspace,
   saveEvent,
   saveMedia,
-  saveMediaBatch,
   updateMediaFavorite,
   updateMediaClientFavorite,
   updateMediaClientSelection,
