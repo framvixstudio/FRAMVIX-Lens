@@ -35,10 +35,10 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Google Drive is the source of truth for original media and browser gallery previews. The `drive-media` Edge Function validates the share token or studio user, refreshes the owner's Drive access token and streams the selected file through a private proxy. Raw Drive URLs are not sent to client/guest pages.
 - The new `gallery-access-drive` Edge Function is additive; the existing `gallery-access` endpoint remains intact for currently deployed clients.
 - The `drive-connect` Edge Function runs server-side Google OAuth. Refresh tokens are encrypted in Supabase Vault; only the studio owner and service-role Edge Functions can use them.
-- The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Delivery controls include enable/disable, position, opacity, logo width, Original/Compressed output, compressed maximum dimension and JPEG quality. The Drive original is never modified.
+- The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Studio exports can use the original file. For public downloads with watermarking enabled, the media proxy intentionally serves a private Drive thumbnail rendition instead of the original, then the browser applies the watermark. This blocks direct retrieval of the unwatermarked original through the public download route, but can reduce delivered resolution. Screenshots remain possible.
 - Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
-- Before local testing against the production Supabase project, apply the four new Drive-native migrations and deploy the additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions. Configure the server-side Google OAuth secrets as described in `docs/GOOGLE-DRIVE.md`.
+- The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure and verify `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` before connecting a studio Drive account. See `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
 
 ## Database project
@@ -60,7 +60,7 @@ Applied migrations:
 - supabase/migrations/20261216043000_foreign_key_indexes.sql (recorded by Supabase as version `20261216042510`)
 - supabase/migrations/20261216044000_latest_guest_search_session.sql (recorded by Supabase as version `20261216042807`)
 
-All six migrations are recorded in the Lens database; the Drive preview pipeline required no schema migration. RLS is enabled on the application tables. Private RPCs are executable only by `service_role`. The current Supabase security advisor has one actionable warning: leaked-password protection is disabled; enable it in Authentication settings. Performance advisor's 42 uncovered foreign-key index findings are resolved by the applied migration; 57 unused-index INFO notices remain because the project has low traffic. Leaked-password protection remains a manual Supabase Auth setting.
+The six baseline migrations and five Drive-native/hardening migrations are recorded in the Lens database. RLS is enabled on the application tables and private biometric/token tables. Private RPCs are executable only by `service_role`. Enable Supabase Auth leaked-password protection in Authentication settings; this Auth dashboard setting cannot be changed through the connected database tooling.
 
 ## Local development
 
