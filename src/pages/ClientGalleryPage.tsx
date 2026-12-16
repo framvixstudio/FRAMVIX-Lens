@@ -372,7 +372,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
   const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
-  const design = { ...DEFAULT_GALLERY_DESIGN, ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' };
+  const design = normalizeGalleryDesign({ ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' });
   const assets = useMemo(() => eventId ? media.filter((asset) => asset.eventId === eventId && !asset.isHidden) : [], [eventId, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
@@ -510,62 +510,64 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   };
 
   return (
-    <div className={'client-gallery-shell client-theme-' + design.template + ' client-shape-' + design.photoShape} style={{ backgroundColor: design.backgroundColor }}>
-      <header className="client-gallery-header">
-        {design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}
+    <div className={galleryDesignClasses(design)} style={galleryDesignStyle(design)}>
+      {design.showHeader && <header className="client-gallery-header">
+        {design.showLogo && <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />}
+        {design.showLogo && <span className="client-brand-name">{design.brandName}</span>}
         <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT GALLERY</span><span className="client-avatar">{(event.clientName || event.name).slice(0, 1).toUpperCase()}</span></div>
-      </header>
+      </header>}
 
       <main className="client-gallery-main">
-        <section className="client-cover">
+        <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
           {cover ? (
             <div className="client-cover-image"><GalleryMedia asset={cover} token={token} onClick={() => setActivePhoto(cover)} /></div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: design.coverOverlay / 100 }} />
           <div className="client-cover-content">
-            {design.showLogo && <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>}
+            {design.showLogo && <div className="client-cover-kicker"><span /> {design.brandTagline}</div>}
             <h1>{design.coverTitle || event.clientName || event.name}</h1>
-            <p>{design.welcomeMessage || event.galleryWelcome || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
-            <div className="client-cover-meta">{design.showDate && <span><CalendarDays size={14} /> {formatDate(event.date)}</span>}{design.showVenue && event.venue && <span>{event.venue}</span>}</div>
-            {event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + slug + '/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
+            {design.welcomeMessage && <p>{design.welcomeMessage}</p>}
+            {(design.showDate || design.showVenue) && <div className="client-cover-meta">{design.showDate && <span><CalendarDays size={14} /> {formatDate(event.date)}</span>}{design.showVenue && event.venue && <span>{event.venue}</span>}</div>}
+            {design.showCoverButton && <a className="client-cover-cta" href="#client-collection">{design.buttonLabel} <ArrowRight size={14} /></a>}
+            {design.showCatEyeLink && event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + slug + '/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
           </div>
-          <div className="client-cover-index">FRAMVIX LENS <b>01 / MOMENTS</b></div>
+          <div className="client-cover-index">{design.brandName} <b>01 / MOMENTS</b></div>
         </section>
 
-        <section className="client-gallery-intro">
-          <div><div className="eyebrow">THE COLLECTION</div><h2>Every moment, <em>remembered.</em></h2><p>Relive the celebration, choose your favourites and keep your favourite memories close.</p></div>
-          <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>FINAL SELECTION</span></div></div>
-        </section>
+        {(design.showCollectionIntro || design.showStats) && <section className="client-gallery-intro">
+          {design.showCollectionIntro && <div><div className="eyebrow">{design.collectionEyebrow}</div><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>}
+          {design.showStats && <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>FINAL SELECTION</span></div></div>}
+        </section>}
 
-        {folders.length > 0 && (
+        {design.showFilters && folders.length > 0 && (
           <div className="client-event-folders">
             <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={13} /> All collections</button>
             {folders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={13} /> {folder.name}</button>)}
           </div>
         )}
 
-        <section className="client-collection">
-          <div className="client-collection-toolbar">
+        <section className="client-collection" id="client-collection">
+          {design.showFilters && <div className="client-collection-toolbar">
             <div className="client-filter-tabs">
               {(['all', 'photos', 'films', 'favourites', 'selected'] as const).map((item) => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item === 'all' ? 'All moments' : item === 'photos' ? 'Photographs' : item === 'films' ? 'Films' : item === 'favourites' ? 'My favourites' : 'Final selection'}{item === 'selected' && selected.length > 0 && <i>{selected.length}</i>}{item === 'favourites' && favourites.length > 0 && <i>{favourites.length}</i>}</button>)}
             </div>
             <span className="client-results-count">{visible.length} MOMENTS</span>
-          </div>
+          </div>}
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
+            <div className="client-photo-grid" style={{ "--gallery-grid-columns": design.gridColumns } as CSSProperties}>{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
           )}
         </section>
 
-        <section className="client-selection-callout">
+        {design.showSelectionPanel && <section className="client-selection-callout">
           <div className="client-selection-icon"><Heart size={20} /></div>
           <div><strong>Your favourites, your story.</strong><span>{canFinalize ? 'Choose your final photographs. ' + (settings.maxPhotoSelection ? settings.maxPhotoSelection + ' photo limit.' : 'No selection limit.') : settings.selectionPhase === 'locked' ? 'Final selections have been locked by the studio.' : selectionExpired ? 'The selection deadline has passed.' : 'Add favourites now. Final selection opens when the studio enables it.'}</span></div>
           <span className="selection-total">{selected.length}{settings.maxPhotoSelection ? ' / ' + settings.maxPhotoSelection : ''} selected</span>
-        </section>
+        </section>}
       </main>
 
-      <footer className="client-gallery-footer">{design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}<span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
+      {design.showFooter && <footer className="client-gallery-footer">{design.showLogo && <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />}<span>{design.footerText}</span><small>© {new Date().getFullYear()} {design.brandName}</small></footer>}
 
       {activeAsset && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
