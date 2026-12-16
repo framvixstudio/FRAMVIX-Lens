@@ -257,8 +257,8 @@ function CloudClientGallery({
             <div className="client-photo-grid">
               {visible.map((asset) => (
                 <button className="client-photo-card" key={asset.id} onClick={() => setActivePhoto(asset)} title={asset.name}>
-                  <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-                  {showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+                  <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+                  {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
                   {(asset.client_selected || asset.client_favorited) && <span className="client-photo-overlay"><span>{asset.client_selected ? 'Selected' : 'Favourite'} <Heart size={13} fill={asset.client_favorited ? 'currentColor' : 'none'} /></span></span>}
                   {!asset.client_selected && !asset.client_favorited && <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>}
                 </button>
@@ -289,7 +289,7 @@ function CloudClientGallery({
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close photo"><X size={19} /></button></div>
-            <div className="client-viewer-media"><div className="client-viewer-media-inner"><DriveMediaImage token={token} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}</div></div>
+            <div className="client-viewer-media"><div className="client-viewer-media-inner"><DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}</div></div>
             <div className="client-viewer-actions">
               <button onClick={() => void updatePhotoAction(activePhoto, 'favorite', !activePhoto.client_favorited)} disabled={busyPhoto === activePhoto.id}>
                 <Heart size={15} fill={activePhoto.client_favorited ? 'currentColor' : 'none'} /> {activePhoto.client_favorited ? 'Favourited' : 'Add favourite'}
