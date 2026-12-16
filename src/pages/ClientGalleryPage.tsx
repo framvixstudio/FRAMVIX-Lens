@@ -152,7 +152,7 @@ function CloudClientGallery({
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
-  const selectionOpen = selectionPhase !== 'locked' && !selectionExpired;
+  const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
   const canDownload = Boolean(gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled);
 
@@ -327,7 +327,7 @@ function CloudClientGallery({
               </button>
               {canDownload && <button onClick={() => void downloadPhoto(activePhoto)} disabled={busyPhoto === activePhoto.id}><Download size={15} /> Download</button>}
             </div>
-            {!selectionOpen && <div className="client-selection-hint">{selectionPhase === 'locked' ? 'Final selection has been locked by the studio.' : 'The selection deadline has passed.'}</div>}
+            {!selectionOpen && <div className="client-selection-hint">{selectionPhase === 'locked' ? 'Final selection has been locked by the studio.' : selectionExpired ? 'The selection deadline has passed.' : 'The studio has not opened final selection yet.'}</div>}
             {maxSelections > 0 && selected.length >= maxSelections && !activePhoto.client_selected && <div className="client-selection-hint">The maximum of {maxSelections} selected photos has been reached.</div>}
             <div className="client-viewer-foot"><span>{activePhoto.width && activePhoto.height ? activePhoto.width + ' × ' + activePhoto.height : 'Private photo preview'}</span><span>Selections and favourites sync securely with the studio.</span></div>
           </section>
