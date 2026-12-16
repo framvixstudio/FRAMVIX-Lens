@@ -148,7 +148,7 @@ function Workspace() {
       const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
         loadCloudEvents(ownerId),
         loadCloudMedia(ownerId),
-        supabase.functions.invoke('gallery-access', { body: { action: 'studio-gallery-actions' } }),
+        supabase.functions.invoke('gallery-access-drive', { body: { action: 'studio-gallery-actions' } }),
       ]);
       if (galleryActionsResult.error || galleryActionsResult.data?.error) {
         throw new Error(galleryActionsResult.data?.error || galleryActionsResult.error?.message || 'Could not sync client gallery choices.');
@@ -1508,7 +1508,7 @@ function CatEyePage({
     setError('');
     try {
       if (supabase) {
-        const { data: consentData, error: consentError } = await supabase.functions.invoke('gallery-access', {
+        const { data: consentData, error: consentError } = await supabase.functions.invoke('gallery-access-drive', {
           body: {
             action: 'set-face-index-consent',
             event_id: selectedEvent,
@@ -1558,7 +1558,7 @@ function CatEyePage({
         if (supabase) {
           const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
           if (isUuid(selectedEvent) && isUuid(asset.id)) {
-            const { data, error: syncError } = await supabase.functions.invoke('gallery-access', {
+            const { data, error: syncError } = await supabase.functions.invoke('gallery-access-drive', {
               body: {
                 action: 'index-faces',
                 event_id: selectedEvent,
@@ -1614,7 +1614,7 @@ function CatEyePage({
     if (!window.confirm('Delete this event’s private face index from the cloud and this browser? Original Drive photos and videos will remain.')) return;
     try {
       if (supabase) {
-        const { data, error: clearError } = await supabase.functions.invoke('gallery-access', {
+        const { data, error: clearError } = await supabase.functions.invoke('gallery-access-drive', {
           body: { action: 'clear-face-index', event_id: selectedEvent },
         });
         if (clearError || data?.error) throw new Error(data?.error || clearError?.message || 'Could not clear the private cloud face index.');
