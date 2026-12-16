@@ -307,7 +307,7 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
  * Supabase stores Drive file IDs and metadata only. Media bytes are hydrated
  * into the studio's local IndexedDB only when the user explicitly syncs a Drive folder.
  */
-export async function loadCloudMedia(_ownerId: string, _existingIds: Set<string>): Promise<MediaAsset[]> {
+export async function loadCloudMedia(): Promise<MediaAsset[]> {
   return [];
 }
 
