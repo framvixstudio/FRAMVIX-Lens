@@ -32,9 +32,10 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 
 ### Deployment caveats and remaining work
 - Original photos/videos are stored in event-specific Google Drive folders. IndexedDB keeps a browser working cache. Compressed private JPEG preview derivatives and thumbnails are stored in Supabase's non-public `lens-previews` bucket for secure gallery delivery; original photo/video files remain in Drive.
-- Secure client and guest event links, individual guest tokens, consent-based CatEye, client selections/favourites, guest favourites/downloads and studio-side activity sync are deployed through the `gallery-access` Edge Function v2.
-- Only media rows with a private `lens-previews` object are deliverable cross-device. Drive-only originals without a private derivative are counted and disclosed to the gallery visitor, never exposed as raw Drive URLs. New Drive uploads currently do not automatically create these derivatives, so newly uploaded media can remain unavailable in public galleries until a preview-generation workflow is added.
-- Video preview generation and selected-folder guest sharing are not implemented yet.
+- Secure client and guest event links, individual guest tokens, consent-based CatEye, client selections/favourites, guest favourites/downloads and studio-side activity sync are deployed through `gallery-access` Edge Function v3.
+- New Drive photo uploads and Drive-folder imports now generate a private max-1920px JPEG preview plus a 520px thumbnail. Original files remain in Google Drive; private derivatives are stored in the non-public `lens-previews` bucket. The Event Studio Photos tab has a **Sync gallery previews** action to repair missing derivatives from files already imported into the current browser.
+- The production audit on 16 Dec 2026 found 383 existing Drive-backed photos without private previews. Those older files need to be imported into the local browser from Google Drive, then processed with **Sync gallery previews**. They are not automatically downloaded from Drive in the background.
+- Videos currently get a private still-frame poster only; playable video previews/streaming and selected-folder guest sharing are not implemented yet.
 - Some cover-image references and media-ID mapping still use local-only fields.
 - Google Drive source imports are on-demand and detect changed/missing files without deleting local copies. New originals upload directly to the event-specific Drive folder. To restore another browser, reconnect the same Drive source and run manual sync. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
 - Complete the second-browser/mobile end-to-end smoke tests, biometric privacy review and CatEye threshold/accuracy calibration before sending real event links.
@@ -59,7 +60,7 @@ Applied migrations:
 - supabase/migrations/20261216043000_foreign_key_indexes.sql (recorded by Supabase as version `20261216042510`)
 - supabase/migrations/20261216044000_latest_guest_search_session.sql (recorded by Supabase as version `20261216042807`)
 
-All six migrations are recorded in the Lens database. RLS is enabled on the application tables. Private RPCs are executable only by `service_role`. The current Supabase security advisor has one actionable warning: leaked-password protection is disabled; enable it in Authentication settings. Performance advisor's 42 uncovered foreign-key index findings are resolved by the applied migration; 57 unused-index INFO notices remain because the project has low traffic. Leaked-password protection remains a manual Supabase Auth setting.
+All six migrations are recorded in the Lens database; the Drive preview pipeline required no schema migration. RLS is enabled on the application tables. Private RPCs are executable only by `service_role`. The current Supabase security advisor has one actionable warning: leaked-password protection is disabled; enable it in Authentication settings. Performance advisor's 42 uncovered foreign-key index findings are resolved by the applied migration; 57 unused-index INFO notices remain because the project has low traffic. Leaked-password protection remains a manual Supabase Auth setting.
 
 ## Local development
 
@@ -128,7 +129,7 @@ The owner account is distinct from the GitHub organization and the FRAMVIX publi
 - The private schema holds hashed gallery tokens, guest search consent, studio face-index acknowledgements, rate-limit records and face embeddings. It is not exposed through the browser Data API.
 - Client/guest writes are routed through `gallery-access`; database RPCs deny direct execution to `anon` and `authenticated` roles.
 - Keep face embeddings event-scoped, record studio notice and guest opt-in, provide withdrawal/deletion, and do not treat matches as identity proof. Guest selfie files remain in the browser; only a transient descriptor is sent for matching.
-- Before real client media/biometrics are used, make the GitHub repository private and complete the privacy/security review.
+- Before real client media/biometrics are used, complete second-browser/mobile QA and the privacy/security review. Make the GitHub repository private before storing production client data or biometric descriptors in it.
 - Google Drive is the source of truth for original media. IndexedDB is only a local working cache, not a backup. Keep workspace ZIP backups for event settings and metadata until a tested cloud restore workflow is available.
 
 See [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md), [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
