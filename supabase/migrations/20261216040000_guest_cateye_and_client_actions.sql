@@ -361,11 +361,10 @@ begin
     into v_owner_id
     from public.events e
    where e.id = p_event_id
-     and e.published = true
    for update;
 
   if not found then
-    raise exception 'Event not found or not published' using errcode = 'P0002';
+    raise exception 'Event not found' using errcode = 'P0002';
   end if;
 
   if v_owner_id <> p_actor_id and not exists (
