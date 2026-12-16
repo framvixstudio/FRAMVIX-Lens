@@ -60,7 +60,7 @@ Applied migrations:
 - supabase/migrations/20261216043000_foreign_key_indexes.sql (recorded by Supabase as version `20261216042510`)
 - supabase/migrations/20261216044000_latest_guest_search_session.sql (recorded by Supabase as version `20261216042807`)
 
-The six baseline migrations and five Drive-native/hardening migrations are recorded in the Lens database. RLS is enabled on the application tables and private biometric/token tables. Private RPCs are executable only by `service_role`. Enable Supabase Auth leaked-password protection in Authentication settings; this Auth dashboard setting cannot be changed through the connected database tooling.
+The six baseline migrations and six Drive-native/hardening migrations are recorded in the Lens database. RLS is enabled on the application tables and private biometric/token tables. Private RPCs are executable only by `service_role`. Enable Supabase Auth leaked-password protection in Authentication settings; this Auth dashboard setting cannot be changed through the connected database tooling.
 
 ## Local development
 
