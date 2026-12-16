@@ -311,6 +311,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
 
   let folders: Array<{ id: string; name: string; color: string; sort_order: number }> = [];
   let media: Array<Record<string, unknown>> = [];
+  let driveOnlyMediaCount = 0;
   const permissions = access.permissions ?? {};
   const shouldListPhotos = access.access_type === 'client' ||
     (access.access_type === 'individual' &&
@@ -413,6 +414,22 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
         return jsonResponse({ error: 'The gallery folders could not be loaded right now.' }, 500);
       }
       folders = folderRows ?? [];
+
+      // Drive originals are intentionally not proxied through an unconfigured public endpoint.
+      // Report their count rather than exposing a Drive URL or silently pretending the gallery is complete.
+      const { data: driveOnlyRows, error: driveOnlyError } = await admin
+        .from('media_assets')
+        .select('id')
+        .eq('owner_id', access.owner_id)
+        .eq('event_id', access.event_id)
+        .eq('storage_provider', 'google_drive')
+        .not('drive_file_id', 'is', null)
+        .limit(MAX_GALLERY_ITEMS);
+      if (driveOnlyError) {
+        console.error('gallery-access Drive count failed:', driveOnlyError.code ?? 'unknown');
+        return jsonResponse({ error: 'The gallery media status could not be loaded.' }, 500);
+      }
+      driveOnlyMediaCount = driveOnlyRows?.length ?? 0;
     }
   }
 
@@ -423,6 +440,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
     permissions,
     folders,
     media,
+    drive_only_media_count: driveOnlyMediaCount,
     signed_url_ttl_seconds: SIGNED_URL_TTL_SECONDS,
     truncated: media.length >= MAX_GALLERY_ITEMS,
   });
