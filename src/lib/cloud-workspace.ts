@@ -82,7 +82,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
     },
-    cover_media_id: null, // Gallery cover falls back to the first Drive-backed photo in the public gallery.
+    cover_media_id: event.coverMediaId && isDatabaseUuid(event.coverMediaId) ? event.coverMediaId : null,
     gallery_views: event.galleryViews ?? 0,
     guest_searches: event.guestSearches ?? 0,
     download_count: event.downloadCount ?? 0,
