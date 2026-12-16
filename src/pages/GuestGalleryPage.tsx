@@ -493,7 +493,7 @@ export default function GuestGalleryPage(props: Props) {
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} passwordSession={passwordSession} onDownload={() => download(asset)} />)}</div>
               </section>
             )}
             {permissions.access_mode === 'selected-folders' ? (
@@ -526,7 +526,7 @@ export default function GuestGalleryPage(props: Props) {
             {matches.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
-                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
+                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} passwordSession={passwordSession} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
               </section>
             )}
             {matches.length === 0 && consentSaved && !searching && <div className="guest-no-index"><Images size={14} /> No search results yet. Choose a selfie and start a new search.</div>}
