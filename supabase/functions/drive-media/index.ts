@@ -125,13 +125,12 @@ function safeFilename(value: string) {
 }
 
 async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal, allowOriginalFallback: boolean) {
-  if ((variant === 'thumbnail' || variant === 'preview') && isVideo === false) {
+  if (variant === 'thumbnail' || variant === 'preview') {
     const metadataUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
       '?supportsAllDrives=true&fields=id,mimeType,thumbnailLink,capabilities(canDownload)';
     const metadataResponse = await fetch(metadataUrl, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
     if (metadataResponse.ok) {
       const metadata = await metadataResponse.json() as { thumbnailLink?: string; capabilities?: { canDownload?: boolean } };
-      if (metadata.capabilities?.canDownload === false) throw new Error('The studio does not allow this photo to be downloaded.');
       if (metadata.thumbnailLink) {
         const thumb = await fetch(metadata.thumbnailLink, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
         if (thumb.ok) return thumb;
