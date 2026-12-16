@@ -109,6 +109,7 @@ type PreviewRow = {
   thumbnail_path: string | null;
   download_allowed: boolean;
   screenshot_watermark: boolean;
+  favorited?: boolean;
 };
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -200,6 +201,7 @@ async function signPreviewRows(
       thumbnail_url: thumbnailUrl,
       download_allowed: row.download_allowed,
       screenshot_watermark: row.screenshot_watermark,
+      favorited: Boolean(row.favorited),
     }];
   });
 }
@@ -561,6 +563,34 @@ async function handleGuestSearch(body: RequestBody, ctx: EdgeContext) {
   });
 }
 
+async function handleGuestFavorite(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
+    return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
+  }
+  if (!isGalleryToken(body.token) || !isShortString(body.session_id, 128) ||
+      !isUuid(body.media_asset_id) || typeof body.favorited !== 'boolean') {
+    return jsonResponse({ error: 'Provide a valid guest token, session, matched photo and favourite state.' }, 400);
+  }
+  const noticeVersion = typeof body.notice_version === 'string' ? body.notice_version.trim() : GUEST_CONSENT_NOTICE_VERSION;
+  const [tokenHash, sessionHash] = await Promise.all([
+    hashGalleryToken(body.token),
+    hashGalleryToken(body.session_id),
+  ]);
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_update_guest_favorite', {
+    p_token_hash: tokenHash,
+    p_session_hash: sessionHash,
+    p_notice_version: noticeVersion,
+    p_media_asset_id: body.media_asset_id,
+    p_favorited: body.favorited,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data);
+}
+
 async function handleClientAction(body: RequestBody, ctx: EdgeContext, action: 'selection' | 'favorite') {
   if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
     return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
@@ -727,6 +757,8 @@ const handler = withSupabase(
         return await handleClientAction(body, ctx, 'selection');
       case 'client-favorite':
         return await handleClientAction(body, ctx, 'favorite');
+      case 'guest-favorite':
+        return await handleGuestFavorite(body, ctx);
       case 'record-client-activity':
         return await handleRecordClientActivity(body, ctx);
       case 'studio-gallery-actions':
