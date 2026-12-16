@@ -85,7 +85,8 @@ type Props = {
   onImportDriveFiles: (eventId: string, items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onDriveSyncComplete: (eventId: string) => Promise<void>;
-  onGeneratePreviews: (eventId: string) => Promise<void>;
+  onUploadWatermarkLogo: (event: LensEvent, file: File) => Promise<{ logoDriveFileId: string; logoFileName: string }>;
+  onConnectDrive: () => void;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -280,7 +281,8 @@ export default function EventStudioWorkspace({
   onImportDriveFiles,
   onMarkDriveUploaded,
   onDriveSyncComplete,
-  onGeneratePreviews,
+  onUploadWatermarkLogo,
+  onConnectDrive,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -592,7 +594,7 @@ export default function EventStudioWorkspace({
       ) : (
         <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} onFavorite={() => onFavorite(asset)} />)}</div>
       )}
-      <div className="event-module-foot"><ShieldCheck size={14} /> Original photos and videos remain in Google Drive. Compressed photo previews and thumbnails are stored in the private Lens bucket for secure client/guest delivery. Sync gallery previews to repair missing derivatives from files available in this browser.</div>
+      <div className="event-module-foot"><ShieldCheck size={14} /> Original photos and gallery previews are read directly from your Google Drive. FRAMVIX Lens stores only file IDs and event metadata in Supabase; no photo or video bytes are stored there.</div>
     </div>
   );
 
@@ -795,7 +797,7 @@ export default function EventStudioWorkspace({
         <label className="btn-primary event-upload-button" htmlFor="event-video-upload"><Upload size={14} /> Add videos<input id="event-video-upload" type="file" multiple accept="video/mp4,video/webm,video/quicktime" onChange={handleUpload} /></label>
       </div>
       {videos.length ? <div className="event-video-list">{videos.map((asset) => <div className="event-video-row" key={asset.id}><span className="event-video-icon"><FileVideo size={19} /></span><div><strong>{asset.name}</strong><small>{formatBytes(asset.size)} · Added {formatDate(asset.createdAt.slice(0,10))}</small></div><button className="btn-outline" onClick={() => onOpenPhoto(asset)}><Eye size={13} /> Preview</button><button className="mini-icon-btn mini-danger" onClick={() => onDeleteMedia(asset)}><Trash2 size={13} /></button></div>)}</div> : <div className="event-module-empty"><span><Video size={25} /></span><strong>No videos in this event yet.</strong><small>Add your cinematic trailer, reels or final event film.</small></div>}
-      <div className="event-module-foot"><Info size={14} /> Original videos remain in Google Drive. Lens creates a private still-frame poster for the event UI; playable video previews, adaptive streaming and CDN delivery are not implemented yet.</div>
+      <div className="event-module-foot"><Info size={14} /> Original videos remain in Google Drive. Still-frame thumbnails are requested directly through the private Drive proxy; playable video streaming is not enabled yet.</div>
     </div>
   );
 
