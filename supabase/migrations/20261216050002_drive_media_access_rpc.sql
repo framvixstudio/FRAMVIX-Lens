@@ -23,7 +23,7 @@ begin
     return p_actor_id;
   end if;
 
-  select count(distinct tm.owner_id), min(tm.owner_id)
+  select count(distinct tm.owner_id), (pg_catalog.array_agg(distinct tm.owner_id))[1]
     into v_owner_count, v_owner_id
     from public.team_members tm
    where tm.user_id = p_actor_id
