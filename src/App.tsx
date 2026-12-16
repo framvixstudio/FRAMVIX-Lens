@@ -422,8 +422,11 @@ function Workspace() {
         const existing = existingByDriveId.get(file.id);
         return {
           ...(existing ?? {}),
-          // Reuse the event manifest's stable media ID when restoring on a new browser.
-          id: existing?.id ?? manifestMediaIds.get(file.id) ?? createId('media'),
+          // Reuse the event manifest or Lens Drive app-property ID when restoring on a new browser.
+          id: existing?.id
+            ?? manifestMediaIds.get(file.id)
+            ?? (file.appProperties?.framvixEventId === eventId ? file.appProperties.framvixMediaId : undefined)
+            ?? createId('media'),
           eventId,
           name: file.name,
           mimeType: file.mimeType,
