@@ -223,13 +223,13 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
       </div>
       <div className="share-panel-body">
         {cloudShareAvailable ? (
-          <div className="share-local-preview-note"><ShieldCheck size={14} /><span>SECURE CLIENT LINK · Token verification and private preview delivery are handled by the Lens backend. Guest CatEye sharing is not active yet.</span></div>
+          <div className="share-local-preview-note"><ShieldCheck size={14} /><span>SECURE EVENT LINKS · Client and guest links use token verification, consent checks and private preview delivery through the Lens backend. Complete device QA before sending to guests.</span></div>
         ) : (
           <div className="share-local-preview-note"><ShieldCheck size={14} /><span>LOCAL PREVIEW ONLY · These links open only in this browser profile. Do not send to clients yet.</span></div>
         )}
         <div className="share-panel-intro">
-          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client access is connected to the secure Lens backend. Guest discovery is being built separately.' : 'Preview the client and guest experience locally.'}</span></div>
-          <div className="share-asset-count">{imageCount} photos ready</div>
+          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client proofing and consent-based guest discovery are connected to the Lens backend. Public delivery includes only private preview derivatives.' : 'Preview the client and guest experience locally.'}</span></div>
+          <div className="share-asset-count">{imageCount} photos in event</div>
         </div>
         {!imageCount && <div className="share-warning">Add photographs before sharing. {cloudShareAvailable ? 'Only cloud-synced private previews can be delivered to client browsers.' : 'These local preview links work only in the browser profile holding this event data.'}</div>}
         {error && <div className="share-warning" role="alert">{error}</div>}
