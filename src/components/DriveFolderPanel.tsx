@@ -141,7 +141,6 @@ export default function DriveFolderPanel({
       const remoteById = new Map(remoteFiles.map((file) => [file.id, file]));
       const oldEntries = source.importedFiles ?? [];
       const oldById = new Map(oldEntries.map((item) => [item.driveFileId, item]));
-      const legacyIds = new Set(source.importedFileIds ?? []);
       const nextEntries = oldEntries.map((item) => ({
         ...item,
         availableInDrive: remoteById.has(item.driveFileId),
