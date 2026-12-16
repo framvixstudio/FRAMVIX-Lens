@@ -194,9 +194,12 @@
 .client-gallery-shell.client-shadow-none { --gallery-card-shadow: none; --gallery-button-shadow: none; }
 .client-gallery-shell.client-shadow-soft { --gallery-card-shadow: 0 8px 26px rgba(47,35,22,.08); --gallery-button-shadow: 0 7px 18px rgba(48,37,24,.1); }
 .client-gallery-shell.client-shadow-deep { --gallery-card-shadow: 0 16px 42px rgba(38,29,20,.18); --gallery-button-shadow: 0 12px 25px rgba(30,24,18,.2); }
-.client-gallery-shell.client-button-shape-square { --gallery-button-radius: 2px; --gallery-photo-radius: 0; --gallery-card-radius: 2px; }
-.client-gallery-shell.client-button-shape-rounded { --gallery-button-radius: 10px; --gallery-photo-radius: 10px; --gallery-card-radius: 12px; }
-.client-gallery-shell.client-button-shape-pill { --gallery-button-radius: 999px; --gallery-photo-radius: 8px; --gallery-card-radius: 14px; }
+.client-gallery-shell.client-button-shape-square { --gallery-button-radius: 2px; }
+.client-gallery-shell.client-button-shape-rounded { --gallery-button-radius: 10px; }
+.client-gallery-shell.client-button-shape-pill { --gallery-button-radius: 999px; }
+.client-gallery-shell.client-shape-editorial { --gallery-photo-radius: 2px; --gallery-card-radius: 2px; }
+.client-gallery-shell.client-shape-rounded { --gallery-photo-radius: 10px; --gallery-card-radius: 12px; }
+.client-gallery-shell.client-shape-square { --gallery-photo-radius: 0; --gallery-card-radius: 0; }
 .client-gallery-shell.client-button-solid .client-cover-cta,
 .client-gallery-shell.client-button-solid .client-ai-button { color: var(--gallery-button-text) !important; background: var(--gallery-button-bg) !important; }
 .client-gallery-shell.client-button-outline .client-cover-cta,
