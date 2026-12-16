@@ -124,8 +124,8 @@ function safeFilename(value: string) {
   return value.replace(/[\r\n"]/g, '_').slice(0, 180) || 'FRAMVIX-Lens-media';
 }
 
-async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal) {
-  if (variant === 'thumbnail') {
+async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal, allowOriginalFallback: boolean) {
+  if ((variant === 'thumbnail' || variant === 'preview') && isVideo === false) {
     const metadataUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
       '?supportsAllDrives=true&fields=id,mimeType,thumbnailLink,capabilities(canDownload)';
     const metadataResponse = await fetch(metadataUrl, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
@@ -137,7 +137,8 @@ async function driveFetch(fileId: string, accessToken: string, variant: string, 
         if (thumb.ok) return thumb;
       }
     }
-    // Google may not generate a thumbnail for every supported file; fall back to the Drive original.
+    // Never expose a Drive original through a public preview route when the thumbnail is missing.
+    if (!allowOriginalFallback) return new Response(null, { status: 404 });
   }
 
   const contentUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
@@ -154,7 +155,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     return json({ error: 'Unsupported Drive media action.' }, 400);
   }
 
-  const variant = body.variant === 'thumbnail' || body.variant === 'download' ? body.variant : 'preview';
+  const variant = body.variant === 'thumbnail' || body.variant === 'download' || body.variant === 'watermark' ? body.variant : 'preview';
   const admin = ctx.supabaseAdmin as AdminClient;
   let ownerId = '';
   let eventId = '';
@@ -288,7 +289,7 @@ async function mediaHandler(req: Request, ctx: Context) {
   }
 
   try {
-    const upstream = await driveFetch(fileId, accessToken, variant, isVideo, req.signal);
+    const upstream = await driveFetch(fileId, accessToken, variant, isVideo, req.signal, studioRequest || variant === 'download' || variant === 'watermark');
     if (!upstream.ok || !upstream.body) {
       const status = upstream.status;
       console.error('Drive content fetch failed:', status, upstream.statusText);
