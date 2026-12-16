@@ -15,7 +15,7 @@ function extensionFor(asset: MediaAsset) {
   return known[asset.mimeType] ?? 'bin';
 }
 
-export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
+export async function buildEventArchive(event: LensEvent, media: MediaAsset[], watermarkLogo: Blob | null = null) {
   const zip = new JSZip();
   const folder = zip.folder('FRAMVIX-Lens-' + event.name.replace(/[^a-z0-9-_]+/gi, '-'))!;
   folder.file('event.json', JSON.stringify({ ...event, exportedAt: new Date().toISOString() }, null, 2));
@@ -25,7 +25,7 @@ export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
     const shouldWatermark = watermark.enabled && asset.mimeType.startsWith('image/');
     const source = asset.blob;
     if (!source) throw new Error('A local event archive requires each cloud original to be loaded first: ' + asset.name);
-    const blob = shouldWatermark ? await createWatermarkedBlob(source, watermark) : source;
+    const blob = shouldWatermark ? await createWatermarkedBlob(source, watermark, watermarkLogo) : source;
     const filename = shouldWatermark
       ? asset.name.replace(/\.[^.]+$/, '') + '-watermarked.jpg'
       : asset.name || (asset.id + '.' + extensionFor(asset));
