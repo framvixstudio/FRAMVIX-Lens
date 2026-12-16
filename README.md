@@ -56,8 +56,9 @@ Applied migrations:
 - supabase/migrations/20261215213351_harden_rls_and_api.sql
 - supabase/migrations/20261216034253_secure_gallery_access.sql
 - supabase/migrations/20261216040000_guest_cateye_and_client_actions.sql (recorded by Supabase as version `20261216042020`)
+- supabase/migrations/20261216043000_foreign_key_indexes.sql (recorded by Supabase as version `20261216042510`)
 
-All four migrations are recorded in the Lens database. RLS is enabled on the application tables. Private RPCs are executable only by `service_role`. The current Supabase security advisor has one actionable warning: leaked-password protection is disabled; enable it in Authentication settings. Performance advisor reported 42 uncovered foreign-key indexes; PR #6 adds an idempotent migration for them. Leaked-password protection remains a manual Supabase Auth setting.
+All five migrations are recorded in the Lens database. RLS is enabled on the application tables. Private RPCs are executable only by `service_role`. The current Supabase security advisor has one actionable warning: leaked-password protection is disabled; enable it in Authentication settings. Performance advisor's 42 uncovered foreign-key index findings are resolved by the applied migration; 57 unused-index INFO notices remain because the project has low traffic. Leaked-password protection remains a manual Supabase Auth setting.
 
 ## Local development
 
