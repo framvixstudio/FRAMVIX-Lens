@@ -48,7 +48,7 @@ if (-not (Test-Path .env.local)) {
 notepad .env.local
 ```
 
-The browser variables should look like this:
+The browser variables for local testing are set in Step 3 below. Keep `.env.local` out of Git.
 
 ```dotenv
 VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
@@ -61,49 +61,51 @@ VITE_GOOGLE_APP_ID=123456789012
 
 Use the FRAMVIX Lens **publishable** key only. Do not put a Supabase secret/service-role key, Google client secret or refresh token in this file. The numeric `VITE_GOOGLE_APP_ID` is the Google Cloud project number.
 
-## 3. Prepare the Supabase backend (one-time, dedicated Lens project)
+## 3. Start a local Supabase backend (recommended)
 
-The new frontend expects three additive Edge Functions and four new migrations. It intentionally does not replace the existing `gallery-access` endpoint used by the currently deployed frontend.
+**Do not run \`supabase db push\` or deploy functions to the hosted FRAMVIX Lens project just to test localhost.** This branch has three new migrations and three new Edge Functions that are not deployed to production. Use the local Supabase stack so your test stays isolated.
 
-Confirm that your Supabase CLI is installed and linked to the dedicated FRAMVIX Lens project, not the FRAMVIX production website project:
+Docker Desktop must be running. From the repository root:
 
-```powershell
+\`\`\`powershell
 supabase --version
-supabase link --project-ref phxlwsiapmyyotvgnvrb
-supabase migration list
-```
+supabase start
+supabase status
+supabase db reset
+\`\`\`
 
-Apply the pending feature-branch migrations:
+\`supabase db reset\` applies the repository migrations to the local database only. It clears the local Supabase database; it does not touch the hosted project. Create a fresh test account from the local FRAMVIX Lens sign-up screen.
 
-```powershell
-supabase db push
-```
+Now create \`supabase/.env.drive.local\` (never commit it) with the Google server credentials:
 
-Set the server-side Google OAuth secrets. Create a private local file `supabase/.env.drive.local` (keep it out of Git) with:
-
-```dotenv
+\`\`\`dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
-```
+\`\`\`
 
-Register `http://localhost:5173/drive/callback` in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add `http://localhost:5173` under Authorized JavaScript origins. For production, change the server `GOOGLE_REDIRECT_URI` to the HTTPS Lens app's `/drive/callback` route and register the exact same URL in Google Cloud. For Google Cloud setup details, read `docs/GOOGLE-DRIVE.md`.
+Register the exact redirect URI above in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add \`http://localhost:5173\` under Authorized JavaScript origins.
 
-Upload the secrets to the dedicated Supabase project:
+In a second PowerShell terminal, serve all Edge Functions locally:
 
-```powershell
-supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
-```
+\`\`\`powershell
+supabase functions serve --env-file supabase/.env.drive.local
+\`\`\`
 
-Deploy the additive Drive-native functions:
+In the root \`.env.local\`, use the local Supabase API URL and publishable/anon key printed by \`supabase status\` (do not use the hosted project URL for this isolated test):
 
-```powershell
-supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
-supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
-supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
-```
+\`\`\`dotenv
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_PUBLISHABLE_KEY=your-local-supabase-publishable-or-anon-key
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+VITE_GOOGLE_API_KEY=your-restricted-google-api-key
+VITE_GOOGLE_APP_ID=123456789012
+\`\`\`
 
-The older `gallery-access` function remains intact for the existing Vercel frontend. The new local branch calls `gallery-access-drive` for client/guest actions. Do not deploy the Vercel frontend as part of this smoke test.
+The local frontend will call the local Supabase Edge Functions at the local project URL. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
+
+**Alternative: hosted Supabase.** To test against the hosted FRAMVIX Lens project, you must intentionally apply the three migrations and deploy the three additive functions to that project first, then set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
+
 
 ## 4. Run static checks and start localhost
 
