@@ -271,8 +271,8 @@ async function mediaHandler(req: Request, ctx: Context) {
       return json({ error: 'This Drive photo or video is not available.' }, 404);
     }
     if (asset.file_size_bytes > MAX_MEDIA_BYTES) return json({ error: 'This file is too large for browser delivery. Contact the studio for a direct handover.' }, 413);
-    if (variant === 'download' && asset.media_type === 'video' && access?.access_type === 'individual') {
-      return json({ error: 'Guest video downloads are not enabled.' }, 403);
+    if (variant === 'download' && access && asset.media_type !== 'photo') {
+      return json({ error: 'Public gallery downloads are currently available for photos only.' }, 403);
     }
     fileId = asset.drive_file_id;
     fileName = asset.file_name;
@@ -288,12 +288,58 @@ async function mediaHandler(req: Request, ctx: Context) {
   }
 
   try {
-    const upstream = await driveFetch(fileId, accessToken, variant, isVideo, req.signal, studioRequest || variant === 'download' || variant === 'watermark');
+    const watermarkSettings = access?.event?.watermark;
+    const publicWatermarkedDownload = Boolean(
+      variant === 'download' && access && watermarkSettings &&
+      typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings) &&
+      (watermarkSettings as Record<string, unknown>).enabled === true
+    );
+    // When a public download has watermarking enabled, never return the unwatermarked Drive original.
+    // Use Drive's private thumbnail rendition as the source for the browser-side watermarked delivery.
+    const upstreamVariant = publicWatermarkedDownload ? 'preview' : variant;
+    const allowOriginalFallback = studioRequest ||
+      (variant === 'download' && !publicWatermarkedDownload) || variant === 'watermark';
+    const upstream = await driveFetch(fileId, accessToken, upstreamVariant, isVideo, req.signal, allowOriginalFallback);
     if (!upstream.ok || !upstream.body) {
       const status = upstream.status;
       console.error('Drive content fetch failed:', status, upstream.statusText);
-      return json({ error: status === 404 ? 'The original file is missing from Google Drive.' : 'Google Drive could not return this media file.' }, status === 404 ? 404 : 502);
+      return json({ error: status === 404
+        ? (publicWatermarkedDownload
+          ? 'A private Drive preview is not ready yet, so a safe watermarked download cannot be prepared.'
+          : 'The original file is missing from Google Drive.')
+        : 'Google Drive could not return this media file.' }, status === 404 ? 404 : 502);
     }
+
+    // Record public downloads server-side so clients cannot bypass activity counters by skipping a follow-up RPC.
+    if (variant === 'download' && access?.access_type === 'individual') {
+      if (typeof body.session_id !== 'string' || body.session_id.length < 16 || body.session_id.length > 128) {
+        return json({ error: 'A valid guest session is required for this download.' }, 403);
+      }
+      const noticeVersion = typeof body.notice_version === 'string' && body.notice_version.trim()
+        ? body.notice_version.trim()
+        : 'cateye-event-selfie-v1';
+      const { error: auditError } = await admin.rpc('lens_record_guest_download_drive_native', {
+        p_token_hash: await sha256(token),
+        p_session_hash: await sha256(body.session_id),
+        p_notice_version: noticeVersion,
+        p_media_asset_id: body.media_asset_id,
+      });
+      if (auditError) {
+        console.error('Guest Drive download authorization/audit failed:', auditError.code ?? 'unknown');
+        return json({ error: 'This photo is no longer available for download. Refresh your gallery and try again.' }, 403);
+      }
+    } else if (variant === 'download' && access?.access_type === 'client') {
+      const { error: auditError } = await admin.rpc('lens_record_client_gallery_activity', {
+        p_token_hash: await sha256(token),
+        p_action: 'photo_download',
+        p_media_asset_id: body.media_asset_id,
+      });
+      if (auditError) {
+        console.error('Client Drive download authorization/audit failed:', auditError.code ?? 'unknown');
+        return json({ error: 'This photo is no longer available for download. Refresh your gallery and try again.' }, 403);
+      }
+    }
+
     const contentType = upstream.headers.get('Content-Type') || mimeType || 'application/octet-stream';
     const headers = new Headers(corsHeaders);
     headers.set('Content-Type', contentType);
