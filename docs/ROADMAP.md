@@ -84,7 +84,7 @@
 - [x] Store Drive refresh tokens encrypted in Supabase Vault; keep tokens out of browser storage.
 - [x] Add uploaded transparent logo watermark file references to event settings (logo stored in Drive).
 - [x] Add Original/Compressed client/guest download generation with watermark, size and quality controls.
-- [ ] Apply the three Drive-native migrations and deploy the additive Edge Functions to the Lens project.
+- [ ] Apply the four Drive-native migrations and deploy the additive Edge Functions to the Lens project.
 - [ ] Configure Google OAuth server secrets and authorize the studio Drive account.
 - [ ] Complete second-browser/client/guest download QA against the Drive proxy.
 - [ ] Confirm Supabase Storage receives no new photo/video/thumbnail/logo objects.
