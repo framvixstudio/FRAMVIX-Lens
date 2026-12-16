@@ -3,7 +3,7 @@ import { fetchDriveMediaBlob, type DriveMediaVariant } from '../lib/drive-delive
 
 type Props = {
   token: string;
-  mediaAssetId: string;
+  mediaAssetId?: string;
   alt: string;
   variant?: DriveMediaVariant;
   sessionId?: string;
