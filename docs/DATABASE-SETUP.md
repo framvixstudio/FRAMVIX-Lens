@@ -90,6 +90,7 @@ Still local-only / not production-ready:
 - Cover media file references and preview rendering.
 - Guest selfie registration/search persistence.
 - Public client/guest view/download analytics.
+- Guest registration, individual guest-link resolution, consent persistence and server-side CatEye search.
 
 Older local event IDs created before the UUID change cannot be automatically synced until migrated. New events use UUID IDs and are compatible with the cloud event schema.
 
@@ -112,9 +113,9 @@ Drive OAuth refresh tokens and the Supabase service-role key must remain server-
 
 ## 6. Production Edge Functions and rollout status
 
-The `feature/secure-gallery-access` branch now contains the first `gallery-access` Edge Function and a versioned migration for service-role-only RPCs. The function supports authenticated owner/admin link creation and revocation, hashed bearer-token resolution, and short-lived signed URLs for private client photo previews. The raw token is returned only at creation time; Postgres stores its SHA-256 digest. Guest discovery resolves the event and permissions but intentionally does not return the full gallery. Guest selfie search will require separate registration and explicit consent.
+The deployed `gallery-access` Edge Function supports authenticated owner/admin client-link creation and revocation, hashed bearer-token resolution, and short-lived signed URLs for private client photo previews. The raw token is returned only at creation time and kept in the studio browser's local workspace; Postgres stores its SHA-256 digest. The Share Access UI now uses this endpoint for cloud-backed client events, and the Client Gallery resolves secure tokens across devices. Guest discovery is intentionally excluded from full-gallery delivery and remains local-only until registration, per-guest permissions, explicit consent and CatEye search APIs are implemented.
 
-**Production backend status:** migration `20261216034253_secure_gallery_access` is applied to the Lens database and the `gallery-access` Edge Function is deployed (ACTIVE). The function's platform JWT gate is disabled so `@supabase/server` can validate both user JWT and publishable-key calls inside the handler. Studio create/revoke actions still require a verified signed-in user; public resolution requires the Lens publishable key plus a valid bearer token. The frontend Share/Client Gallery components do not call this endpoint yet. Do not send existing local preview links to clients.
+**Production backend status:** migration `20261216034253_secure_gallery_access` is applied to the Lens database and the `gallery-access` Edge Function is deployed (ACTIVE). The function's platform JWT gate is disabled so `@supabase/server` can validate both user JWT and publishable-key calls inside the handler. Studio create/revoke actions still require a verified signed-in user; public resolution requires the Lens publishable key plus a valid bearer token. The frontend Share Access and Client Gallery components now call this endpoint for cloud-backed client events. Existing local preview tokens are not valid secure tokens and must be replaced from Share Access before use. Cross-device QA and a privacy/security review remain mandatory before real client delivery.
 
 Remaining production functions/workflows:
 
@@ -136,7 +137,7 @@ npm run dev
 
 Open http://localhost:5173.
 
-The studio route requires Supabase sign-in when the environment variables are configured. Public client/guest preview routes are not yet production links: they resolve against local IndexedDB data in the same browser only.
+The studio route requires Supabase sign-in when the environment variables are configured. Client links with secure 43-character tokens resolve through the Edge Function and signed private previews. Legacy local tokens still resolve only in the browser profile that created them. Guest routes remain local preview only.
 
 ## 8. Security validation
 
@@ -147,6 +148,7 @@ After schema changes, run Supabase project issues/advisors and review RLS polici
 - A user from another studio cannot read or modify the first studio's rows.
 - An unauthenticated caller cannot use the application tables.
 - Private Storage cannot be read by arbitrary public/anon callers.
-- Client/guest links cannot access data until Edge Functions validate token hashes and permissions.
+- Invalid, expired, revoked and unpublished client links must be rejected by the Edge Function.
+- Guest routes must remain disabled for real delivery until registration, consent and per-guest permission APIs are deployed.
 
 Face embeddings are sensitive biometric-related data. Keep them event-scoped, record notice/consent, support opt-out/deletion and retention limits, and never treat matches as identity proof.
