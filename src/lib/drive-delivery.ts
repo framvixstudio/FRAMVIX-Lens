@@ -14,12 +14,13 @@ export async function fetchDriveMediaBlob(
  ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   if (!mediaAssetId) {
-    const cached = watermarkLogoRequests.get(token);
+    const cacheKey = options.studio ? 'studio:' + options.studio.ownerId + ':' + options.studio.eventId : token;
+    const cached = watermarkLogoRequests.get(cacheKey);
     if (cached) return await cached;
     const request = fetchDriveMediaBlobUncached(token, mediaAssetId, variant, options);
-    watermarkLogoRequests.set(token, request);
+    watermarkLogoRequests.set(cacheKey, request);
     try { return await request; }
-    catch (error) { watermarkLogoRequests.delete(token); throw error; }
+    catch (error) { watermarkLogoRequests.delete(cacheKey); throw error; }
   }
   return await fetchDriveMediaBlobUncached(token, mediaAssetId, variant, options);
 }
