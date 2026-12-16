@@ -84,6 +84,7 @@ import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from './
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
 import EventStudioWorkspace from './components/EventStudioWorkspace';
+import DriveMediaImage from './components/DriveMediaImage';
 import {
   createId,
   formatBytes,
@@ -181,7 +182,6 @@ function Workspace() {
         };
       });
       const localMediaById = new Map(local.media.map((asset) => [asset.id, asset]));
-      const cloudMediaIds = new Set(cloudMedia.map((asset) => asset.id));
       const mediaWithDriveMetadata = cloudMedia.map((asset) => {
         const cached = localMediaById.get(asset.id);
         localMediaById.delete(asset.id);
@@ -405,6 +405,7 @@ function Workspace() {
           const nextAsset: MediaAsset = {
             ...asset,
             driveFileId: remoteFile.id,
+            driveOwnerId: authUserId,
             driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
             driveModifiedTime: remoteFile.modifiedTime,
             driveOwnerId: authUserId,
@@ -539,7 +540,7 @@ function Workspace() {
     );
   }, [authUserId, notify, refresh]);
 
-  const handleFavorite =const handleFavorite = useCallback(async (asset: MediaAsset) => {
+  const handleFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaFavorite(asset.id, !asset.favorite);
     await refresh();
     if (selectedPhoto?.id === asset.id) {
@@ -699,7 +700,7 @@ function Workspace() {
     await refresh();
   }, [authUserId, notify, refresh]);
 
-  const handleOpenCatEye =const handleOpenCatEye = useCallback((eventId: string) => {
+  const handleOpenCatEye = useCallback((eventId: string) => {
     navigate('/cateye?event=' + encodeURIComponent(eventId));
   }, [navigate]);
 
@@ -750,7 +751,7 @@ function Workspace() {
     }
   }, [authUserId, notify, snapshot.media]);
 
-  const handleRefresh =const handleRefresh = useCallback(async () => {
+  const handleRefresh = useCallback(async () => {
     await refresh();
     notify('Workspace refreshed.', 'info');
   }, [notify, refresh]);
@@ -1238,10 +1239,14 @@ function EventsPage({
 function TableMediaPreview({ asset }: { asset: MediaAsset }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
+  if (asset.driveFileId && asset.driveOwnerId) {
+    return <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />;
+  }
   return url ? <img src={url} alt={asset.name} /> : null;
 }
 
