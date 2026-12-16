@@ -146,11 +146,19 @@ export default function DriveFolderPanel({
         ...item,
         availableInDrive: remoteById.has(item.driveFileId),
       }));
+      // The manifest is shared through event metadata, but the media Blobs are per-browser.
+      // Re-download a file on a new browser when its Drive ID is not in this browser's IndexedDB snapshot.
+      const locallyPresentDriveIds = new Set(
+        media.filter((asset) => asset.eventId === event.id && asset.driveFileId).map((asset) => asset.driveFileId!),
+      );
       const pending = remoteFiles.filter((file) => {
         const old = oldById.get(file.id);
-        if (old) return !sameDriveVersion(old, file);
-        // Old builds recorded IDs only. Do not duplicate those legacy imports.
-        return !legacyIds.has(file.id);
+        if (locallyPresentDriveIds.has(file.id)) {
+          return old ? !sameDriveVersion(old, file) : false;
+        }
+        // Even if another browser recorded this Drive ID in the shared manifest,
+        // this browser needs its own local working copy.
+        return true;
       });
       const oversized = pending.filter((file) => file.size > 512 * 1024 * 1024).length;
       const importable = pending.filter((file) => file.size <= 512 * 1024 * 1024);
