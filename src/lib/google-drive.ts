@@ -384,6 +384,7 @@ export async function uploadGoogleDriveOriginal(
   mediaId: string,
   onProgress?: (uploadedBytes: number, totalBytes: number) => void,
 ): Promise<GoogleDriveFile> {
+  if (file.size === 0) throw new Error('Cannot upload an empty file.');
   const metadata = {
     name: file.name,
     mimeType: file.type || 'application/octet-stream',
@@ -394,7 +395,8 @@ export async function uploadGoogleDriveOriginal(
       framvixLens: 'true',
     },
   };
-  const start = await fetch(DRIVE_UPLOAD_API + '?uploadType=resumable&fields=id,name,mimeType,size,modifiedTime,webViewLink,md5Checksum', {
+  const startParams = new URLSearchParams({ uploadType: 'resumable', supportsAllDrives: 'true', fields: 'id,name,mimeType,size,modifiedTime,webViewLink,md5Checksum' });
+  const start = await fetch(DRIVE_UPLOAD_API + '?' + startParams.toString(), {
     method: 'POST',
     headers: {
       Authorization: 'Bearer ' + accessToken,
@@ -417,7 +419,6 @@ export async function uploadGoogleDriveOriginal(
   }
   const sessionUrl = start.headers.get('Location');
   if (!sessionUrl) throw new Error('Google Drive did not return a resumable upload session.');
-  if (file.size === 0) throw new Error('Cannot upload an empty file.');
 
   let offset = 0;
   let attempts = 0;
