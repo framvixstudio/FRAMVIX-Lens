@@ -14,6 +14,17 @@ export interface WatermarkSettings {
   color: string;
 }
 
+export interface DriveImportedFile {
+  driveFileId: string;
+  mediaId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  modifiedTime?: string;
+  syncedAt: string;
+  availableInDrive: boolean;
+}
+
 export interface DriveFolderConnection {
   folderId: string;
   folderUrl: string;
@@ -21,6 +32,14 @@ export interface DriveFolderConnection {
   connectedAt: string;
   lastSyncedAt?: string;
   importedFileIds: string[];
+  importedFiles?: DriveImportedFile[];
+}
+
+export interface DriveDestination {
+  folderId: string;
+  folderUrl: string;
+  folderName: string;
+  connectedAt: string;
 }
 
 export interface EventSettings {
@@ -115,6 +134,7 @@ export interface LensEvent {
   activityLog?: LensActivity[];
   watermark?: Partial<WatermarkSettings>;
   driveFolder?: DriveFolderConnection;
+  driveDestination?: DriveDestination;
   galleryViews?: number;
   guestSearches?: number;
   downloadCount?: number;
@@ -136,6 +156,9 @@ export interface MediaAsset {
   isHidden?: boolean;
   faceDescriptors: number[][];
   faceIndexedAt?: string;
+  driveFileId?: string;
+  driveOriginalPath?: string;
+  driveModifiedTime?: string;
   blob: Blob;
 }
 
