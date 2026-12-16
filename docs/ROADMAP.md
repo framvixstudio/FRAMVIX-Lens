@@ -51,8 +51,9 @@
 - [x] Add service-role-only token RPC migration; store only SHA-256 digests
 - [x] Add private client-preview signed URL delivery (5-minute expiry) in Edge Function source
 - [x] Add Deno typecheck and helper tests to GitHub Actions
-- [ ] Apply secure gallery-access migration to the Lens production database
-- [ ] Deploy gallery-access Edge Function and verify owner/admin/public token flows
+- [x] Apply secure gallery-access migration to the Lens production database
+- [x] Deploy gallery-access Edge Function
+- [ ] Verify owner/admin/public token flows with authenticated and anonymous-key smoke tests
 - [ ] Connect Share Access UI and Client Gallery to the Edge Function
 - [ ] Deploy guest registration and per-guest permission functions
 - [ ] Deploy client selection/favourite functions
