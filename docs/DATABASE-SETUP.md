@@ -120,11 +120,11 @@ The deployed `gallery-access` Edge Function supports authenticated owner/admin c
 Remaining production functions/workflows:
 
 1. register-guest — validates guest event token and registration settings; records minimum required details and individual event access.
-4. update-client-selection — validates token, event scope, selection phase/deadline/maximum count before saving shortlist or final choices.
-5. update-guest-favorite — validates guest token and event scope.
-6. guest-photo-search — validates guest token and consent; rate-limits the request; searches only that event's face index and returns possible matches.
-7. record-gallery-activity — records views, downloads and search activity after token validation.
-8. create-media-upload / complete-media-upload — authorizes original uploads to Drive and preview uploads to private Storage; verifies checksum before marking media ready.
+2. update-client-selection — validates token, event scope, selection phase/deadline/maximum count before saving shortlist or final choices.
+3. update-guest-favorite — validates guest token and event scope.
+4. guest-photo-search — validates guest token and consent; rate-limits the request; searches only that event's face index and returns possible matches.
+5. record-gallery-activity — records views, downloads and search activity after token validation.
+6. create-media-upload / complete-media-upload — authorizes original uploads to Drive and preview uploads to private Storage; verifies checksum before marking media ready.
 
 Never trust owner_id, event_id or guest_access_id submitted by a browser without deriving them from the authenticated studio user or verified bearer token.
 
