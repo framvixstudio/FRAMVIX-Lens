@@ -6,7 +6,7 @@ project_id = "phxlwsiapmyyotvgnvrb"
 verify_jwt = false
 
 [functions.drive-connect]
-# The OAuth callback is unauthenticated; the function validates and consumes a one-time state.
+# @supabase/server requires a signed-in Lens user; one-time OAuth state is bound to that actor.
 verify_jwt = false
 
 [functions.drive-media]
