@@ -271,8 +271,22 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
     '--builder-button': design.buttonColor,
     '--builder-button-text': design.buttonTextColor,
     '--builder-header': design.headerBackgroundColor,
-    '--builder-heading-font': design.headingFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
-    '--builder-body-font': design.bodyFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
+    '--builder-heading-font': ({
+      cormorant: "'Cormorant Garamond', Georgia, serif",
+      playfair: "'Playfair Display', Georgia, serif",
+      lora: "'Lora', Georgia, serif",
+      manrope: "'Manrope', Arial, sans-serif",
+      'dm-sans': "'DM Sans', Arial, sans-serif",
+      montserrat: "'Montserrat', Arial, sans-serif",
+    } as Record<GalleryDesign['headingFont'], string>)[design.headingFont],
+    '--builder-body-font': ({
+      cormorant: "'Cormorant Garamond', Georgia, serif",
+      playfair: "'Playfair Display', Georgia, serif",
+      lora: "'Lora', Georgia, serif",
+      manrope: "'Manrope', Arial, sans-serif",
+      'dm-sans': "'DM Sans', Arial, sans-serif",
+      montserrat: "'Montserrat', Arial, sans-serif",
+    } as Record<GalleryDesign['bodyFont'], string>)[design.bodyFont],
     '--builder-columns': design.gridColumns,
   } as CSSProperties;
 
@@ -939,8 +953,8 @@ export default function EventStudioWorkspace({
         <div className="event-editor-block">
           <div className="eyebrow">05 / TYPOGRAPHY & LAYOUT</div>
           <div className="gallery-design-control-grid">
-            <EventSelect label="Heading font" value={designDraft.headingFont} onChange={(value) => updateDesign({ headingFont: value as GalleryDesign['headingFont'] })} options={[{ value: 'serif', label: 'Cormorant · Editorial' }, { value: 'sans', label: 'Manrope · Modern' }]} />
-            <EventSelect label="Body font" value={designDraft.bodyFont} onChange={(value) => updateDesign({ bodyFont: value as GalleryDesign['bodyFont'] })} options={[{ value: 'sans', label: 'Manrope · Clean' }, { value: 'serif', label: 'Cormorant · Classic' }]} />
+            <EventSelect label="Heading font" value={designDraft.headingFont} onChange={(value) => updateDesign({ headingFont: value as GalleryDesign['headingFont'] })} options={[{ value: 'cormorant', label: 'Cormorant · Elegant editorial' }, { value: 'playfair', label: 'Playfair · Luxury' }, { value: 'lora', label: 'Lora · Classic' }, { value: 'manrope', label: 'Manrope · Modern' }, { value: 'dm-sans', label: 'DM Sans · Minimal' }, { value: 'montserrat', label: 'Montserrat · Bold' }]} />
+            <EventSelect label="Body font" value={designDraft.bodyFont} onChange={(value) => updateDesign({ bodyFont: value as GalleryDesign['bodyFont'] })} options={[{ value: 'manrope', label: 'Manrope · Balanced' }, { value: 'dm-sans', label: 'DM Sans · Clean' }, { value: 'montserrat', label: 'Montserrat · Structured' }, { value: 'lora', label: 'Lora · Editorial' }, { value: 'cormorant', label: 'Cormorant · Classic' }, { value: 'playfair', label: 'Playfair · Luxury' }]} />
             <EventSelect label="Typography scale" value={designDraft.fontScale} onChange={(value) => updateDesign({ fontScale: value as GalleryDesign['fontScale'] })} options={[{ value: 'compact', label: 'Compact' }, { value: 'normal', label: 'Balanced' }, { value: 'large', label: 'Expressive' }]} />
             <EventSelect label="Hero composition" value={designDraft.heroLayout} onChange={(value) => updateDesign({ heroLayout: value as GalleryDesign['heroLayout'] })} options={[{ value: 'cinematic', label: 'Cinematic' }, { value: 'centered', label: 'Centered' }, { value: 'left', label: 'Left aligned' }]} />
             <EventSelect label="Photo grid columns" value={String(designDraft.gridColumns)} onChange={(value) => updateDesign({ gridColumns: Number(value) as GalleryDesign['gridColumns'] })} options={[{ value: '2', label: '2 columns' }, { value: '3', label: '3 columns' }, { value: '4', label: '4 columns' }]} />
