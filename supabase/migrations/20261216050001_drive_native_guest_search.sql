@@ -214,4 +214,4 @@ end;
 $function$;
 
 revoke all on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) from public, anon, authenticated;
-grant execute on function public.lens_search_guest_faces(text, text, text, text, jsonb, double precision, integer) to service_role;
+grant execute on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) to service_role;
