@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.drive-media]
 # The function validates publishable-key or user-session access inside @supabase/server.
 verify_jwt = false
+
+[functions.gallery-access-drive]
+# Additive Drive-native gallery API; existing gallery-access remains available to older frontends.
+verify_jwt = false
