@@ -93,7 +93,8 @@ export async function createDeliveryBlob(
     compressedQuality: 82,
     ...settings,
   };
-  const shouldWatermark = configuration.enabled;
+  const shouldWatermark = configuration.enabled && source.type.startsWith('image/');
+  if (source.type.startsWith('video/')) return { blob: source, extension: extensionForMime(source.type) };
   if (shouldWatermark && !logo) {
     throw new Error('Upload your transparent watermark logo in the studio before enabling watermarked downloads.');
   }
@@ -160,6 +161,9 @@ export async function createDeliveryBlob(
 }
 
 function extensionForMime(mimeType: string) {
+  if (mimeType === 'video/mp4') return 'mp4';
+  if (mimeType === 'video/quicktime') return 'mov';
+  if (mimeType === 'video/webm') return 'webm';
   if (mimeType === 'image/png') return 'png';
   if (mimeType === 'image/webp') return 'webp';
   if (mimeType === 'image/avif') return 'avif';
