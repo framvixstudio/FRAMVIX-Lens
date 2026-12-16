@@ -42,6 +42,7 @@ type RequestBody = {
   media_asset_id?: unknown;
   selected?: unknown;
   favorited?: unknown;
+  activity?: unknown;
   note?: unknown;
   descriptors?: unknown;
 };
@@ -577,6 +578,34 @@ async function handleClientAction(body: RequestBody, ctx: EdgeContext, action: '
   return jsonResponse(data);
 }
 
+async function handleRecordClientActivity(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
+    return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
+  }
+  if (!isGalleryToken(body.token) ||
+      (body.activity !== 'gallery_view' && body.activity !== 'photo_download')) {
+    return jsonResponse({ error: 'Provide a valid gallery token and activity type.' }, 400);
+  }
+  if (body.activity === 'photo_download' && !isUuid(body.media_asset_id)) {
+    return jsonResponse({ error: 'A valid photo ID is required for downloads.' }, 400);
+  }
+  if (body.activity === 'gallery_view' && body.media_asset_id !== undefined) {
+    return jsonResponse({ error: 'Gallery views do not accept a photo ID.' }, 400);
+  }
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const tokenHash = await hashGalleryToken(body.token);
+  const { data, error } = await admin.rpc('lens_record_client_gallery_activity', {
+    p_token_hash: tokenHash,
+    p_action: body.activity,
+    p_media_asset_id: body.activity === 'photo_download' ? body.media_asset_id : null,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data);
+}
+
 async function handleIndexFaces(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to sync the event face index.' }, 401);
   const actorId = getActorId(ctx);
@@ -663,6 +692,8 @@ const handler = withSupabase(
         return await handleClientAction(body, ctx, 'selection');
       case 'client-favorite':
         return await handleClientAction(body, ctx, 'favorite');
+      case 'record-client-activity':
+        return await handleRecordClientActivity(body, ctx);
       case 'index-faces':
         return await handleIndexFaces(body, ctx);
       case 'clear-face-index':
