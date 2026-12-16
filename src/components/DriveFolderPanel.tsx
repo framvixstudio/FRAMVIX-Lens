@@ -20,7 +20,6 @@ import type {
 } from '../lib/types';
 import {
   chooseGoogleDriveDestination,
-  downloadGoogleDriveFile,
   getGoogleDriveFolder,
   listGoogleDriveMedia,
   loadGoogleIdentityServices,
@@ -145,24 +144,15 @@ export default function DriveFolderPanel({
         ...item,
         availableInDrive: remoteById.has(item.driveFileId),
       }));
-      // The manifest is shared through event metadata, but the media Blobs are per-browser.
-      // Re-download a file on a new browser when its Drive ID is not in this browser's IndexedDB snapshot.
-      const locallyPresentDriveIds = new Set(
-        media.filter((asset) => asset.eventId === event.id && asset.driveFileId).map((asset) => asset.driveFileId!),
-      );
+      // Drive is the source of truth across browsers; sync metadata only.
       const pending = remoteFiles.filter((file) => {
         const old = oldById.get(file.id);
-        if (!locallyPresentDriveIds.has(file.id)) {
-          // Even if another browser recorded this Drive ID in the shared manifest,
-          // this browser needs its own local working copy.
-          return true;
-        }
-        // Also register/recheck files uploaded directly by Lens if they are not yet in the source manifest.
+        // Recheck metadata when a file is new or changed; the bytes remain in Drive.
         return !old || !sameDriveVersion(old, file);
       });
-      const oversized = pending.filter((file) => file.size > 512 * 1024 * 1024).length;
-      const importable = pending.filter((file) => file.size <= 512 * 1024 * 1024);
-      const totalBytes = importable.reduce((sum, file) => sum + file.size, 0);
+      const oversized = 0;
+      const importable = pending;
+      const totalBytes = 0;
       setProgress({ done: 0, total: importable.length, bytes: 0, totalBytes });
       let completed = 0;
       let processedBytes = 0;
@@ -173,19 +163,9 @@ export default function DriveFolderPanel({
 
       for (let offset = 0; offset < importable.length; offset += 1) {
         const batch = importable.slice(offset, offset + 1);
-        const items: GoogleDriveImportItem[] = [];
+        const items: GoogleDriveImportItem[] = batch.map((file) => ({ file }));
         const batchErrors: string[] = [];
-        let downloadedBytes = 0;
-        for (const file of batch) {
-          try {
-            const localFile = await downloadGoogleDriveFile(token, file);
-            items.push({ file, localFile });
-            downloadedBytes += file.size;
-          } catch (downloadError) {
-            skippedCount += 1;
-            batchErrors.push(downloadError instanceof Error ? downloadError.message : 'Could not download ' + file.name);
-          }
-        }
+        const downloadedBytes = 0;
         if (items.length) {
           const assets = await onImportFiles(items);
           if (assets.length !== items.length) throw new Error('The media importer returned an incomplete Drive batch.');
@@ -247,7 +227,7 @@ export default function DriveFolderPanel({
         missingCount ? missingCount + ' previously imported file(s) no longer in Drive (local copies retained)' : '',
         skippedCount ? skippedCount + ' file(s) skipped (over 512 MB or download unavailable)' : '',
       ].filter(Boolean);
-      setMessage(parts.length ? 'Drive sync complete: ' + parts.join(' · ') + '.' : 'Everything is up to date. No new or changed files were found.');
+      setMessage(parts.length ? 'Drive metadata sync complete: ' + parts.join(' · ') + '. Media previews are loaded directly from Google Drive.' : 'Everything is up to date. No new or changed Drive files were found.');
     } catch (syncError) {
       setError(syncError instanceof Error ? syncError.message : 'Google Drive sync failed.');
     } finally {
