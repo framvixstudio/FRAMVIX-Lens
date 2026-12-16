@@ -89,7 +89,7 @@ export default function DriveFolderPanel({
 
   const importedEntries = source?.importedFiles ?? [];
   const missingInDrive = importedEntries.filter((item) => !item.availableInDrive).length;
-  const mediaWithoutDriveCopy = useMemo(() => media.filter((asset) => !asset.driveFileId), [media]);
+  const mediaWithoutDriveCopy = useMemo(() => media.filter((asset) => !asset.driveFileId && Boolean(asset.blob)), [media]);
   const sourceConnected = Boolean(source);
   const destinationConnected = Boolean(destination);
 
@@ -277,7 +277,7 @@ export default function DriveFolderPanel({
       let completedBytes = 0;
       for (let index = 0; index < mediaWithoutDriveCopy.length; index += 1) {
         const asset = mediaWithoutDriveCopy[index];
-        const file = new File([asset.blob], asset.name, {
+        const file = new File([asset.blob!], asset.name, {
           type: asset.mimeType,
           lastModified: new Date(asset.createdAt).getTime(),
         });
