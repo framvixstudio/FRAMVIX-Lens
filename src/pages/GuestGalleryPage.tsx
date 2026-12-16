@@ -403,18 +403,6 @@ export default function GuestGalleryPage(props: Props) {
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
     triggerBlobDownload(prepared.blob, baseName + (watermark.enabled ? '-watermarked.' : '.') + prepared.extension);
-    const { data, error: activityError } = await supabase.functions.invoke('gallery-access-drive', {
-      body: {
-        action: 'guest-download',
-        token: individualToken,
-        session_id: sessionId,
-        notice_version: CONSENT_NOTICE_VERSION,
-        media_asset_id: asset.id,
-      },
-    });
-    if (activityError || data?.error) {
-      throw new Error(data?.error || activityError?.message || 'The photo downloaded, but the studio activity log could not be updated.');
-    }
   };
 
   if (loading) {
