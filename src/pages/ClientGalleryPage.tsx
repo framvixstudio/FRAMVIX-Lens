@@ -37,33 +37,39 @@ function slugify(value: string) {
   return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
 }
 
-function GalleryMedia({ asset, onClick }: { asset: MediaAsset; onClick: () => void }) {
+function GalleryMedia({ asset, onClick, token }: { asset: MediaAsset; onClick: () => void; token: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   const isVideo = asset.mimeType.startsWith('video/');
   return (
     <button className="client-photo-card" onClick={onClick} title={asset.name}>
-      {url && (isVideo ? <video src={url} preload="metadata" muted /> : <img src={url} alt={asset.name} loading="lazy" />)}
+      {asset.driveFileId
+        ? <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+        : url && (isVideo ? <video src={url} preload="metadata" muted /> : <img src={url} alt={asset.name} loading="lazy" />)}
       {isVideo && <span className="client-video-tag"><Play size={12} fill="currentColor" /> FILM</span>}
       <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>
     </button>
   );
 }
 
-function ViewerMedia({ asset }: { asset: MediaAsset }) {
+function ViewerMedia({ asset, token }: { asset: MediaAsset; token: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   return (
     <div className="client-viewer-media-inner">
-      {asset.mimeType.startsWith('video/') ? <video src={url} controls autoPlay playsInline /> : <img src={url} alt={asset.name} />}
+      {asset.driveFileId
+        ? <DriveMediaImage token={token} mediaAssetId={asset.id} variant="preview" alt={asset.name} loading="eager" />
+        : asset.mimeType.startsWith('video/') ? <video src={url} controls autoPlay playsInline /> : url && <img src={url} alt={asset.name} />}
     </div>
   );
 }
@@ -424,7 +430,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
       <main className="client-gallery-main">
         <section className="client-cover">
           {cover ? (
-            <div className="client-cover-image"><GalleryMedia asset={cover} onClick={() => setActivePhoto(cover)} /></div>
+            <div className="client-cover-image"><GalleryMedia asset={cover} token={token} onClick={() => setActivePhoto(cover)} /></div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: design.coverOverlay / 100 }} />
           <div className="client-cover-content">
@@ -459,7 +465,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} />)}</div>
+            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
           )}
         </section>
 
@@ -476,7 +482,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activeAsset.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
-            <div className="client-viewer-media"><ViewerMedia asset={activeAsset} /></div>
+            <div className="client-viewer-media"><ViewerMedia asset={activeAsset} token={token} /></div>
             <div className="client-viewer-actions">
               <button onClick={() => void onFavorite(activeAsset)} className={activeAsset.clientFavourited ? 'is-selected' : ''}><Heart size={15} fill={activeAsset.clientFavourited ? 'currentColor' : 'none'} /> {activeAsset.clientFavourited ? 'Favourited' : 'Favourite'}</button>
               <button disabled={!canFinalize || settings.selectionPhase === 'locked' || selectionExpired} onClick={() => void onSelect(activeAsset)} className={activeAsset.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activeAsset.clientSelected ? 'Remove selection' : 'Select for delivery'}</button>
