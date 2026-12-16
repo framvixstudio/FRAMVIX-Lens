@@ -48,6 +48,8 @@ import type {
   SelectionPhase,
   WatermarkSettings,
   WatermarkPosition,
+  DriveDestination,
+  MediaAsset,
 } from '../lib/types';
 import {
   DEFAULT_EVENT_SETTINGS,
@@ -59,6 +61,7 @@ import {
 } from '../lib/types';
 import ShareAccessPanel from './ShareAccessPanel';
 import DriveFolderPanel from './DriveFolderPanel';
+import type { GoogleDriveFile, GoogleDriveImportItem } from '../lib/google-drive';
 
 type EventTab =
   | 'settings'
@@ -80,7 +83,8 @@ type Props = {
   onEdit: (event: LensEvent) => void;
   onUpdate: (event: LensEvent, action?: string) => Promise<void>;
   onUpload: (eventId: string, files: FileList | File[]) => void;
-  onImportDriveFiles: (eventId: string, files: File[]) => Promise<void>;
+  onImportDriveFiles: (eventId: string, items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
+  onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -273,6 +277,7 @@ export default function EventStudioWorkspace({
   onUpdate,
   onUpload,
   onImportDriveFiles,
+  onMarkDriveUploaded,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -646,11 +651,11 @@ export default function EventStudioWorkspace({
   const renderDrive = () => (
     <DriveFolderPanel
       event={event}
-      onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive folder connected' : 'Google Drive folder disconnected', source ? source.folderName : 'Removed the event folder connection')}
-      onImportFiles={async (files, source) => {
-        await onImportDriveFiles(event.id, files);
-        await save({ driveFolder: source }, 'Google Drive files imported', files.length + ' original file(s) were imported from ' + source.folderName);
-      }}
+      media={assets}
+      onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive source connected' : 'Google Drive source disconnected', source ? source.folderName : 'Removed the read-only source folder')}
+      onSaveDestination={(destination: DriveDestination | undefined) => save({ driveDestination: destination }, destination ? 'Google Drive destination connected' : 'Google Drive destination disconnected', destination ? destination.folderName : 'Removed the original upload destination')}
+      onImportFiles={(items) => onImportDriveFiles(event.id, items)}
+      onMarkUploaded={onMarkDriveUploaded}
     />
   );
 
