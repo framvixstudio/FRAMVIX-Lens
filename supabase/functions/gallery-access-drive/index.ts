@@ -163,7 +163,7 @@ function constantTimeStringEqual(left: string, right: string) {
   return difference === 0;
 }
 
-async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext): Promise<Response | null> {
+async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext, req: Request): Promise<Response | null> {
   if (!isGalleryToken(body.token)) return null;
 
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
@@ -189,6 +189,23 @@ async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext): Prom
 
   if (body.action !== 'resolve' || typeof body.password !== 'string') {
     return jsonResponse({ requires_password: true, error: 'This gallery is password-protected. Enter the password to continue.' });
+  }
+
+  const forwardedIp = req.headers.get('cf-connecting-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const clientHash = await hashGalleryToken(await sha256(tokenHash + '|' + forwardedIp));
+  const { data: attemptAllowed, error: rateLimitError } = await admin.rpc('lens_consume_gallery_password_attempt', {
+    p_token_hash: tokenHash,
+    p_client_hash: clientHash,
+    p_max_attempts: 10,
+    p_window_seconds: 900,
+  });
+  if (rateLimitError) {
+    console.error('gallery password rate limit failed:', rateLimitError.code ?? 'unknown');
+    return jsonResponse({ error: 'Gallery password verification is temporarily unavailable.' }, 503);
+  }
+  if (attemptAllowed !== true) {
+    return jsonResponse({ requires_password: true, error: 'Too many password attempts. Please wait 15 minutes before trying again.' }, 429);
   }
   if (body.password.length < 8 || body.password.length > 128 || !body.password.trim()) {
     return jsonResponse({ requires_password: true, error: 'Enter the gallery password (8–128 characters).' });
@@ -816,7 +833,7 @@ const handler = withSupabase(
       'record-client-activity',
     ]);
     if (typeof body.action === 'string' && passwordGatedActions.has(body.action) && isGalleryToken(body.token)) {
-      const passwordResponse = await enforceGalleryPassword(body, ctx);
+      const passwordResponse = await enforceGalleryPassword(body, ctx, req);
       if (passwordResponse) return passwordResponse;
     }
 
