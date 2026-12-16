@@ -191,7 +191,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             <div className="share-access-actions">
               <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} /> {copied === kind ? 'Copied' : 'Copy link'}</button>
               <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR code</button>
-              <button className="btn-outline" disabled title="WhatsApp delivery will be enabled after the public gallery rollout"><Smartphone size={13} /> WhatsApp later</button>
+              <button className="btn-outline" disabled title="WhatsApp integration is not connected yet. Copy the link to share it manually."><Smartphone size={13} /> WhatsApp not connected</button>
               <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'downloads')}>Downloads {(isClient ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : (cloudShareAvailable ? 'Re-enable' : 'Enable')}</button>
