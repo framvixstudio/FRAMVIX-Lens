@@ -271,7 +271,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
       viewedEventRef.current = eventId;
       void onView(eventId);
     }
-  }, [eventId, onView]);
+  }, [eventId, onView, secureTokenFormat]);
 
   useEffect(() => {
     const onKey = (eventKey: KeyboardEvent) => {
