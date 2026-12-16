@@ -1707,7 +1707,7 @@ function SettingsPage({
         <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
         <IntegrationRow icon={Users} title="Client & guest delivery" text="Server-issued links, client proofing, guest registration, CatEye matches and permission-checked downloads. Only private preview derivatives are delivered." status="Backend deployed · QA pending" tone="available" />
       </section>
-      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the original-media archive</strong><span>Original photos/videos stay in the event's Google Drive folder. IndexedDB keeps a working working copy in this browser. Supabase stores event/media references, private face descriptors and compressed preview derivatives for gallery delivery—not original photo/video files. Drive-only originals without a private preview are never exposed through public links. Keep regular ZIP backups until cloud restore is tested.</span></div></div>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the original-media archive</strong><span>Original photos/videos stay in the event's Google Drive folder. IndexedDB keeps a working copy in this browser. Supabase stores event/media references, private face descriptors and compressed preview derivatives for gallery delivery—not original photo/video files. Drive-only originals without a private preview are never exposed through public links. Keep regular ZIP backups until cloud restore is tested.</span></div></div>
     </>
   );
 }
