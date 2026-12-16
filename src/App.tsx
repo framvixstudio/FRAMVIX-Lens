@@ -144,10 +144,22 @@ function Workspace() {
     let next: WorkspaceSnapshot = local;
     const ownerId = authSession?.user?.id;
     if (supabase && ownerId) {
-      const [cloudEvents, cloudMedia] = await Promise.all([
+      const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
         loadCloudEvents(ownerId),
         loadCloudMedia(ownerId, new Set(local.media.map((asset) => asset.id))),
+        supabase.functions.invoke('gallery-access', { body: { action: 'studio-gallery-actions' } }),
       ]);
+      if (galleryActionsResult.error || galleryActionsResult.data?.error) {
+        throw new Error(galleryActionsResult.data?.error || galleryActionsResult.error?.message || 'Could not sync client gallery choices.');
+      }
+      const galleryActions = galleryActionsResult.data as {
+        selections?: Array<{ media_asset_id: string }>;
+        favorites?: Array<{ media_asset_id: string }>;
+        guest_favorites?: Array<{ media_asset_id: string }>;
+      };
+      const selectedMediaIds = new Set((galleryActions.selections ?? []).map((item) => item.media_asset_id));
+      const favoriteMediaIds = new Set((galleryActions.favorites ?? []).map((item) => item.media_asset_id));
+      const guestFavoriteMediaIds = new Set((galleryActions.guest_favorites ?? []).map((item) => item.media_asset_id));
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
@@ -170,7 +182,14 @@ function Workspace() {
       });
       next = {
         events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
-        media: [...local.media, ...cloudMedia].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        media: [...local.media, ...cloudMedia]
+          .map((asset) => ({
+            ...asset,
+            clientSelected: selectedMediaIds.has(asset.id),
+            clientFavourited: favoriteMediaIds.has(asset.id),
+            guestFavourited: guestFavoriteMediaIds.has(asset.id),
+          }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       };
     }
     setSnapshot(next);
@@ -1383,26 +1402,87 @@ function CatEyePage({
     setIndexing(true);
     setError('');
     try {
-      if (!engineReady) {
+      if (supabase) {
+        const { data: consentData, error: consentError } = await supabase.functions.invoke('gallery-access', {
+          body: {
+            action: 'set-face-index-consent',
+            event_id: selectedEvent,
+            accepted: true,
+          },
+        });
+        if (consentError || consentData?.error) {
+          throw new Error(consentData?.error || consentError?.message || 'Could not record studio face-index consent.');
+        }
+      }
+
+      const targets = images.filter((asset) =>
+        !asset.faceIndexedAt ||
+        (Boolean(supabase) && !asset.faceIndexCloudSyncedAt)
+      );
+      const needsModel = targets.some((asset) => !asset.faceIndexedAt);
+      if (needsModel && !engineReady) {
         await loadFaceModels(setEngineMessage);
         setEngineReady(true);
       }
-      const targets = images.filter((asset) => !asset.faceIndexedAt);
       setIndexProgress({ done: 0, total: targets.length });
+      let cloudFailed = 0;
+
       for (let index = 0; index < targets.length; index += 1) {
         const asset = targets[index];
-        try {
+        let descriptors = asset.faceDescriptors;
+        let indexedAt = asset.faceIndexedAt ?? new Date().toISOString();
+
+        if (!asset.faceIndexedAt) {
           const scan = await extractFaceDescriptors(asset.blob);
-          await saveMedia({ ...asset, faceDescriptors: scan.descriptors, faceIndexedAt: new Date().toISOString() });
-        } catch {
-          await saveMedia({ ...asset, faceDescriptors: [], faceIndexedAt: new Date().toISOString() });
+          descriptors = scan.descriptors;
+          indexedAt = new Date().toISOString();
         }
+
+        let faceIndexCloudSyncedAt = asset.faceIndexCloudSyncedAt;
+        if (supabase) {
+          const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+          if (isUuid(selectedEvent) && isUuid(asset.id)) {
+            const { data, error: syncError } = await supabase.functions.invoke('gallery-access', {
+              body: {
+                action: 'index-faces',
+                event_id: selectedEvent,
+                media_asset_id: asset.id,
+                descriptors,
+              },
+            });
+            if (syncError || data?.error) {
+              cloudFailed += 1;
+              faceIndexCloudSyncedAt = undefined;
+            } else {
+              faceIndexCloudSyncedAt = new Date().toISOString();
+            }
+          } else {
+            cloudFailed += 1;
+            faceIndexCloudSyncedAt = undefined;
+          }
+        }
+
+        await saveMedia({
+          ...asset,
+          faceDescriptors: descriptors,
+          faceIndexedAt: indexedAt,
+          faceIndexCloudSyncedAt,
+        });
         setIndexProgress({ done: index + 1, total: targets.length });
       }
+
       await onRefresh();
       setIndexConsent(false);
-      setEngineMessage('Event indexing complete. All matching stays on this device.');
-      notify(targets.length ? 'Event indexing completed.' : 'This event is already indexed.', 'success');
+      setEngineMessage(supabase
+        ? 'Private event index sync complete. Guest searches run against the server index; selfie files stay on the guest device.'
+        : 'Local index complete. Connect the Lens cloud project to enable cross-device guest search.');
+      if (cloudFailed > 0) {
+        notify('Indexed locally. Cloud sync failed for ' + cloudFailed + ' photo(s); run Index again to retry.', 'error');
+      } else if (supabase) {
+        notify(targets.length ? 'Private cloud face index synced successfully.' : 'All event photos are already indexed in the cloud.', 'success');
+      } else {
+        notify('Local face indexing completed. Cloud sync is unavailable.', 'info');
+      }
     } catch (indexError) {
       const message = indexError instanceof Error ? indexError.message : 'Could not index event photographs.';
       setError(message);
@@ -1414,11 +1494,23 @@ function CatEyePage({
 
   const handleClearIndex = async () => {
     if (!selectedEvent) return;
-    if (!window.confirm('Delete all stored face embeddings for this event? The original photographs will remain.')) return;
-    const count = await clearFaceIndex(selectedEvent);
-    await onRefresh();
-    setResults([]);
-    notify('Face index cleared for ' + count + ' media file(s).', 'info');
+    if (!window.confirm('Delete this event’s private face index from the cloud and this browser? Original Drive photos and videos will remain.')) return;
+    try {
+      if (supabase) {
+        const { data, error: clearError } = await supabase.functions.invoke('gallery-access', {
+          body: { action: 'clear-face-index', event_id: selectedEvent },
+        });
+        if (clearError || data?.error) throw new Error(data?.error || clearError?.message || 'Could not clear the private cloud face index.');
+      }
+      const count = await clearFaceIndex(selectedEvent);
+      await onRefresh();
+      setResults([]);
+      notify('Face index cleared for ' + count + ' local photo(s).', 'info');
+    } catch (clearError) {
+      const message = clearError instanceof Error ? clearError.message : 'Could not clear the event face index.';
+      setError(message);
+      notify(message, 'error');
+    }
   };
 
   const handleSelfieChange = (change: ChangeEvent<HTMLInputElement>) => {
@@ -1463,7 +1555,7 @@ function CatEyePage({
       <PageHeading eyebrow="ON-DEVICE PHOTO DISCOVERY" title="CatEye AI." description="Find a guest's moments by comparing an opted-in selfie against one event's indexed photographs." action={<span className={'engine-pill' + (engineReady ? ' engine-ready' : '')}><span />{engineReady ? 'ENGINE READY' : 'LOCAL ENGINE'}</span>} />
       <div className="cateye-intro">
         <div className="cateye-intro-mark"><ScanFace size={30} /></div>
-        <div><div className="eyebrow">CAT EYE / FACE DISCOVERY</div><h2>One selfie. One event.<br /><em>All their moments.</em></h2><p>Face detection and matching happen inside this browser. Guest selfies are processed in memory and are not saved to your workspace.</p></div>
+        <div><div className="eyebrow">CAT EYE / FACE DISCOVERY</div><h2>One selfie. One event.<br /><em>All their moments.</em></h2><p>Face descriptors are extracted on this device and synced to the private, event-scoped Lens index. Guest selfies stay in memory and are never uploaded.</p></div>
         <div className="cateye-intro-meta"><span>01 — SELECT</span><span>02 — INDEX</span><span>03 — DISCOVER</span></div>
       </div>
 
@@ -1475,7 +1567,7 @@ function CatEyePage({
             {event ? (
               <div className="ai-event-stats"><div><span>PHOTOS</span><strong>{images.length}</strong></div><div><span>INDEXED</span><strong>{indexedImages.length}</strong></div><div><span>FACES</span><strong>{detectedFaces}</strong></div></div>
             ) : <div className="ai-empty-event">Create an event and upload photos before starting CatEye AI.</div>}
-            <div className="ai-consent-box"><label className="checkbox-row"><input type="checkbox" checked={indexConsent} onChange={(change) => setIndexConsent(change.target.checked)} /><span><strong>I confirm that the people in these event photographs have received clear notice and agreed to face indexing.</strong><small>Do not index photos without appropriate consent. The resulting face embeddings remain in this browser database.</small></span></label></div>
+            <div className="ai-consent-box"><label className="checkbox-row"><input type="checkbox" checked={indexConsent} onChange={(change) => setIndexConsent(change.target.checked)} /><span><strong>I confirm that the people in these event photographs have received clear notice and agreed to event-specific face indexing.</strong><small>Do not index photos without appropriate consent. This acknowledgement is recorded against the event and your studio account before indexing. Guest selfies are never uploaded or stored; you can clear the event index at any time.</small></span></label></div>
             <button className="btn-primary btn-block" onClick={handleIndex} disabled={!event || !images.length || !indexConsent || indexing || engineLoading}>
               {indexing ? <><RefreshCw size={15} className="spin" /> Indexing {indexProgress.done}/{indexProgress.total}</> : <><ScanFace size={15} /> {indexedImages.length ? 'Index new photographs' : 'Index event photographs'}</>}
             </button>
@@ -1514,7 +1606,7 @@ function CatEyePage({
       )}
       {error === '' && results.length === 0 && indexedImages.length > 0 && <div className="ai-discovery-note"><Info size={15} /> Face matches are suggestions, not identity verification. Review results manually before sharing.</div>}
       {error === '' && indexedImages.length === 0 && <div className="ai-discovery-note"><Info size={15} /> Start by selecting an event, confirming guest notice/consent and indexing its photographs.</div>}
-      <div className="privacy-strip"><ShieldCheck size={19} /><div><strong>Privacy is built into the workflow.</strong><span>Event-scoped matching · explicit guest opt-in · selfie not retained · clearable face index · local processing.</span></div></div>
+      <div className="privacy-strip"><ShieldCheck size={19} /><div><strong>Privacy is built into the workflow.</strong><span>Event-scoped private index · explicit studio notice and guest opt-in · selfie not uploaded or retained · clearable face descriptors.</span></div></div>
     </>
   );
 }

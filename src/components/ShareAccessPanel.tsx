@@ -46,6 +46,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   const [error, setError] = useState('');
   const cloudShareAvailable = Boolean(supabase && isDatabaseUuid(event.id));
   const clientTokenIsSecure = isSecureGalleryToken(event.clientShareToken);
+  const guestTokenIsSecure = isSecureGalleryToken(event.guestShareToken);
   const clientUrl = useMemo(
     () => event.clientShareToken ? window.location.origin + '/g/' + slugify(event.clientName || event.name) + '/' + event.clientShareToken : '',
     [event.clientShareToken, event.clientName, event.name],
@@ -84,37 +85,46 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
         return;
       }
 
-      if (cloudShareAvailable && kind === 'guest') {
-        throw new Error('Guest registration and CatEye search APIs are not deployed yet. Guest links stay disabled until that secure flow is complete.');
-      }
-
-      if (cloudShareAvailable && kind === 'client') {
-        const enabled = Boolean(event.clientShareEnabled);
-        const shouldCreate = mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !enabled) || !clientTokenIsSecure;
+      if (cloudShareAvailable) {
+        const enabled = kind === 'client' ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
+        const tokenIsSecure = kind === 'client' ? clientTokenIsSecure : guestTokenIsSecure;
+        const shouldCreate = mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !enabled) || !tokenIsSecure;
 
         if (shouldCreate) {
           if (!event.settings?.published) {
-            throw new Error('Publish this event in Basic Settings before creating a live client gallery link.');
+            throw new Error('Publish this event in Basic Settings before creating a live sharing link.');
           }
-          // The create RPC checks this database flag before issuing a token.
-          await onSave({ ...event, clientShareEnabled: true });
+          // Enable the cloud event gate first; the service-role RPC refuses disabled galleries.
+          const enabledEvent = kind === 'client'
+            ? { ...event, clientShareEnabled: true }
+            : { ...event, guestShareEnabled: true };
+          await onSave(enabledEvent);
           try {
-            const result = await invokeGalleryAccess('create', 'client');
+            const result = await invokeGalleryAccess('create', kind);
             if (!result?.token || !isSecureGalleryToken(result.token)) {
               throw new Error('The server did not return a valid secure gallery token.');
             }
-            // Keep the raw token in this studio browser only. The database stores its SHA-256 digest.
-            await onSave({ ...event, clientShareEnabled: true, clientShareToken: result.token });
+            // Raw event token stays in this studio browser. Postgres stores only its SHA-256 digest.
+            const nextEvent = kind === 'client'
+              ? { ...event, clientShareEnabled: true, clientShareToken: result.token }
+              : { ...event, guestShareEnabled: true, guestShareToken: result.token };
+            await onSave(nextEvent);
           } catch (createError) {
-            await onSave({ ...event, clientShareEnabled: enabled });
+            const rollbackEvent = kind === 'client'
+              ? { ...event, clientShareEnabled: enabled }
+              : { ...event, guestShareEnabled: enabled };
+            await onSave(rollbackEvent);
             throw createError;
           }
           return;
         }
 
         // Pause first: the event-level gate blocks new resolves immediately, then revoke tokens.
-        await onSave({ ...event, clientShareEnabled: false });
-        await invokeGalleryAccess('revoke', 'client');
+        const pausedEvent = kind === 'client'
+          ? { ...event, clientShareEnabled: false }
+          : { ...event, guestShareEnabled: false };
+        await onSave(pausedEvent);
+        await invokeGalleryAccess('revoke', kind);
         return;
       }
 
@@ -159,8 +169,8 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     const token = isClient ? event.clientShareToken : event.guestShareToken;
     const enabled = isClient ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
     const url = isClient ? clientUrl : guestUrl;
-    const secureToken = isClient ? clientTokenIsSecure : isSecureGalleryToken(token);
-    const showToken = Boolean(token) && (!cloudShareAvailable || (isClient && secureToken && enabled));
+    const secureToken = isClient ? clientTokenIsSecure : guestTokenIsSecure;
+    const showToken = Boolean(token) && (!cloudShareAvailable || (secureToken && enabled));
     const label = isClient ? 'Client gallery' : 'Guest photo discovery';
     const Icon = isClient ? Link2 : Users;
 
@@ -173,15 +183,9 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             <small>{isClient ? 'Private gallery with event photos and signed preview delivery.' : 'Event-only selfie search after guest registration and consent.'}</small>
           </div>
           {showToken && <span className={'share-state ' + (enabled ? 'share-state-on' : 'share-state-off')}><i />{enabled ? 'Enabled' : 'Paused'}</span>}
-          {cloudShareAvailable && !isClient && <span className="share-state share-state-off"><i />Not ready</span>}
         </div>
 
-        {cloudShareAvailable && !isClient ? (
-          <div className="share-create-row">
-            <span>Guest registration, consent, per-guest permissions and CatEye search are the next backend milestone.</span>
-            <button className="btn-outline" disabled><ShieldCheck size={13} /> Coming next</button>
-          </div>
-        ) : showToken ? (
+        {showToken ? (
           <>
             <div className="share-url-row"><span>{url}</span><button onClick={() => copyLink(kind)} title="Copy link">{copied === kind ? <Check size={15} /> : <Copy size={15} />}</button></div>
             <div className="share-access-actions">
@@ -193,17 +197,17 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : (cloudShareAvailable ? 'Re-enable' : 'Enable')}</button>
               <button className="btn-outline btn-danger-outline" disabled={busy === kind} onClick={() => update(kind, 'rotate')}><RefreshCw size={13} /> Regenerate</button>
             </div>
-            {cloudShareAvailable && isClient && <div className="share-security-note"><ShieldCheck size={14} /><span>Secure token · stored in this studio browser only. Reopen this browser profile to copy it; the database stores only a SHA-256 digest. Preview URLs expire after 5 minutes.</span></div>}
+            {cloudShareAvailable && <div className="share-security-note"><ShieldCheck size={14} /><span>Secure {isClient ? 'client' : 'guest'} event token · stored in this studio browser only. Postgres stores its SHA-256 digest. Guest registration creates a separate revocable individual token; selfie search requires explicit consent.</span></div>}
           </>
         ) : (
           <div className="share-create-row">
-            <span>{cloudShareAvailable && isClient && token && secureToken && !enabled
+            <span>{cloudShareAvailable && token && secureToken && !enabled
               ? 'This secure link is paused and revoked. Generate a fresh token to enable access again.'
-              : cloudShareAvailable && isClient && token
+              : cloudShareAvailable && token
                 ? 'This is an older local preview link. Replace it with a secure, revocable link before sharing.'
-                : (isClient ? 'Create a private URL for the couple/client.' : 'Create a separate preview URL for guests.')}</span>
-            <button className="btn-primary" disabled={busy === kind || (cloudShareAvailable && !isClient)} onClick={() => update(kind, 'create')}>
-              {busy === kind ? 'Creating…' : (cloudShareAvailable && isClient && token && secureToken ? 'Generate new secure link' : cloudShareAvailable && isClient && token ? 'Replace preview link' : 'Generate link')} <ExternalLink size={13} />
+                : (isClient ? 'Create a private URL for the couple/client.' : 'Create a guest event link. Each guest receives a separate individual access token.')}</span>
+            <button className="btn-primary" disabled={busy === kind} onClick={() => update(kind, 'create')}>
+              {busy === kind ? 'Creating…' : (cloudShareAvailable && token && secureToken ? 'Generate new secure link' : cloudShareAvailable && token ? 'Replace preview link' : 'Generate link')} <ExternalLink size={13} />
             </button>
           </div>
         )}

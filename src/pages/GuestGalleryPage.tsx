@@ -1,110 +1,300 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, LockKeyhole, ScanFace, ShieldCheck, Sparkles, UserRound, Mail, Smartphone } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  Download,
+  Images,
+  Heart,
+  LockKeyhole,
+  ScanFace,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+  Mail,
+  Smartphone,
+  XCircle,
+} from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
-import { DEFAULT_EVENT_SETTINGS, DEFAULT_WATERMARK_SETTINGS, formatDate, formatBytes } from '../lib/types';
-import { downloadWatermarkedAsset } from '../lib/watermark';
-import { findFaceMatches, loadFaceModels } from '../lib/face-engine';
+import { formatDate, formatBytes } from '../lib/types';
+import { extractFaceDescriptors, loadFaceModels } from '../lib/face-engine';
+import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
+const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
 
 type Props = {
-  events: LensEvent[];
-  media: MediaAsset[];
-  onRegister: (eventId: string, guest: EventGuest) => Promise<void>;
-  onSearch: (eventId: string) => Promise<void>;
-  onDownload: (eventId: string) => Promise<void>;
+  events?: LensEvent[];
+  media?: MediaAsset[];
+  onRegister?: (eventId: string, guest: EventGuest) => Promise<void>;
+  onSearch?: (eventId: string) => Promise<void>;
+  onDownload?: (eventId: string) => Promise<void>;
 };
 
-function eventSlug(value: string) {
-  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
+type GuestEvent = {
+  id: string;
+  slug: string;
+  title: string;
+  event_date?: string | null;
+  venue?: string | null;
+  client_name?: string | null;
+  welcome_message?: string | null;
+  screenshot_watermark?: boolean;
+  guest_downloads_enabled?: boolean;
+  guest_registration_required?: boolean;
+  guest_require_name?: boolean;
+  guest_require_phone?: boolean;
+  guest_require_email?: boolean;
+};
+
+type GuestMedia = {
+  id: string;
+  name: string;
+  mime_type: string;
+  width: number | null;
+  height: number | null;
+  preview_url: string;
+  thumbnail_url: string;
+};
+
+type GuestResponse = {
+  event: GuestEvent;
+  access_type: 'guest' | 'individual';
+  permissions?: {
+    download_allowed?: boolean;
+    screenshot_allowed?: boolean;
+    all_photos_allowed?: boolean;
+    access_mode?: 'selfie-only' | 'all-photos' | 'selected-folders';
+    screenshot_watermark?: boolean;
+  };
+  media?: GuestMedia[];
+};
+
+type GuestMatch = GuestMedia & {
+  distance: number;
+  download_allowed: boolean;
+  screenshot_watermark: boolean;
+  favorited?: boolean;
+};
+
+function sessionKey(eventToken: string) {
+  return 'framvix-lens:guest-session:' + eventToken;
 }
 
-function GuestResultCard({ asset, distance, onDownload, downloadsEnabled }: { asset: MediaAsset; distance: number; onDownload: () => void; downloadsEnabled: boolean }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(asset.blob);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+function getSessionId(eventToken: string) {
+  const key = sessionKey(eventToken);
+  const existing = sessionStorage.getItem(key);
+  if (existing) return existing;
+  const next = crypto.randomUUID() + '-' + crypto.randomUUID();
+  sessionStorage.setItem(key, next);
+  return next;
+}
+
+async function downloadWithWatermark(url: string, fileName: string) {
+  const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+  if (!response.ok) throw new Error('The private photo preview has expired. Refresh your search results.');
+  const bitmap = await createImageBitmap(await response.blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This browser cannot prepare a watermarked download.');
+  context.drawImage(bitmap, 0, 0);
+  const fontSize = Math.max(16, Math.round(canvas.width * 0.025));
+  context.font = '600 ' + fontSize + 'px Arial, sans-serif';
+  context.textAlign = 'right';
+  context.textBaseline = 'bottom';
+  context.fillStyle = 'rgba(255,255,255,0.72)';
+  context.shadowColor = 'rgba(0,0,0,0.35)';
+  context.shadowBlur = Math.max(2, fontSize * 0.15);
+  context.fillText('FRAMVIX STUDIO', canvas.width - fontSize, canvas.height - fontSize);
+  bitmap.close();
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not create the download file.')), 'image/jpeg', 0.92);
+  });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = (fileName.replace(/\.[^.]+$/, '') || 'framvix-photo') + '-watermarked.jpg';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+function GuestResultCard({
+  asset,
+  onDownload,
+  onFavorite,
+  showFavorite = true,
+  label,
+}: {
+  asset: GuestMatch;
+  onDownload: () => void;
+  onFavorite?: () => void;
+  showFavorite?: boolean;
+  label?: string;
+}) {
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
+
+  const download = async () => {
+    setDownloading(true);
+    setError('');
+    try {
+      await onDownload();
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
     <article className="guest-result-card">
-      {url && <img src={url} alt={asset.name} />}
+      <div className="guest-result-image">
+        <img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} loading="lazy" />
+        {asset.screenshot_watermark && <span className="client-photo-watermark">FRAMVIX STUDIO</span>}
+      </div>
       <div>
         <strong>{asset.name}</strong>
-        <span>Possible match · {distance.toFixed(3)}</span>
-        {downloadsEnabled && <button onClick={onDownload}><CheckCircle2 size={13} /> Download photo</button>}
+        <span>{label ?? ('Possible match · ' + asset.distance.toFixed(3))}</span>
+        {showFavorite && onFavorite && <button onClick={onFavorite} className={asset.favorited ? 'is-selected' : ''}><Heart size={13} fill={asset.favorited ? 'currentColor' : 'none'} /> {asset.favorited ? 'Favourited' : 'Add favourite'}</button>}
+        {asset.download_allowed && <button onClick={() => void download()} disabled={downloading}><Download size={13} /> {downloading ? 'Preparing…' : 'Download watermarked preview'}</button>}
+        {error && <small className="guest-error">{error}</small>}
       </div>
     </article>
   );
 }
 
-export default function GuestGalleryPage({ events, media, onRegister, onSearch, onDownload }: Props) {
+export default function GuestGalleryPage(props: Props) {
+  void props;
   const { token = '' } = useParams();
-  const event = events.find((item) => item.guestShareToken === token && item.guestShareEnabled && item.settings?.published);
-  const eventId = event?.id ?? '';
-  const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
-  const assets = useMemo(() => eventId ? media.filter((item) => item.eventId === eventId && !item.isHidden) : [], [eventId, media]);
-  const indexed = assets.filter((item) => item.faceIndexedAt && item.faceDescriptors.length);
+  const [eventTokenResponse, setEventTokenResponse] = useState<GuestResponse | null>(null);
+  const [guestAccess, setGuestAccess] = useState<GuestResponse | null>(null);
+  const [individualToken, setIndividualToken] = useState('');
+  const [sessionId, setSessionId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [registering, setRegistering] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [engineState, setEngineState] = useState('Your selfie is analysed on this device.');
+  const [engineReady, setEngineReady] = useState(false);
   const [selfie, setSelfie] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [engineState, setEngineState] = useState('Models load on this device when you start a search.');
-  const [error, setError] = useState('');
-  const [results, setResults] = useState<Array<{ asset: MediaAsset; distance: number }>>([]);
-  const [registered, setRegistered] = useState(false);
-  const [registering, setRegistering] = useState(false);
+  const [consentSaved, setConsentSaved] = useState(false);
   const [guestName, setGuestName] = useState('');
   const [guestMobile, setGuestMobile] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
+  const [matches, setMatches] = useState<GuestMatch[]>([]);
+  const [error, setError] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  const event = guestAccess?.event ?? eventTokenResponse?.event;
+  const permissions = guestAccess?.permissions ?? {};
+  const needsRegistration = !individualToken || !guestAccess || guestAccess.access_type !== 'individual';
+  const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
+    ? guestAccess.media ?? []
+    : [];
+  const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
+    ...asset,
+    distance: 0,
+    download_allowed: Boolean(permissions.download_allowed),
+    screenshot_watermark: Boolean(permissions.screenshot_watermark),
+    favorited: false,
+  }));
+  const requiredFields = useMemo(() => ({
+    name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
+    mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
+    email: Boolean(event?.guest_registration_required && event?.guest_require_email),
+  }), [event?.guest_registration_required, event?.guest_require_name, event?.guest_require_phone, event?.guest_require_email]);
 
   useEffect(() => {
-    setResults([]);
-    setSelfie(null);
-    setConsent(false);
-    setError('');
-    setRegistered(false);
+    let active = true;
+    const boot = async () => {
+      setLoading(true);
+      setError('');
+      setEventTokenResponse(null);
+      setGuestAccess(null);
+      setIndividualToken('');
+      setMatches([]);
+      setConsent(false);
+      setConsentSaved(false);
+      if (!supabase || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const { data, error: resolveError } = await supabase.functions.invoke('gallery-access', {
+          body: { action: 'resolve', token },
+        });
+        if (resolveError || !data?.event || data.access_type !== 'guest') {
+          throw new Error(data?.error || 'This event guest link is unavailable.');
+        }
+        if (!active) return;
+        setEventTokenResponse(data as GuestResponse);
+
+        const savedToken = sessionStorage.getItem('framvix-lens:individual-token:' + token) ?? '';
+        if (savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
+          const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access', {
+            body: { action: 'resolve', token: savedToken },
+          });
+          if (!individualError && individualData?.access_type === 'individual' && individualData?.event?.id === data.event.id) {
+            if (!active) return;
+            setIndividualToken(savedToken);
+            setGuestAccess(individualData as GuestResponse);
+            setSessionId(getSessionId(token));
+          } else {
+            sessionStorage.removeItem('framvix-lens:individual-token:' + token);
+          }
+        }
+      } catch (bootError) {
+        if (active) setError(bootError instanceof Error ? bootError.message : 'Could not open this guest gallery.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void boot();
+    return () => { active = false; };
   }, [token]);
 
-  if (!event) {
-    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><LockKeyhole size={25} /></span><div className="eyebrow">GUEST DISCOVERY</div><h1>This event link is unavailable.</h1><p>The event may be unpublished, the link may have expired or this local preview is being opened in another browser.</p></div></div>;
-  }
-
-  const canDownload = Boolean(event.guestDownloadsEnabled) && settings.downloadMode === 'free';
-  const needsRegistration = settings.guestRegistrationRequired && !registered;
-
-  const handleSelfie = (change: ChangeEvent<HTMLInputElement>) => {
+  const handleSelfieChange = (change: ChangeEvent<HTMLInputElement>) => {
     setSelfie(change.target.files?.[0] ?? null);
-    setResults([]);
+    setMatches([]);
     setError('');
     change.target.value = '';
   };
 
   const register = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
-    if (settings.guestRequireName && !guestName.trim()) return;
-    if (settings.guestRequirePhone && !guestMobile.trim()) return;
-    if (settings.guestRequireEmail && !guestEmail.trim()) return;
+    if (!supabase || !eventTokenResponse) return;
+    if (requiredFields.name && !guestName.trim()) return;
+    if (requiredFields.mobile && !guestMobile.trim()) return;
+    if (requiredFields.email && !guestEmail.trim()) return;
     setRegistering(true);
     setError('');
     try {
-      const guest: EventGuest = {
-        id: crypto.randomUUID(),
-        name: guestName.trim() || 'Guest',
-        mobile: guestMobile.trim(),
-        email: guestEmail.trim(),
-        role: 'guest',
-        adminAccess: false,
-        screenshotAllowed: false,
-        downloadAllowed: canDownload,
-        allPhotosAllowed: false,
-        blocked: false,
-        accessMode: 'selfie-only',
-        registeredAt: new Date().toISOString(),
-        deviceLabel: navigator.userAgent.slice(0, 100),
-      };
-      await onRegister(event.id, guest);
-      setRegistered(true);
+      const { data, error: registerError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'register-guest',
+          token,
+          guest_name: guestName.trim(),
+          mobile: guestMobile.trim(),
+          email: guestEmail.trim(),
+          device_label: navigator.userAgent.slice(0, 120),
+        },
+      });
+      if (registerError || !data?.token || !data?.event) {
+        throw new Error(data?.error || registerError?.message || 'Could not register for this event.');
+      }
+      sessionStorage.setItem('framvix-lens:individual-token:' + token, data.token);
+      setIndividualToken(data.token);
+      setGuestAccess(data as GuestResponse);
+      setSessionId(getSessionId(token));
+      setMatches([]);
+      setConsent(false);
+      setConsentSaved(false);
     } catch (registrationError) {
       setError(registrationError instanceof Error ? registrationError.message : 'Could not register for this event.');
     } finally {
@@ -113,23 +303,57 @@ export default function GuestGalleryPage({ events, media, onRegister, onSearch, 
   };
 
   const search = async () => {
-    if (!selfie || !consent || !indexed.length) return;
+    if (!supabase || !individualToken || !sessionId || !selfie || !consent) return;
     setSearching(true);
     setError('');
+    setMatches([]);
     try {
-      setEngineState('Loading the face recognition models…');
-      await loadFaceModels((message) => setEngineState(message));
-      setEngineState('Comparing your selfie with this event only…');
-      const matches = await findFaceMatches(selfie, indexed.map((asset) => ({ mediaId: asset.id, descriptors: asset.faceDescriptors })), 0.55);
-      const map = new Map(indexed.map((asset) => [asset.id, asset]));
-      setResults(matches.flatMap((match) => {
-        const asset = map.get(match.mediaId);
-        return asset ? [{ asset, distance: match.distance }] : [];
-      }));
-      await onSearch(event.id);
+      if (!engineReady) {
+        setEngineState('Loading the face detection and recognition models…');
+        await loadFaceModels((message) => setEngineState(message));
+        setEngineReady(true);
+      }
+      setEngineState('Analysing your selfie in this browser…');
+      const scan = await extractFaceDescriptors(selfie);
+      if (scan.faceCount !== 1 || scan.descriptors.length !== 1) {
+        throw new Error(scan.faceCount === 0
+          ? 'No face found. Try a clear, front-facing selfie.'
+          : 'More than one face found. Please choose a selfie with only one person.');
+      }
+
+      const { error: consentError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'set-consent',
+          token: individualToken,
+          session_id: sessionId,
+          notice_version: CONSENT_NOTICE_VERSION,
+          accepted: true,
+        },
+      });
+      if (consentError) throw new Error(consentError.message || 'Could not record your consent.');
+
+      setConsentSaved(true);
+      setEngineState('Matching your one-time face descriptor against this event only…');
+      const { data, error: searchError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'search-guest',
+          token: individualToken,
+          session_id: sessionId,
+          notice_version: CONSENT_NOTICE_VERSION,
+          descriptor: scan.descriptors[0],
+          threshold: 0.55,
+          limit: 50,
+        },
+      });
+      if (searchError || !Array.isArray(data?.matches)) {
+        throw new Error(data?.error || searchError?.message || 'The event photo search could not be completed.');
+      }
+      setMatches(data.matches as GuestMatch[]);
       setSelfie(null);
       setConsent(false);
-      setEngineState('Search complete. Results are possible matches, not identity verification.');
+      setEngineState(data.match_count
+        ? data.match_count + ' possible match(es) found. Please review each photo.'
+        : 'No close matches were found. Try another clear selfie.');
     } catch (searchError) {
       setError(searchError instanceof Error ? searchError.message : 'The selfie search could not be completed.');
     } finally {
@@ -137,65 +361,150 @@ export default function GuestGalleryPage({ events, media, onRegister, onSearch, 
     }
   };
 
-  const download = (asset: MediaAsset) => {
-    if (!canDownload) return;
-    void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark })
-      .then(() => onDownload(event.id))
-      .catch((downloadError: unknown) => window.alert(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.'));
+  const withdrawConsent = async () => {
+    if (!supabase || !individualToken || !sessionId) return;
+    setWithdrawing(true);
+    setError('');
+    try {
+      const { error: consentError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'set-consent',
+          token: individualToken,
+          session_id: sessionId,
+          notice_version: CONSENT_NOTICE_VERSION,
+          accepted: false,
+        },
+      });
+      if (consentError) throw new Error(consentError.message || 'Could not withdraw consent.');
+      setConsentSaved(false);
+      setMatches([]);
+      setConsent(false);
+      setEngineState('Selfie-search consent withdrawn for this browser session.');
+    } catch (withdrawError) {
+      setError(withdrawError instanceof Error ? withdrawError.message : 'Could not withdraw consent.');
+    } finally {
+      setWithdrawing(false);
+    }
   };
+
+  const updateGuestFavorite = async (asset: GuestMatch) => {
+    if (!supabase || !individualToken || !sessionId) return;
+    setError('');
+    try {
+      const { data, error: favoriteError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'guest-favorite',
+          token: individualToken,
+          session_id: sessionId,
+          notice_version: CONSENT_NOTICE_VERSION,
+          media_asset_id: asset.id,
+          favorited: !asset.favorited,
+        },
+      });
+      if (favoriteError || data?.error) {
+        throw new Error(data?.error || favoriteError?.message || 'Could not update your favourites.');
+      }
+      setMatches((current) => current.map((item) => item.id === asset.id
+        ? { ...item, favorited: !item.favorited }
+        : item));
+    } catch (favoriteError) {
+      setError(favoriteError instanceof Error ? favoriteError.message : 'Could not update your favourites.');
+    }
+  };
+
+  const download = async (asset: GuestMatch) => {
+    if (!asset.download_allowed || !supabase || !individualToken || !sessionId) return;
+    await downloadWithWatermark(asset.preview_url, asset.name);
+    const { data, error: activityError } = await supabase.functions.invoke('gallery-access', {
+      body: {
+        action: 'guest-download',
+        token: individualToken,
+        session_id: sessionId,
+        notice_version: CONSENT_NOTICE_VERSION,
+        media_asset_id: asset.id,
+      },
+    });
+    if (activityError || data?.error) {
+      throw new Error(data?.error || activityError?.message || 'The photo downloaded, but the studio activity log could not be updated.');
+    }
+  };
+
+  if (loading) {
+    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">PRIVATE EVENT DISCOVERY</div><h1>Opening your event link…</h1><p>Verifying the event and your access before showing anything.</p></div></div>;
+  }
+
+  if (!eventTokenResponse || !event) {
+    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><LockKeyhole size={25} /></span><div className="eyebrow">GUEST DISCOVERY</div><h1>This event link is unavailable.</h1><p>{error || 'The event may be unpublished, the link may have been revoked or the guest discovery feature may be paused.'}</p></div></div>;
+  }
 
   return (
     <div className="guest-discovery-shell">
       <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span><ShieldCheck size={13} /> PRIVATE EVENT DISCOVERY</span></header>
       <main className="guest-discovery-main">
-        {event.clientShareToken && <a className="guest-back-link" href={'/g/' + eventSlug(event.clientName || event.name) + '/' + event.clientShareToken}><ArrowLeft size={14} /> Event gallery</a>}
         <section className="guest-discovery-hero">
           <div className="guest-hero-icon"><ScanFace size={31} /></div>
           <div className="eyebrow">CAT EYE AI / GUEST DISCOVERY</div>
           <h1>Find your <em>moments.</em></h1>
-          <p>Discover photographs from {event.clientName || event.name}. Your selfie is processed in this browser and is not saved.</p>
-          <div className="guest-event-meta"><span><CalendarDays size={13} /> {formatDate(event.date)}</span><span>{event.name}</span></div>
+          <p>{event.welcome_message || 'Discover your photographs from ' + (event.client_name || event.title) + '. Your selfie is processed in this browser and is never uploaded.'}</p>
+          <div className="guest-event-meta">{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>
         </section>
 
         {needsRegistration ? (
           <section className="guest-search-panel">
-            <div className="guest-search-title"><strong>Before we find your photos…</strong><span>The studio requires guest registration for this event.</span></div>
+            <div className="guest-search-title"><strong>Welcome to the event gallery.</strong><span>Register this browser for private, event-scoped photo discovery.</span></div>
             <form className="guest-registration-form" onSubmit={register}>
-              {settings.guestRequireName && <label><span><UserRound size={14} /> Your name *</span><input value={guestName} onChange={(change) => setGuestName(change.target.value)} placeholder="Full name" required /></label>}
-              {settings.guestRequirePhone && <label><span><Smartphone size={14} /> Mobile number *</span><input type="tel" value={guestMobile} onChange={(change) => setGuestMobile(change.target.value)} placeholder="+91…" required /></label>}
-              {settings.guestRequireEmail && <label><span><Mail size={14} /> Email address *</span><input type="email" value={guestEmail} onChange={(change) => setGuestEmail(change.target.value)} placeholder="you@example.com" required /></label>}
+              <label><span><UserRound size={14} /> Your name {requiredFields.name ? '*' : '(optional)'}</span><input value={guestName} onChange={(change) => setGuestName(change.target.value)} placeholder="Full name" required={requiredFields.name} maxLength={120} /></label>
+              <label><span><Smartphone size={14} /> Mobile number {requiredFields.mobile ? '*' : '(optional)'}</span><input type="tel" value={guestMobile} onChange={(change) => setGuestMobile(change.target.value)} placeholder="+91…" required={requiredFields.mobile} maxLength={32} /></label>
+              <label><span><Mail size={14} /> Email address {requiredFields.email ? '*' : '(optional)'}</span><input type="email" value={guestEmail} onChange={(change) => setGuestEmail(change.target.value)} placeholder="you@example.com" required={requiredFields.email} maxLength={254} /></label>
               {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
               <button className="guest-search-button" type="submit" disabled={registering}>{registering ? 'Registering…' : <><CheckCircle2 size={15} /> Continue to photo discovery</>}</button>
             </form>
-            <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your details are used for this event only.</strong><span>This local preview stores your registration on the current browser workspace. Production will use event-specific access and privacy controls.</span></div></div>
+            <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your registration is event-specific.</strong><span>The studio can revoke your access. Your details are not used to identify you in photographs.</span></div></div>
           </section>
         ) : (
-          <section className="guest-search-panel">
-            <div className="guest-search-title"><strong>Let’s find your photos.</strong><span>One person per selfie · Front-facing photo works best</span></div>
-            <label className="guest-selfie-drop" htmlFor="guest-portal-selfie">
-              <input id="guest-portal-selfie" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleSelfie} />
-              <span><UserRound size={25} /></span>
-              <strong>{selfie ? selfie.name : 'Choose your selfie'}</strong>
-              <small>{selfie ? formatBytes(selfie.size) + ' · Ready to search' : 'JPG, PNG or WebP · Clear, front-facing photo'}</small>
-              <b>{selfie ? 'Choose another' : 'Browse photo'} <ArrowRight size={13} /></b>
-            </label>
-            <label className="guest-consent"><input type="checkbox" checked={consent} onChange={(change) => setConsent(change.target.checked)} /><span><strong>I agree to use this selfie for photo matching in this event.</strong><small>The selfie will be processed in memory only. It will not be saved to the gallery.</small></span></label>
-            <div className="guest-engine-status"><span className={searching ? 'guest-dot is-working' : 'guest-dot'} /><span>{engineState}</span></div>
-            {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
-            <button className="guest-search-button" onClick={search} disabled={!selfie || !consent || !indexed.length || searching}>{searching ? 'Finding your moments…' : <><Sparkles size={15} /> Find my photos</>}</button>
-            {!indexed.length && <p className="guest-no-index"><CircleAlert size={14} /> This event has no indexed photographs yet. Please contact the studio.</p>}
-          </section>
+          <>
+            {allPhotos.length > 0 && (
+              <section className="guest-matches">
+                <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
+              </section>
+            )}
+            {permissions.access_mode === 'selected-folders' ? (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Your selected photo collections.</strong><span>Folder-specific access has not been configured for this guest yet.</span></div>
+                <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Access remains protected.</strong><span>Contact the studio to enable selected-folder sharing. No unapproved event photos are returned.</span></div></div>
+              </section>
+            ) : permissions.access_mode === 'all-photos' && permissions.all_photos_allowed ? (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Your event photos are ready.</strong><span>The studio has granted full event-gallery access. You do not need a selfie.</span></div>
+              </section>
+            ) : (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Let’s find your photographs.</strong><span>One person per selfie · Clear, front-facing photo works best</span></div>
+                <label className="guest-selfie-drop" htmlFor="guest-portal-selfie">
+                  <input id="guest-portal-selfie" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleSelfieChange} />
+                  <span><UserRound size={25} /></span>
+                  <strong>{selfie ? selfie.name : 'Choose your selfie'}</strong>
+                  <small>{selfie ? formatBytes(selfie.size) + ' · Ready to search' : 'JPG, PNG or WebP · One face only'}</small>
+                  <b>{selfie ? 'Choose another' : 'Browse photo'} <ArrowRight size={13} /></b>
+                </label>
+                <label className="guest-consent"><input type="checkbox" checked={consent} onChange={(change) => setConsent(change.target.checked)} /><span><strong>I agree to use this selfie for matching in this event.</strong><small>Your selfie is processed in your browser. A one-time numeric descriptor is sent to compare with this event’s private index and is not stored. Search results are possible matches, not identity verification.</small></span></label>
+                <div className="guest-engine-status"><span className={searching ? 'guest-dot is-working' : 'guest-dot'} /><span>{engineState}</span></div>
+                {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
+                <button className="guest-search-button" onClick={() => void search()} disabled={!selfie || !consent || searching}>{searching ? 'Finding your moments…' : <><Sparkles size={15} /> Find my photos</>}</button>
+                {consentSaved && <button className="btn-text-danger" onClick={() => void withdrawConsent()} disabled={withdrawing}><XCircle size={13} /> {withdrawing ? 'Withdrawing…' : 'Withdraw selfie-search consent'}</button>}
+                <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your privacy matters.</strong><span>The studio stores event-photo descriptors in a private search index. Your selfie file is never sent or retained. You can withdraw selfie-search consent at any time.</span></div></div>
+              </section>
+            )}
+            {matches.length > 0 && (
+              <section className="guest-matches">
+                <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
+                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
+              </section>
+            )}
+            {matches.length === 0 && consentSaved && !searching && <div className="guest-no-index"><Images size={14} /> No search results yet. Choose a selfie and start a new search.</div>}
+          </>
         )}
-
-        {results.length > 0 && (
-          <section className="guest-matches">
-            <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{results.length} moment{results.length === 1 ? '' : 's'} found.</h2><p>Please review the photos. Face matching may include incorrect or missed results.</p></div>
-            <div className="guest-result-grid">{results.map(({ asset, distance }) => (
-              <GuestResultCard key={asset.id} asset={asset} distance={distance} onDownload={() => download(asset)} downloadsEnabled={canDownload} />
-            ))}</div>
-          </section>
-        )}
-        <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your privacy matters.</strong><span>This search is restricted to one event. Your selfie is not retained. Matches are suggestions, not identity verification.</span></div></div>
       </main>
       <footer className="client-gallery-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. FOUND IN SECONDS.</span></footer>
     </div>
