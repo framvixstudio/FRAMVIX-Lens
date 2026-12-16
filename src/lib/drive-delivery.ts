@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { WatermarkSettings } from './types';
 
-export type DriveMediaVariant = 'thumbnail' | 'preview' | 'download';
+export type DriveMediaVariant = 'thumbnail' | 'preview' | 'download' | 'watermark';
 
 // Keep one event watermark logo blob per active bearer token in memory only.
 const watermarkLogoRequests = new Map<string, Promise<Blob>>();
