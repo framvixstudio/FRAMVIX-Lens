@@ -3,13 +3,33 @@ import type { WatermarkSettings } from './types';
 
 export type DriveMediaVariant = 'thumbnail' | 'preview' | 'download';
 
+// Keep one event watermark logo blob per active bearer token in memory only.
+const watermarkLogoRequests = new Map<string, Promise<Blob>>();
+
 export async function fetchDriveMediaBlob(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant = 'preview',
   options: { sessionId?: string; noticeVersion?: string } = {},
-): Promise<Blob> {
+ ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
+  if (!mediaAssetId) {
+    const cached = watermarkLogoRequests.get(token);
+    if (cached) return await cached;
+    const request = fetchDriveMediaBlobUncached(token, mediaAssetId, variant, options);
+    watermarkLogoRequests.set(token, request);
+    try { return await request; }
+    catch (error) { watermarkLogoRequests.delete(token); throw error; }
+  }
+  return await fetchDriveMediaBlobUncached(token, mediaAssetId, variant, options);
+}
+
+async function fetchDriveMediaBlobUncached(
+  token: string,
+  mediaAssetId: string | undefined,
+  variant: DriveMediaVariant,
+  options: { sessionId?: string; noticeVersion?: string },
+): Promise<Blob> {
   const body: Record<string, unknown> = {
     action: 'media',
     token,
