@@ -148,6 +148,7 @@ async function mediaHandler(req: Request, ctx: Context) {
   let access: Access | null = null;
   let studioRequest = false;
   const token = typeof body.token === 'string' ? body.token : '';
+  const logoRequested = body.media_asset_id === undefined;
 
   if (token) {
     access = await accessForToken(admin, token);
@@ -164,7 +165,7 @@ async function mediaHandler(req: Request, ctx: Context) {
       if (permissions.access_mode === 'selected-folders') {
         return json({ error: 'This guest link has not been granted folder access.' }, 403);
       }
-      if (permissions.access_mode !== 'all-photos' || permissions.all_photos_allowed !== true) {
+      if (!logoRequested && (permissions.access_mode !== 'all-photos' || permissions.all_photos_allowed !== true)) {
         if (!isUuid(body.media_asset_id) || typeof body.session_id !== 'string' || body.session_id.length > 128) {
           return json({ error: 'A valid recent selfie match and guest session are required.' }, 403);
         }
@@ -183,7 +184,7 @@ async function mediaHandler(req: Request, ctx: Context) {
       return json({ error: 'Downloads are disabled for this gallery.' }, 403);
     }
     const downloadMode = String(access.event?.download_mode ?? 'free');
-    if (variant === 'download' && downloadMode === 'disabled') {
+    if (variant === 'download' && (downloadMode === 'disabled' || downloadMode === 'paid')) {
       return json({ error: 'Downloads are disabled by the studio.' }, 403);
     }
   } else {
@@ -201,7 +202,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     studioRequest = true;
   }
 
-  const isLogo = body.media_asset_id === undefined && studioRequest === false;
+  const isLogo = logoRequested && studioRequest === false;
   let fileId = '';
   let fileName = '';
   let mimeType = '';
