@@ -1,0 +1,6 @@
+project_id = "phxlwsiapmyyotvgnvrb"
+
+[functions.gallery-access]
+# The function accepts signed-in studio users and publishable-key gallery viewers.
+# @supabase/server validates user JWTs and publishable keys inside the handler.
+verify_jwt = false
