@@ -59,3 +59,7 @@ local.properties
 *.ARW
 *.RW2
 *.DNG
+
+# Local development secrets
+.env.local
+supabase/.env.drive.local
