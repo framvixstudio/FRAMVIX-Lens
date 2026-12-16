@@ -166,7 +166,12 @@ function CloudClientGallery({
   const [activePhoto, setActivePhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const [busyPhoto, setBusyPhoto] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const design = normalizeGalleryDesign(gallery.event.gallery_design);
+  const savedDesign = gallery.event.gallery_design ?? {};
+  const design = normalizeGalleryDesign({
+    ...savedDesign,
+    coverTitle: typeof savedDesign.coverTitle === 'string' && savedDesign.coverTitle ? savedDesign.coverTitle : (gallery.event.client_name || gallery.event.title),
+    welcomeMessage: typeof savedDesign.welcomeMessage === 'string' && savedDesign.welcomeMessage ? savedDesign.welcomeMessage : (gallery.event.welcome_message || DEFAULT_GALLERY_DESIGN.welcomeMessage),
+  });
   const cover = (gallery.event.cover_media_id && mediaItems.find((asset) => asset.id === gallery.event.cover_media_id)) || mediaItems.find((asset) => asset.media_type === 'photo');
   const photos = mediaItems.filter((asset) => asset.media_type === 'photo');
   const favorites = photos.filter((asset) => Boolean(asset.client_favorited));
@@ -190,8 +195,8 @@ function CloudClientGallery({
     });
   }, [token, passwordSession]);
 
-  const coverTitle = String(design.coverTitle ?? gallery.event.client_name ?? gallery.event.title);
-  const welcome = String(design.welcomeMessage ?? gallery.event.welcome_message ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
+  const coverTitle = design.coverTitle;
+  const welcome = design.welcomeMessage;
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
@@ -374,7 +379,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
   const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
-  const design = normalizeGalleryDesign({ ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' });
+  const design = normalizeGalleryDesign({ ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '', welcomeMessage: event?.galleryDesign?.welcomeMessage || event?.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage });
   const assets = useMemo(() => eventId ? media.filter((asset) => asset.eventId === eventId && !asset.isHidden) : [], [eventId, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
