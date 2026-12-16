@@ -249,7 +249,27 @@ function PlayIcon() {
   return <FileVideo size={12} />;
 }
 
-function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset }) {
+function GalleryPreviewTile({ asset }: { asset: MediaAsset }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob, asset.driveFileId]);
+  return (
+    <div className="gallery-builder-sample-card">
+      {asset.driveFileId && asset.driveOwnerId
+        ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+        : url
+          ? <img src={url} alt={asset.name} loading="lazy" />
+          : <span className="gallery-builder-sample-fallback" />}
+      <small>{asset.name}</small>
+    </div>
+  );
+}
+
+function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCount }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset; photos: MediaAsset[]; favouriteCount: number; selectedCount: number }) {
   const [url, setUrl] = useState('');
   const [previewMode, setPreviewMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   useEffect(() => {
@@ -328,8 +348,8 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
               : url && <img className="gallery-builder-cover-image" src={url} alt="Selected event cover" />}
             <div className="gallery-builder-cover-overlay" style={{ opacity: design.coverOverlay / 100 }} />
             <div className="gallery-builder-hero-copy">
-              {design.showLogo && <span className="gallery-builder-brandline">{design.brandTagline || design.brandName}</span>}
-              <span className="gallery-builder-eyebrow">{design.subtitle}</span>
+              {design.showLogo && <span className="gallery-builder-brandline">{design.brandName || 'FRAMVIX STUDIO'}</span>}
+              {design.subtitle && <span className="gallery-builder-eyebrow">{design.subtitle}</span>}
               <h1>{design.coverTitle || event.clientName || event.name}</h1>
               {design.welcomeMessage && <p>{design.welcomeMessage}</p>}
               {(design.showDate || design.showVenue) && (
@@ -341,12 +361,13 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
           {design.showCollectionIntro && (
             <section className="gallery-builder-intro">
               <div><small>{design.collectionEyebrow}</small><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>
-              {design.showStats && <div className="gallery-builder-stats"><b>385 <small>PHOTOS</small></b><b>12 <small>FAVOURITES</small></b></div>}
+              {design.showStats && <div className="gallery-builder-stats"><b>{photos.length} <small>PHOTOS</small></b><b>{favouriteCount} <small>FAVOURITES</small></b><b>{selectedCount} <small>SELECTED</small></b></div>}
             </section>
           )}
           {design.showFilters && <div className="gallery-builder-filters"><span>All photographs</span><span>My favourites</span><span>Final selection</span></div>}
           <div className="gallery-builder-sample-grid">
-            {[0, 1, 2, 3].slice(0, design.gridColumns).map((item) => <div key={item} className="gallery-builder-sample-card"><span /><small>EVENT MOMENT 0{item + 1}</small></div>)}
+            {photos.slice(0, 8).map((asset) => <GalleryPreviewTile key={asset.id} asset={asset} />)}
+            {photos.length === 0 && <div className="gallery-builder-empty"><Images size={22} /><span>Event photographs will appear here</span></div>}
           </div>
           {design.showSelectionPanel && <div className="gallery-builder-selection"><strong>Your favourites, your story.</strong><span>Choose photographs for your final delivery.</span></div>}
           {design.showFooter && <footer className="gallery-builder-footer">{design.footerText}</footer>}
@@ -988,7 +1009,7 @@ export default function EventStudioWorkspace({
         </div>
       </div>
       <div className="event-cover-editor-preview">
-        <CoverPreview design={designDraft} event={event} cover={cover} />
+        <CoverPreview design={designDraft} event={event} cover={cover} photos={photos} favouriteCount={shortlisted.length} selectedCount={finalSelection.length} />
         <div className="event-cover-preview-caption">This preview shows the client page sections, not just the cover. Save to apply changes to the public gallery.</div>
       </div>
     </div>
