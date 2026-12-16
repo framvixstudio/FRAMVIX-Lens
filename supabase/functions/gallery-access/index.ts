@@ -31,7 +31,7 @@ type RequestBody = {
 type SupabaseError = { code?: string; name?: string } | null;
 type SupabaseResult<T> = { data: T | null; error: SupabaseError };
 type GalleryFolderRow = { id: string; name: string; color: string; sort_order: number };
-type GalleryQuery<T> = {
+type GalleryQuery<T> = PromiseLike<SupabaseResult<T[]>> & {
   select(columns: string): GalleryQuery<T>;
   eq(column: string, value: unknown): GalleryQuery<T>;
   not(column: string, operator: string, value: unknown): GalleryQuery<T>;
@@ -53,8 +53,8 @@ type SupabaseAdminClient = {
 };
 type EdgeContext = {
   authMode: string;
-  userClaims?: { id?: unknown };
-  jwtClaims?: { sub?: unknown };
+  userClaims?: { id?: unknown } | null;
+  jwtClaims?: { sub?: unknown } | null;
   supabaseAdmin: unknown;
 };
 
