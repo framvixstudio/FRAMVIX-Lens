@@ -105,6 +105,8 @@ begin
 
   v_secret_name := 'framvix-drive-refresh-' || p_owner_id::text;
 
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner_id::text, 0));
+
   select refresh_token_secret_id
     into v_secret_id
     from private.drive_connections
