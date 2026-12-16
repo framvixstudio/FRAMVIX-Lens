@@ -467,25 +467,21 @@ export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsse
   if (error) throw error;
 }
 
-/** Persist the original Drive object reference, including video records with no web preview yet. */
+/** Persist a Drive-backed media record without storing the media bytes in Supabase Storage. */
 export async function saveDriveOriginalReference(ownerId: string, asset: MediaAsset) {
   if (!supabase || !asset.driveFileId || !isDatabaseUuid(ownerId) || !isDatabaseUuid(asset.eventId) || !isDatabaseUuid(asset.id)) return;
-  const reference = {
-    drive_file_id: asset.driveFileId,
-    drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
-    updated_at: new Date().toISOString(),
-  };
-  const updated = await supabase
+
+  const existing = await supabase
     .from('media_assets')
-    .update(reference)
+    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
     .eq('owner_id', ownerId)
     .eq('event_id', asset.eventId)
     .eq('id', asset.id)
-    .select('id')
     .maybeSingle();
-  if (updated.error) throw updated.error;
-  if (updated.data) return;
+  if (existing.error) throw existing.error;
+  if (existing.data) await removeCloudMediaObjects([existing.data]);
 
+  const now = new Date().toISOString();
   const row: MediaInsert = {
     id: asset.id,
     owner_id: ownerId,
@@ -497,15 +493,50 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
     file_size_bytes: asset.size,
     storage_provider: 'google_drive',
     drive_file_id: asset.driveFileId,
-    drive_original_path: reference.drive_original_path,
+    drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
+    preview_bucket: null,
+    preview_path: null,
+    thumbnail_bucket: null,
+    thumbnail_path: null,
     processing_status: 'uploaded',
     uploaded_by: ownerId,
     uploaded_at: asset.createdAt,
     created_at: asset.createdAt,
-    updated_at: new Date().toISOString(),
+    updated_at: now,
   };
   const { error } = await supabase.from('media_assets').upsert(row, { onConflict: 'id' });
   if (error) throw error;
+}
+
+/** Remove previously-created Supabase previews for Drive-backed media in one event. */
+export async function cleanupDriveBackedPreviewsForEvent(ownerId: string, eventId: string) {
+  if (!supabase || !isDatabaseUuid(ownerId) || !isDatabaseUuid(eventId)) return;
+  const { data, error } = await supabase
+    .from('media_assets')
+    .select('id,preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
+    .eq('owner_id', ownerId)
+    .eq('event_id', eventId)
+    .not('drive_file_id', 'is', null);
+  if (error) throw error;
+  if (!data?.length) return;
+
+  await removeCloudMediaObjects(data);
+  const ids = data.map((row) => row.id);
+  const { error: updateError } = await supabase
+    .from('media_assets')
+    .update({
+      storage_provider: 'google_drive',
+      preview_bucket: null,
+      preview_path: null,
+      thumbnail_bucket: null,
+      thumbnail_path: null,
+      processing_status: 'uploaded',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('owner_id', ownerId)
+    .eq('event_id', eventId)
+    .in('id', ids);
+  if (updateError) throw updateError;
 }
 
 async function removeCloudMediaObjects(rows: Array<Pick<MediaRow, 'preview_bucket' | 'preview_path' | 'thumbnail_bucket' | 'thumbnail_path'>>) {
