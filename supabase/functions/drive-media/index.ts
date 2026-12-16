@@ -132,8 +132,22 @@ async function driveFetch(fileId: string, accessToken: string, variant: string, 
     if (metadataResponse.ok) {
       const metadata = await metadataResponse.json() as { thumbnailLink?: string; capabilities?: { canDownload?: boolean } };
       if (metadata.thumbnailLink) {
-        const thumb = await fetch(metadata.thumbnailLink, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
-        if (thumb.ok) return thumb;
+        // Google returns thumbnail URLs as trusted googleusercontent assets. Never forward
+        // the owner's Drive bearer token to an arbitrary URL returned in media metadata.
+        let thumbnailUrl: URL | null = null;
+        try {
+          const parsed = new URL(metadata.thumbnailLink);
+          if (parsed.protocol === 'https:' &&
+              (parsed.hostname === 'googleusercontent.com' || parsed.hostname.endsWith('.googleusercontent.com'))) {
+            thumbnailUrl = parsed;
+          }
+        } catch {
+          thumbnailUrl = null;
+        }
+        if (thumbnailUrl) {
+          const thumb = await fetch(thumbnailUrl.toString(), { headers: { Authorization: 'Bearer ' + accessToken }, signal });
+          if (thumb.ok) return thumb;
+        }
       }
     }
     // Never expose a Drive original through a public preview route when the thumbnail is missing.
