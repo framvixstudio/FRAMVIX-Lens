@@ -144,10 +144,20 @@ function Workspace() {
     let next: WorkspaceSnapshot = local;
     const ownerId = authSession?.user?.id;
     if (supabase && ownerId) {
-      const [cloudEvents, cloudMedia] = await Promise.all([
+      const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
         loadCloudEvents(ownerId),
         loadCloudMedia(ownerId, new Set(local.media.map((asset) => asset.id))),
+        supabase.functions.invoke('gallery-access', { body: { action: 'studio-gallery-actions' } }),
       ]);
+      if (galleryActionsResult.error || galleryActionsResult.data?.error) {
+        throw new Error(galleryActionsResult.data?.error || galleryActionsResult.error?.message || 'Could not sync client gallery choices.');
+      }
+      const galleryActions = galleryActionsResult.data as {
+        selections?: Array<{ media_asset_id: string }>;
+        favorites?: Array<{ media_asset_id: string }>;
+      };
+      const selectedMediaIds = new Set((galleryActions.selections ?? []).map((item) => item.media_asset_id));
+      const favoriteMediaIds = new Set((galleryActions.favorites ?? []).map((item) => item.media_asset_id));
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
@@ -170,7 +180,13 @@ function Workspace() {
       });
       next = {
         events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
-        media: [...local.media, ...cloudMedia].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        media: [...local.media, ...cloudMedia]
+          .map((asset) => ({
+            ...asset,
+            clientSelected: selectedMediaIds.has(asset.id),
+            clientFavourited: favoriteMediaIds.has(asset.id),
+          }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       };
     }
     setSnapshot(next);
