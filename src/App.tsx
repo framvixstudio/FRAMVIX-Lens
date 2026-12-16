@@ -1433,8 +1433,13 @@ function CatEyePage({
         let indexedAt = asset.faceIndexedAt ?? new Date().toISOString();
 
         if (!asset.faceIndexedAt) {
-          const scan = await extractFaceDescriptors(asset.blob);
-          descriptors = scan.descriptors;
+          try {
+            const scan = await extractFaceDescriptors(asset.blob);
+            descriptors = scan.descriptors;
+          } catch {
+            // A damaged/unsupported image must not stop the remaining event photos from indexing.
+            descriptors = [];
+          }
           indexedAt = new Date().toISOString();
         }
 
