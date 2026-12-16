@@ -46,8 +46,11 @@ Use these exact timestamps in future CLI migration history. They match the versi
 | private.gallery_access_tokens | SHA-256 token hashes, type, event scope, expiry and revoke state |
 | private.guest_search_consents | Event-scoped guest consent version and timestamp |
 | private.face_embeddings | Event-scoped biometric descriptors for server-side search |
+| private.event_face_index_consents | Studio notice/consent acknowledgement before face-index sync |
+| private.guest_search_attempts | Per-session and per-guest search rate limits |
+| private.guest_face_search_matches | Short-lived match list used to constrain guest favourites/downloads |
 
-All 14 application tables have RLS enabled. The helper functions used by RLS are in the non-exposed private schema. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
+All application tables in the applied schema have RLS enabled. The pending guest/CatEye migration adds a studio-only `client_favorites` table and private consent, rate-limit and match-session tables. RPCs for public/client/guest actions are revoked from `anon` and `authenticated`; only the service role used inside the Edge Function can execute them. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
 
 The latest warning-level Supabase advisor check returned no findings. This is a useful check, not a replacement for end-to-end security testing.
 
@@ -96,7 +99,7 @@ Older local event IDs created before the UUID change cannot be automatically syn
 
 Current architecture:
 - Original photos/videos: the event-specific Google Drive folder. IndexedDB is a working cache for the browser that imported/uploaded them.
-- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`.
+- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`; these are derivatives only, not the original files.
 - Metadata and Drive references: `public.media_assets`, scoped by event and owner.
 - Studio devices hydrate private previews through authenticated Storage. Client links resolve only private preview objects with 5-minute signed URLs; raw Drive URLs are never returned.
 
@@ -111,7 +114,7 @@ Drive OAuth refresh tokens and the Supabase service-role key must remain server-
 
 ## 6. Production Edge Functions and rollout status
 
-The deployed `gallery-access` Edge Function currently supports authenticated owner/admin client-link creation/revocation, hashed token resolution and signed private client previews. The raw event token is returned at creation and kept in the studio browser's local workspace; Postgres stores only SHA-256. The branch `feature/guest-cateye-selections` extends this same function with guest registration/individual tokens, event-scoped consent, server-side event-only CatEye search, rate limiting, guest favourites, client selections/favourites, studio activity sync and studio face-index consent.
+The deployed `gallery-access` Edge Function currently supports authenticated owner/admin client-link creation/revocation, hashed token resolution and signed private client previews. The raw event token is returned at creation and kept in the studio browser's local workspace; Postgres stores only SHA-256. The branch `feature/guest-cateye-selections` extends this same function with guest registration/individual tokens, event-scoped consent, server-side event-only CatEye search, rate limiting, guest favourites/downloads, client selections/favourites, studio activity sync and studio face-index consent.
 
 **Production backend status:** migration `20261216034253_secure_gallery_access` is applied to the Lens database and the `gallery-access` Edge Function is deployed (ACTIVE). The function's platform JWT gate is disabled so `@supabase/server` can validate both user JWT and publishable-key calls inside the handler. Studio create/revoke actions still require a verified signed-in user; public resolution requires the Lens publishable key plus a valid bearer token. The frontend Share Access and Client Gallery components now call this endpoint for cloud-backed client events. Existing local preview tokens are not valid secure tokens and must be replaced from Share Access before use. Cross-device QA and a privacy/security review remain mandatory before real client delivery.
 
