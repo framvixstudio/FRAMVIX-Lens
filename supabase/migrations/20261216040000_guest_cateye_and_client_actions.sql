@@ -1164,3 +1164,85 @@ revoke all on function public.lens_record_client_gallery_activity(text,text,uuid
   from public, anon, authenticated;
 grant execute on function public.lens_record_client_gallery_activity(text,text,uuid)
   to service_role;
+
+
+
+-- Authenticated studio feed for client favourites and selections.
+create or replace function public.lens_get_studio_gallery_actions(
+  p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_selections jsonb;
+  v_favorites jsonb;
+begin
+  if p_actor_id is null or not exists (
+    select 1
+      from auth.users u
+     where u.id = p_actor_id
+  ) then
+    raise exception 'Invalid studio identity' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1
+      from public.events e
+     where e.owner_id = p_actor_id
+    union all
+    select 1
+      from public.team_members tm
+     where tm.user_id = p_actor_id
+       and tm.status = 'active'
+  ) then
+    raise exception 'Studio access is required' using errcode = '42501';
+  end if;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cs.event_id,
+    'media_asset_id', cs.media_asset_id,
+    'selection_phase', cs.selection_phase,
+    'note', cs.note,
+    'selected_at', cs.selected_at
+  ) order by cs.selected_at desc), '[]'::jsonb)
+  into v_selections
+  from public.client_selections cs
+  join public.events e on e.id = cs.event_id and e.owner_id = cs.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cf.event_id,
+    'media_asset_id', cf.media_asset_id,
+    'created_at', cf.created_at
+  ) order by cf.created_at desc), '[]'::jsonb)
+  into v_favorites
+  from public.client_favorites cf
+  join public.events e on e.id = cf.event_id and e.owner_id = cf.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  return pg_catalog.jsonb_build_object(
+    'selections', v_selections,
+    'favorites', v_favorites
+  );
+end;
+$function$;
+
+revoke all on function public.lens_get_studio_gallery_actions(uuid)
+  from public, anon, authenticated;
+grant execute on function public.lens_get_studio_gallery_actions(uuid)
+  to service_role;
