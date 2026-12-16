@@ -128,10 +128,14 @@ function GuestResultCard({
   asset,
   onDownload,
   onFavorite,
+  showFavorite = true,
+  label,
 }: {
   asset: GuestMatch;
   onDownload: () => void;
-  onFavorite: () => void;
+  onFavorite?: () => void;
+  showFavorite?: boolean;
+  label?: string;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -156,8 +160,8 @@ function GuestResultCard({
       </div>
       <div>
         <strong>{asset.name}</strong>
-        <span>Possible match · {asset.distance.toFixed(3)}</span>
-        <button onClick={onFavorite} className={asset.favorited ? 'is-selected' : ''}><Heart size={13} fill={asset.favorited ? 'currentColor' : 'none'} /> {asset.favorited ? 'Favourited' : 'Add favourite'}</button>
+        <span>{label ?? ('Possible match · ' + asset.distance.toFixed(3))}</span>
+        {showFavorite && onFavorite && <button onClick={onFavorite} className={asset.favorited ? 'is-selected' : ''}><Heart size={13} fill={asset.favorited ? 'currentColor' : 'none'} /> {asset.favorited ? 'Favourited' : 'Add favourite'}</button>}
         {asset.download_allowed && <button onClick={() => void download()} disabled={downloading}><Download size={13} /> {downloading ? 'Preparing…' : 'Download watermarked preview'}</button>}
         {error && <small className="guest-error">{error}</small>}
       </div>
@@ -193,6 +197,13 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
+  const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
+    ...asset,
+    distance: 0,
+    download_allowed: Boolean(permissions.download_allowed),
+    screenshot_watermark: Boolean(permissions.screenshot_watermark),
+    favorited: false,
+  }));
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
     mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
@@ -402,8 +413,20 @@ export default function GuestGalleryPage(props: Props) {
   };
 
   const download = async (asset: GuestMatch) => {
-    if (!asset.download_allowed) return;
+    if (!asset.download_allowed || !supabase || !individualToken || !sessionId) return;
     await downloadWithWatermark(asset.preview_url, asset.name);
+    const { data, error: activityError } = await supabase.functions.invoke('gallery-access', {
+      body: {
+        action: 'guest-download',
+        token: individualToken,
+        session_id: sessionId,
+        notice_version: CONSENT_NOTICE_VERSION,
+        media_asset_id: asset.id,
+      },
+    });
+    if (activityError || data?.error) {
+      throw new Error(data?.error || activityError?.message || 'The photo downloaded, but the studio activity log could not be updated.');
+    }
   };
 
   if (loading) {
@@ -443,7 +466,7 @@ export default function GuestGalleryPage(props: Props) {
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotos.map((asset) => <article className="guest-result-card" key={asset.id}><img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} /><div><strong>{asset.name}</strong><span>Shared by FRAMVIX Studio</span></div></article>)}</div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
               </section>
             )}
             {permissions.access_mode === 'selected-folders' ? (
