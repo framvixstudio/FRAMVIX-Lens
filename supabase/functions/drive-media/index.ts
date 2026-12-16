@@ -226,7 +226,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     studioRequest = true;
   }
 
-  const isLogo = logoRequested && studioRequest === false;
+  const isLogo = logoRequested;
   let fileId = '';
   let fileName = '';
   let mimeType = '';
