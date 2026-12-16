@@ -19,6 +19,7 @@ Both migrations have been applied successfully to the new Lens project and verif
 
 1. supabase/migrations/20261215213152_initial_lens_schema.sql
 2. supabase/migrations/20261215213351_harden_rls_and_api.sql
+3. supabase/migrations/20261216034253_secure_gallery_access.sql
 
 Use these exact timestamps in future CLI migration history. They match the version values recorded by Supabase.
 
@@ -113,7 +114,7 @@ Drive OAuth refresh tokens and the Supabase service-role key must remain server-
 
 The `feature/secure-gallery-access` branch now contains the first `gallery-access` Edge Function and a versioned migration for service-role-only RPCs. The function supports authenticated owner/admin link creation and revocation, hashed bearer-token resolution, and short-lived signed URLs for private client photo previews. The raw token is returned only at creation time; Postgres stores its SHA-256 digest. Guest discovery resolves the event and permissions but intentionally does not return the full gallery. Guest selfie search will require separate registration and explicit consent.
 
-**Not active yet:** the migration has not been applied to the production database, the Edge Function has not been deployed, and the frontend Share/Client Gallery components do not call this endpoint yet. Do not send current preview links to clients.
+**Production backend status:** migration `20261216034253_secure_gallery_access` is applied to the Lens database and the `gallery-access` Edge Function is deployed (ACTIVE). The function's platform JWT gate is disabled so `@supabase/server` can validate both user JWT and publishable-key calls inside the handler. Studio create/revoke actions still require a verified signed-in user; public resolution requires the Lens publishable key plus a valid bearer token. The frontend Share/Client Gallery components do not call this endpoint yet. Do not send existing local preview links to clients.
 
 Remaining production functions/workflows:
 
