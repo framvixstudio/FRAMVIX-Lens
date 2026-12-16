@@ -6,6 +6,7 @@ import {
   isUuid,
 } from './helpers.ts';
 
+const SIGNED_URL_TTL_SECONDS = 300;
 const MAX_GALLERY_ITEMS = 500;
 const FACE_MODEL_NAME = 'vladmandic-face-api';
 const FACE_MODEL_VERSION = '1.7.15';
@@ -65,6 +66,14 @@ type SupabaseAdminClient = {
   from(table: 'event_folders'): GalleryQuery<GalleryFolderRow>;
   from(table: 'client_selections'): GalleryQuery<ClientStateRow>;
   from(table: 'client_favorites'): GalleryQuery<ClientStateRow>;
+  storage: {
+    from(bucket: string): {
+      createSignedUrls(paths: string[], expiresIn: number): PromiseLike<SupabaseResult<Array<{
+        path?: string | null;
+        signedUrl?: string | null;
+      }>>>;
+    };
+  };
 };
 type EdgeContext = {
   authMode: string;
@@ -79,7 +88,10 @@ type GalleryMediaRow = {
   mime_type: string;
   media_type: 'photo' | 'video';
   folder_id: string | null;
-  drive_file_id: string | null;
+  preview_bucket: string | null;
+  preview_path: string | null;
+  thumbnail_bucket: string | null;
+  thumbnail_path: string | null;
   width: number | null;
   height: number | null;
   sort_order: number;
@@ -93,7 +105,10 @@ type PreviewRow = {
   width: number | null;
   height: number | null;
   distance: number;
-  drive_file_id: string;
+  preview_bucket: string;
+  preview_path: string;
+  thumbnail_bucket: string | null;
+  thumbnail_path: string | null;
   download_allowed: boolean;
   screenshot_watermark: boolean;
   favorited?: boolean;
@@ -124,6 +139,11 @@ function isShortString(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
 }
 
+function isSafePreviewPath(ownerId: string, path: unknown): path is string {
+  if (typeof path !== 'string' || !path.startsWith(ownerId + '/')) return false;
+  const parts = path.split('/');
+  return parts.length >= 3 && parts.every((part) => part.length > 0 && part !== '.' && part !== '..');
+}
 
 function mapRpcError(error: SupabaseError): { status: number; message: string } {
   if (error?.code === '42501') {
@@ -139,6 +159,54 @@ function mapRpcError(error: SupabaseError): { status: number; message: string } 
   return { status: 500, message: 'The gallery access service could not complete the request.' };
 }
 
+async function signPreviewRows(
+  admin: SupabaseAdminClient,
+  ownerId: string,
+  rows: PreviewRow[],
+): Promise<Array<Record<string, unknown>>> {
+  const validRows = rows.filter((row) =>
+    row.preview_bucket === 'lens-previews' &&
+    isSafePreviewPath(ownerId, row.preview_path) &&
+    (row.thumbnail_bucket === null || row.thumbnail_bucket === 'lens-previews') &&
+    (row.thumbnail_path === null || isSafePreviewPath(ownerId, row.thumbnail_path))
+  );
+
+  const paths = [...new Set(validRows.flatMap((row) => [
+    row.preview_path,
+    ...(row.thumbnail_bucket === 'lens-previews' && row.thumbnail_path ? [row.thumbnail_path] : []),
+  ]))];
+
+  const signedUrlByPath = new Map<string, string>();
+  for (let offset = 0; offset < paths.length; offset += 100) {
+    const batch = paths.slice(offset, offset + 100);
+    const { data, error } = await admin.storage.from('lens-previews').createSignedUrls(batch, SIGNED_URL_TTL_SECONDS);
+    if (error) throw new Error('Private photo previews could not be prepared.');
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
+    }
+  }
+
+  return validRows.flatMap((row) => {
+    const previewUrl = signedUrlByPath.get(row.preview_path);
+    if (!previewUrl) return [];
+    const thumbnailUrl = row.thumbnail_path
+      ? signedUrlByPath.get(row.thumbnail_path) ?? previewUrl
+      : previewUrl;
+    return [{
+      id: row.media_asset_id,
+      name: row.name,
+      mime_type: row.mime_type,
+      width: row.width,
+      height: row.height,
+      distance: row.distance,
+      preview_url: previewUrl,
+      thumbnail_url: thumbnailUrl,
+      download_allowed: row.download_allowed,
+      screenshot_watermark: row.screenshot_watermark,
+      favorited: Boolean(row.favorited),
+    }];
+  });
+}
 
 async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to create gallery links.' }, 401);
@@ -223,6 +291,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
   const { data: resolved, error: resolveError } = await admin.rpc('lens_resolve_gallery_access_token', {
     p_token_hash: tokenHash,
   });
+
   if (resolveError) {
     console.error('gallery-access resolve failed:', resolveError.code ?? 'unknown');
     return jsonResponse({ error: 'The gallery could not be loaded right now.' }, 500);
@@ -247,36 +316,59 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
 
   let folders: Array<{ id: string; name: string; color: string; sort_order: number }> = [];
   let media: Array<Record<string, unknown>> = [];
+  let driveOnlyMediaCount = 0;
   const permissions = access.permissions ?? {};
   const shouldListPhotos = access.access_type === 'client' ||
     (access.access_type === 'individual' &&
       permissions.all_photos_allowed === true &&
       permissions.access_mode === 'all-photos');
 
-  // Event-level guest links only resolve event settings. Registered individual guests
-  // receive media only if all-photo access is explicitly granted.
+  // Event-level guest links resolve to event settings only. Individual guest tokens
+  // receive photos only when their explicit event permission allows it.
   if (shouldListPhotos) {
     const { data: rows, error: mediaError } = await admin
       .from('media_assets')
-      .select('id,file_name,mime_type,media_type,folder_id,drive_file_id,width,height,sort_order,uploaded_at')
+      .select('id,file_name,mime_type,media_type,folder_id,preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,width,height,sort_order,uploaded_at')
       .eq('owner_id', access.owner_id)
       .eq('event_id', access.event_id)
       .eq('media_type', 'photo')
-      .eq('storage_provider', 'google_drive')
       .eq('is_hidden', false)
-      .not('drive_file_id', 'is', null)
+      .not('preview_path', 'is', null)
       .order('sort_order', { ascending: true })
       .order('uploaded_at', { ascending: true })
       .limit(MAX_GALLERY_ITEMS);
 
     if (mediaError) {
-      console.error('gallery-access Drive media lookup failed:', mediaError.code ?? 'unknown');
+      console.error('gallery-access media lookup failed:', mediaError.code ?? 'unknown');
       return jsonResponse({ error: 'The gallery photos could not be loaded right now.' }, 500);
     }
 
     const validRows = (rows ?? []).filter((row: GalleryMediaRow) =>
-      typeof row.drive_file_id === 'string' && row.drive_file_id.length >= 10
+      row.preview_bucket === 'lens-previews' &&
+      isSafePreviewPath(access.owner_id!, row.preview_path)
     ) as GalleryMediaRow[];
+
+    const signedUrlByPath = new Map<string, string>();
+    const allPaths = [...new Set(validRows.flatMap((row) => [
+      row.preview_path!,
+      ...(row.thumbnail_bucket === 'lens-previews' && row.thumbnail_path && isSafePreviewPath(access.owner_id!, row.thumbnail_path)
+        ? [row.thumbnail_path]
+        : []),
+    ]))];
+
+    for (let offset = 0; offset < allPaths.length; offset += 100) {
+      const batch = allPaths.slice(offset, offset + 100);
+      const { data: signed, error: signedError } = await admin.storage
+        .from('lens-previews')
+        .createSignedUrls(batch, SIGNED_URL_TTL_SECONDS);
+      if (signedError) {
+        console.error('gallery-access signing failed:', signedError.name ?? 'unknown');
+        return jsonResponse({ error: 'The gallery photos could not be prepared right now.' }, 500);
+      }
+      for (const item of signed ?? []) {
+        if (item.path && item.signedUrl) signedUrlByPath.set(item.path, item.signedUrl);
+      }
+    }
 
     let selectedIds = new Set<string>();
     let favoriteIds = new Set<string>();
@@ -292,19 +384,28 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
       favoriteIds = new Set((favoriteResult.data ?? []).map((item) => item.media_asset_id));
     }
 
-    media = validRows.map((row) => ({
-      id: row.id,
-      name: row.file_name,
-      mime_type: row.mime_type,
-      media_type: row.media_type,
-      folder_id: row.folder_id,
-      width: row.width,
-      height: row.height,
-      sort_order: row.sort_order,
-      uploaded_at: row.uploaded_at,
-      client_selected: selectedIds.has(row.id),
-      client_favorited: favoriteIds.has(row.id),
-    }));
+    media = validRows.flatMap((row) => {
+      const previewUrl = signedUrlByPath.get(row.preview_path!);
+      if (!previewUrl) return [];
+      const thumbnailUrl = row.thumbnail_bucket === 'lens-previews' && row.thumbnail_path
+        ? signedUrlByPath.get(row.thumbnail_path) ?? previewUrl
+        : previewUrl;
+      return [{
+        id: row.id,
+        name: row.file_name,
+        mime_type: row.mime_type,
+        media_type: row.media_type,
+        folder_id: row.folder_id,
+        width: row.width,
+        height: row.height,
+        sort_order: row.sort_order,
+        uploaded_at: row.uploaded_at,
+        preview_url: previewUrl,
+        thumbnail_url: thumbnailUrl,
+        client_selected: selectedIds.has(row.id),
+        client_favorited: favoriteIds.has(row.id),
+      }];
+    });
 
     if (access.access_type === 'client') {
       const { data: folderRows, error: folderError } = await admin
@@ -318,7 +419,26 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
         return jsonResponse({ error: 'The gallery folders could not be loaded right now.' }, 500);
       }
       folders = folderRows ?? [];
+
+      // Drive originals are intentionally not proxied through an unconfigured public endpoint.
+      // Report their count rather than exposing a Drive URL or silently pretending the gallery is complete.
     }
+
+    // Count only Drive-backed media which still lacks a shareable private preview.
+    const { data: driveOnlyRows, error: driveOnlyError } = await admin
+      .from('media_assets')
+      .select('id')
+      .eq('owner_id', access.owner_id)
+      .eq('event_id', access.event_id)
+      .eq('storage_provider', 'google_drive')
+      .not('drive_file_id', 'is', null)
+      .is('preview_path', null)
+      .limit(MAX_GALLERY_ITEMS);
+    if (driveOnlyError) {
+      console.error('gallery-access Drive count failed:', driveOnlyError.code ?? 'unknown');
+      return jsonResponse({ error: 'The gallery media status could not be loaded.' }, 500);
+    }
+    driveOnlyMediaCount = driveOnlyRows?.length ?? 0;
   }
 
   return jsonResponse({
@@ -328,9 +448,9 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
     permissions,
     folders,
     media,
-    drive_only_media_count: 0,
+    drive_only_media_count: driveOnlyMediaCount,
+    signed_url_ttl_seconds: SIGNED_URL_TTL_SECONDS,
     truncated: media.length >= MAX_GALLERY_ITEMS,
-    media_source: 'google_drive',
   });
 }
 
@@ -412,7 +532,7 @@ async function handleGuestSearch(body: RequestBody, ctx: EdgeContext) {
     hashGalleryToken(body.session_id),
   ]);
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
-  const { data, error } = await admin.rpc('lens_search_guest_faces_drive_native', {
+  const { data, error } = await admin.rpc('lens_search_guest_faces', {
     p_token_hash: tokenHash,
     p_session_hash: sessionHash,
     p_notice_version: noticeVersion,
@@ -436,19 +556,7 @@ async function handleGuestSearch(body: RequestBody, ctx: EdgeContext) {
     return jsonResponse({ error: 'This guest link is unavailable.' }, 404);
   }
 
-  const matches = rawRows
-    .filter((row) => typeof row.drive_file_id === 'string' && row.drive_file_id.length >= 10)
-    .map((row) => ({
-      id: row.media_asset_id,
-      name: row.name,
-      mime_type: row.mime_type,
-      width: row.width,
-      height: row.height,
-      distance: row.distance,
-      download_allowed: row.download_allowed,
-      screenshot_watermark: row.screenshot_watermark,
-      favorited: Boolean(row.favorited),
-    }));
+  const matches = await signPreviewRows(admin, access.owner_id, rawRows);
   return jsonResponse({
     matches,
     match_count: matches.length,
