@@ -7,6 +7,7 @@ import {
   type GalleryDesign,
   type LensActivity,
   type DriveFolderConnection,
+  type DriveDestination,
   type WatermarkSettings,
   type LensEvent,
   type MediaAsset,
@@ -79,6 +80,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
     custom_settings: {
       watermark: event.watermark ? event.watermark as unknown as Json : null,
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
+      driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
     },
     cover_media_id: null, // Media IDs remain local until the private preview upload pipeline is connected.
     gallery_views: event.galleryViews ?? 0,
@@ -227,6 +229,7 @@ function mapEventFromRow(
   const customSettings = row.custom_settings as unknown as {
     watermark?: Partial<WatermarkSettings>;
     driveFolder?: DriveFolderConnection;
+    driveDestination?: DriveDestination;
   };
   const settings: LensEvent['settings'] = {
     published: row.published,
@@ -267,6 +270,7 @@ function mapEventFromRow(
     activityLog,
     watermark: customSettings?.watermark,
     driveFolder: customSettings?.driveFolder,
+    driveDestination: customSettings?.driveDestination,
     galleryViews: row.gallery_views,
     guestSearches: row.guest_searches,
     downloadCount: row.download_count,
@@ -382,6 +386,8 @@ export async function uploadPhotoPreviewToCloud(
       height: bitmap.height,
       checksum_sha256: await sha256Hex(asset.blob),
       storage_provider: 'supabase',
+      drive_file_id: asset.driveFileId ?? null,
+      drive_original_path: asset.driveOriginalPath ?? null,
       preview_bucket: 'lens-previews',
       preview_path: previewPath,
       thumbnail_bucket: 'lens-previews',
@@ -436,6 +442,8 @@ export async function loadCloudMedia(ownerId: string, existingIds: Set<string>):
       folderId: row.folder_id ?? undefined,
       isHidden: row.is_hidden,
       faceDescriptors: [],
+      driveFileId: row.drive_file_id ?? undefined,
+      driveOriginalPath: row.drive_original_path ?? undefined,
       blob,
     };
   }));
@@ -449,12 +457,54 @@ export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsse
     .update({
       folder_id: asset.folderId && isDatabaseUuid(asset.folderId) ? asset.folderId : null,
       is_hidden: Boolean(asset.isHidden),
+      drive_file_id: asset.driveFileId ?? null,
+      drive_original_path: asset.driveOriginalPath ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('owner_id', ownerId)
     .eq('event_id', asset.eventId)
+    .eq('id', asset.id);
+  if (error) throw error;
+}
+
+/** Persist the original Drive object reference, including video records with no web preview yet. */
+export async function saveDriveOriginalReference(ownerId: string, asset: MediaAsset) {
+  if (!supabase || !asset.driveFileId || !isDatabaseUuid(ownerId) || !isDatabaseUuid(asset.eventId) || !isDatabaseUuid(asset.id)) return;
+  const reference = {
+    drive_file_id: asset.driveFileId,
+    drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
+    updated_at: new Date().toISOString(),
+  };
+  const updated = await supabase
+    .from('media_assets')
+    .update(reference)
+    .eq('owner_id', ownerId)
+    .eq('event_id', asset.eventId)
     .eq('id', asset.id)
-    .eq('storage_provider', 'supabase');
+    .select('id')
+    .maybeSingle();
+  if (updated.error) throw updated.error;
+  if (updated.data) return;
+
+  const row: MediaInsert = {
+    id: asset.id,
+    owner_id: ownerId,
+    event_id: asset.eventId,
+    folder_id: asset.folderId && isDatabaseUuid(asset.folderId) ? asset.folderId : null,
+    file_name: asset.name,
+    mime_type: asset.mimeType,
+    media_type: asset.mimeType.startsWith('video/') ? 'video' : 'photo',
+    file_size_bytes: asset.size,
+    storage_provider: 'google_drive',
+    drive_file_id: asset.driveFileId,
+    drive_original_path: reference.drive_original_path,
+    processing_status: 'uploaded',
+    uploaded_by: ownerId,
+    uploaded_at: asset.createdAt,
+    created_at: asset.createdAt,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from('media_assets').upsert(row, { onConflict: 'id' });
   if (error) throw error;
 }
 
