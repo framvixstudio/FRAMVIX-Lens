@@ -454,7 +454,7 @@ export default function GuestGalleryPage(props: Props) {
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
               </section>
             )}
             {permissions.access_mode === 'selected-folders' ? (
