@@ -79,14 +79,6 @@ type GuestMatch = GuestMedia & {
   favorited?: boolean;
 };
 
-type SearchResponse = {
-  matches: GuestMatch[];
-  match_count: number;
-  permissions: GuestResponse['permissions'];
-  selfie_received: false;
-  selfie_stored: false;
-};
-
 function sessionKey(eventToken: string) {
   return 'framvix-lens:guest-session:' + eventToken;
 }
@@ -201,13 +193,11 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
-  const canDownload = Boolean(permissions.download_allowed);
-
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
     mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
     email: Boolean(event?.guest_registration_required && event?.guest_require_email),
-  }), [event?.guest_require_name, event?.guest_require_phone, event?.guest_require_email]);
+  }), [event?.guest_registration_required, event?.guest_require_name, event?.guest_require_phone, event?.guest_require_email]);
 
   useEffect(() => {
     let active = true;
