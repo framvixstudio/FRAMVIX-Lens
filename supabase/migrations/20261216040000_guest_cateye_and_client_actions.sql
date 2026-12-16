@@ -926,13 +926,6 @@ begin
     raise exception 'This client gallery is unavailable' using errcode = 'P0002';
   end if;
 
-  if p_selected = false then
-    delete from public.client_selections
-     where access_token_id = v_token_id
-       and media_asset_id = p_media_asset_id;
-    return pg_catalog.jsonb_build_object('selected', false, 'selection_phase', v_selection_phase);
-  end if;
-
   if v_selection_phase = 'locked' then
     raise exception 'Final photo selection is locked by the studio' using errcode = '42501';
   end if;
@@ -943,6 +936,16 @@ begin
 
   if v_selection_deadline is not null and v_selection_deadline < pg_catalog.clock_timestamp() then
     raise exception 'The photo-selection deadline has passed' using errcode = '42501';
+  end if;
+
+  if p_selected = false then
+    delete from public.client_selections
+     where access_token_id = v_token_id
+       and media_asset_id = p_media_asset_id;
+    insert into public.activity_events(owner_id,event_id,actor_label,action,details,metadata)
+    values(v_owner_id,v_event_id,'Client','client_photo_deselected','Client removed a photo from final delivery',
+      pg_catalog.jsonb_build_object('media_asset_id',p_media_asset_id));
+    return pg_catalog.jsonb_build_object('selected',false,'selection_phase',v_selection_phase);
   end if;
 
   if not exists (
