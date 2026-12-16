@@ -117,10 +117,12 @@ type CloudGalleryResponse = {
 function CloudClientGallery({
   gallery,
   token,
+  passwordSession,
   onRefresh,
 }: {
   gallery: CloudGalleryResponse;
   token: string;
+  passwordSession?: string;
   onRefresh: () => void;
 }) {
   const [folderFilter, setFolderFilter] = useState('all');
@@ -147,9 +149,9 @@ function CloudClientGallery({
   useEffect(() => {
     if (!supabase) return;
     void supabase.functions.invoke('gallery-access-drive', {
-      body: { action: 'record-client-activity', token, activity: 'gallery_view' },
+      body: { action: 'record-client-activity', token, activity: 'gallery_view', ...(passwordSession ? { password_session: passwordSession } : {}) },
     });
-  }, [token]);
+  }, [token, passwordSession]);
 
   const coverTitle = String(design.coverTitle ?? gallery.event.client_name ?? gallery.event.title);
   const welcome = String(design.welcomeMessage ?? gallery.event.welcome_message ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
@@ -166,8 +168,8 @@ function CloudClientGallery({
     setActionError('');
     try {
       const body = action === 'favorite'
-        ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value }
-        : { action: 'client-selection', token, media_asset_id: asset.id, selected: value };
+        ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value, ...(passwordSession ? { password_session: passwordSession } : {}) }
+        : { action: 'client-selection', token, media_asset_id: asset.id, selected: value, ...(passwordSession ? { password_session: passwordSession } : {}) };
       const { data, error } = await supabase.functions.invoke('gallery-access-drive', { body });
       if (error || data?.error) throw new Error(data?.error || error?.message || 'Could not save this gallery choice.');
       const next = mediaItems.map((item) => item.id !== asset.id ? item : action === 'favorite'
@@ -189,8 +191,8 @@ function CloudClientGallery({
     setBusyPhoto(asset.id);
     setActionError('');
     try {
-      const source = await fetchDriveMediaBlob(token, asset.id, 'download');
-      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark') : null;
+      const source = await fetchDriveMediaBlob(token, asset.id, 'download', { passwordSession });
+      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark', { passwordSession }) : null;
       const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
@@ -211,8 +213,8 @@ function CloudClientGallery({
         <section className="client-cover">
           {cover ? (
             <div className="client-cover-image">
-              <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
-              {showWatermark && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+              <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
+              {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
@@ -310,8 +312,11 @@ function CloudClientGallery({
 export default function ClientGalleryPage({ events, media, onFavorite, onSelect, onView, onDownload }: Props) {
   const { token = '' } = useParams();
   const [cloudGallery, setCloudGallery] = useState<CloudGalleryResponse | null>(null);
-  const [cloudState, setCloudState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [cloudState, setCloudState] = useState<'loading' | 'password' | 'ready' | 'unavailable'>('loading');
   const [cloudRefresh, setCloudRefresh] = useState(0);
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [passwordSession, setPasswordSession] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const secureTokenFormat = /^[A-Za-z0-9_-]{43}$/.test(token);
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'favourites' | 'selected'>('all');
   const [folderFilter, setFolderFilter] = useState('all');
@@ -347,13 +352,26 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
     }
     setCloudState('loading');
     setCloudGallery(null);
-    supabase.functions.invoke('gallery-access-drive', { body: { action: 'resolve', token } })
+    setPasswordError('');
+    supabase.functions.invoke('gallery-access-drive', {
+      body: {
+        action: 'resolve',
+        token,
+        ...(passwordDraft ? { password: passwordDraft } : {}),
+      },
+    })
       .then(({ data, error }) => {
         if (!alive) return;
+        if (data?.requires_password) {
+          setPasswordError(String(data.error || 'Enter the gallery password to continue.'));
+          setCloudState('password');
+          return;
+        }
         if (error || !data?.event || data.access_type !== 'client' || !Array.isArray(data.media)) {
           setCloudState('unavailable');
           return;
         }
+        if (typeof data.password_session === 'string') setPasswordSession(data.password_session);
         setCloudGallery(data as CloudGalleryResponse);
         setCloudState('ready');
       })
@@ -388,7 +406,24 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }, [activePhoto, visible]);
 
   if (cloudGallery) {
-    return <CloudClientGallery gallery={cloudGallery} token={token} onRefresh={() => setCloudRefresh((value) => value + 1)} />;
+    return <CloudClientGallery gallery={cloudGallery} token={token} passwordSession={passwordSession} onRefresh={() => setCloudRefresh((value) => value + 1)} />;
+  }
+
+  if (supabase && secureTokenFormat && cloudState === 'password') {
+    return (
+      <div className="client-gallery-shell client-link-unavailable">
+        <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
+        <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setPasswordError(''); setCloudRefresh((value) => value + 1); }}>
+          <span><LockKeyhole size={25} /></span>
+          <div className="eyebrow">PASSWORD-PROTECTED GALLERY</div>
+          <h1>This collection is private.</h1>
+          <p>Enter the password shared by FRAMVIX Studio to view this gallery.</p>
+          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => setPasswordDraft(change.target.value)} placeholder="Gallery password" required />
+          {passwordError && <small role="alert">{passwordError}</small>}
+          <button className="btn-primary" type="submit" disabled={passwordDraft.length < 8}>Unlock gallery <ArrowRight size={14} /></button>
+        </form>
+      </div>
+    );
   }
 
   if (supabase && secureTokenFormat && cloudState === 'loading') {
