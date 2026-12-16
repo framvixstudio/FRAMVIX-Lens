@@ -181,7 +181,6 @@ export default function GuestGalleryPage(props: Props) {
   const event = guestAccess?.event ?? eventTokenResponse?.event;
   const permissions = guestAccess?.permissions ?? {};
   const needsRegistration = !individualToken || !guestAccess || guestAccess.access_type !== 'individual';
-  const coverPhoto = allPhotosPlaceholder;
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
