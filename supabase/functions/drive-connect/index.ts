@@ -51,15 +51,32 @@ function getAdminClient() {
   if (!env('SUPABASE_URL') || !key) throw new Error('Supabase server credentials are unavailable.');
   return createClient(env('SUPABASE_URL'), key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
 function callbackPage(title: string, message: string, ok: boolean) {
   const appUrl = env('LENS_APP_URL');
-  const link = appUrl ? '<p><a href="' + appUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">Return to FRAMVIX Lens</a></p>' : '';
+  let link = '';
+  if (appUrl) {
+    try {
+      const destination = new URL(appUrl);
+      if (destination.protocol === 'https:' || destination.hostname === 'localhost') {
+        link = '<p><a href="' + escapeHtml(destination.toString()) + '">Return to FRAMVIX Lens</a></p>';
+      }
+    } catch { /* do not render an invalid return URL */ }
+  }
   const colour = ok ? '#247a4a' : '#b54747';
   const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
-    title + '</title><body style="font-family:Inter,system-ui,sans-serif;background:#f6f4ef;color:#24221f;display:grid;min-height:100vh;place-items:center;margin:0"><main style="max-width:520px;margin:24px;padding:36px;border-radius:22px;background:white;box-shadow:0 18px 60px #0001"><div style="font-size:12px;letter-spacing:.18em;color:#9a764e;font-weight:700">FRAMVIX LENS</div><h1>' +
-    title + '</h1><p style="line-height:1.7">' + message + '</p><strong style="color:' + colour + '">' +
+    escapeHtml(title) + '</title><body style="font-family:Inter,system-ui,sans-serif;background:#f6f4ef;color:#24221f;display:grid;min-height:100vh;place-items:center;margin:0"><main style="max-width:520px;margin:24px;padding:36px;border-radius:22px;background:white;box-shadow:0 18px 60px #0001"><div style="font-size:12px;letter-spacing:.18em;color:#9a764e;font-weight:700">FRAMVIX LENS</div><h1>' +
+    escapeHtml(title) + '</h1><p style="line-height:1.7">' + escapeHtml(message) + '</p><strong style="color:' + colour + '">' +
     (ok ? 'DRIVE CONNECTION COMPLETE' : 'CONNECTION NEEDS ATTENTION') + '</strong>' + link + '</main></body></html>';
-  return new Response(html, { status: ok ? 200 : 400, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+  return new Response(html, { status: ok ? 200 : 400, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 async function handleCallback(req: Request) {
   const url = new URL(req.url);
