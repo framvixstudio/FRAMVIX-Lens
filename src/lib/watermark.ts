@@ -30,5 +30,6 @@ export async function downloadWatermarkedAsset(
   const configuration = { ...DEFAULT_WATERMARK_SETTINGS, ...settings };
   const result = await createDeliveryBlob(asset.blob, logo ?? null, configuration);
   const baseName = asset.name.replace(/\.[^.]+$/, '') || 'FRAMVIX-Lens-media';
-  triggerBlobDownload(result.blob, baseName + (configuration.enabled ? '-watermarked.' : '.') + result.extension);
+  const suffix = configuration.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.';
+  triggerBlobDownload(result.blob, baseName + suffix + result.extension);
 }
