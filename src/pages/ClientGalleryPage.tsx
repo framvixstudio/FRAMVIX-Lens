@@ -459,7 +459,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} watermark={settings.screenshotWatermark} />)}</div>
+            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} />)}</div>
           )}
         </section>
 
