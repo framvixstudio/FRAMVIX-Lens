@@ -1,0 +1,280 @@
+import { withSupabase } from '@supabase/server';
+
+type Context = {
+  authMode: string;
+  userClaims?: { id?: unknown } | null;
+  jwtClaims?: { sub?: unknown } | null;
+  supabaseAdmin: unknown;
+};
+type SupabaseError = { message?: string; code?: string } | null;
+type SupabaseResult<T> = { data: T | null; error: SupabaseError };
+type Query<T> = PromiseLike<SupabaseResult<T>> & {
+  select(columns: string): Query<T>;
+  eq(column: string, value: unknown): Query<T>;
+  maybeSingle(): Promise<SupabaseResult<T>>;
+};
+type MediaRow = {
+  id: string;
+  owner_id: string;
+  event_id: string;
+  file_name: string;
+  mime_type: string;
+  media_type: 'photo' | 'video';
+  file_size_bytes: number;
+  drive_file_id: string | null;
+  storage_provider: string;
+  is_hidden: boolean;
+};
+type AdminClient = {
+  rpc(name: string, args: Record<string, unknown>): Promise<SupabaseResult<unknown>>;
+  from(table: 'media_assets'): Query<MediaRow>;
+};
+type Access = {
+  owner_id?: string;
+  event_id?: string;
+  access_type?: string;
+  guest_access_id?: string | null;
+  event?: Record<string, unknown>;
+  permissions?: Record<string, unknown>;
+};
+type RequestBody = {
+  action?: unknown;
+  token?: unknown;
+  owner_id?: unknown;
+  event_id?: unknown;
+  media_asset_id?: unknown;
+  variant?: unknown;
+  session_id?: unknown;
+  notice_version?: unknown;
+};
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Max-Age': '86400',
+  'Vary': 'Origin',
+};
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
+
+function json(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+function isUuid(value: unknown): value is string { return typeof value === 'string' && UUID_PATTERN.test(value); }
+function env(name: string) { return Deno.env.get(name)?.trim() ?? ''; }
+function getActorId(ctx: Context) {
+  const id = ctx.userClaims?.id ?? ctx.jwtClaims?.sub;
+  return typeof id === 'string' && isUuid(id) ? id : null;
+}
+async function sha256(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+async function accessForToken(admin: AdminClient, token: string): Promise<Access | null> {
+  if (!TOKEN_PATTERN.test(token)) return null;
+  const { data, error } = await admin.rpc('lens_resolve_gallery_access_token', { p_token_hash: await sha256(token) });
+  if (error || !data || typeof data !== 'object' || Array.isArray(data)) return null;
+  return data as Access;
+}
+async function getDriveAccessToken(admin: AdminClient, ownerId: string) {
+  const { data: refreshToken, error } = await admin.rpc('lens_get_drive_refresh_token', { p_owner_id: ownerId });
+  if (error || typeof refreshToken !== 'string' || refreshToken.length < 20) {
+    throw new Error('This studio has not connected its Google Drive account yet.');
+  }
+  const clientId = env('GOOGLE_CLIENT_ID');
+  const clientSecret = env('GOOGLE_CLIENT_SECRET');
+  if (!clientId || !clientSecret) throw new Error('Google Drive server credentials are not configured.');
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
+  });
+  const payload = await response.json() as { access_token?: string; error?: string; error_description?: string };
+  if (!response.ok || !payload.access_token) {
+    console.error('Google Drive token refresh failed:', payload.error ?? response.status);
+    throw new Error('Google Drive access needs reconnecting from Studio Settings.');
+  }
+  return payload.access_token;
+}
+
+function safeFilename(value: string) {
+  return value.replace(/[\r\n"]/g, '_').slice(0, 180) || 'FRAMVIX-Lens-media';
+}
+
+async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal) {
+  if (variant === 'thumbnail') {
+    const metadataUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
+      '?supportsAllDrives=true&fields=id,mimeType,thumbnailLink,capabilities(canDownload)';
+    const metadataResponse = await fetch(metadataUrl, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
+    if (metadataResponse.ok) {
+      const metadata = await metadataResponse.json() as { thumbnailLink?: string; capabilities?: { canDownload?: boolean } };
+      if (metadata.capabilities?.canDownload === false) throw new Error('The studio does not allow this photo to be downloaded.');
+      if (metadata.thumbnailLink) {
+        const thumb = await fetch(metadata.thumbnailLink, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
+        if (thumb.ok) return thumb;
+      }
+    }
+    // Google may not generate a thumbnail for every supported file; fall back to the Drive original.
+  }
+
+  const contentUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
+    '?alt=media&supportsAllDrives=true';
+  const headers = new Headers({ Authorization: 'Bearer ' + accessToken });
+  return await fetch(contentUrl, { headers, signal });
+}
+
+async function mediaHandler(req: Request, ctx: Context) {
+  if (req.method !== 'POST') return json({ error: 'Use POST for private Drive media requests.' }, 405);
+  let body: RequestBody;
+  try { body = await req.json() as RequestBody; } catch { return json({ error: 'Request body must be valid JSON.' }, 400); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || body.action !== 'media') {
+    return json({ error: 'Unsupported Drive media action.' }, 400);
+  }
+
+  const variant = body.variant === 'thumbnail' || body.variant === 'download' ? body.variant : 'preview';
+  const admin = ctx.supabaseAdmin as AdminClient;
+  let ownerId = '';
+  let eventId = '';
+  let access: Access | null = null;
+  let studioRequest = false;
+  const token = typeof body.token === 'string' ? body.token : '';
+
+  if (token) {
+    access = await accessForToken(admin, token);
+    if (!access?.owner_id || !access.event_id || !access.access_type) {
+      return json({ error: 'This gallery link is unavailable.' }, 404);
+    }
+    ownerId = access.owner_id;
+    eventId = access.event_id;
+    const permissions = access.permissions ?? {};
+    if (access.access_type === 'guest') {
+      return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
+    }
+    if (access.access_type === 'individual') {
+      if (permissions.access_mode === 'selected-folders') {
+        return json({ error: 'This guest link has not been granted folder access.' }, 403);
+      }
+      if (permissions.access_mode !== 'all-photos' || permissions.all_photos_allowed !== true) {
+        if (!isUuid(body.media_asset_id) || typeof body.session_id !== 'string' || body.session_id.length > 128) {
+          return json({ error: 'A valid recent selfie match and guest session are required.' }, 403);
+        }
+        const { data: matched, error: matchError } = await admin.rpc('lens_validate_guest_match_preview', {
+          p_token_hash: await sha256(token),
+          p_session_hash: await sha256(body.session_id),
+          p_notice_version: typeof body.notice_version === 'string' ? body.notice_version : 'cateye-event-selfie-v1',
+          p_media_asset_id: body.media_asset_id,
+        });
+        if (matchError || matched !== true) return json({ error: 'This photo is not available in your recent, consented guest matches.' }, 403);
+      }
+    } else if (access.access_type !== 'client') {
+      return json({ error: 'This gallery access type cannot open media.' }, 403);
+    }
+    if (variant === 'download' && permissions.download_allowed !== true) {
+      return json({ error: 'Downloads are disabled for this gallery.' }, 403);
+    }
+    const downloadMode = String(access.event?.download_mode ?? 'free');
+    if (variant === 'download' && downloadMode === 'disabled') {
+      return json({ error: 'Downloads are disabled by the studio.' }, 403);
+    }
+  } else {
+    const actorId = getActorId(ctx);
+    if (ctx.authMode !== 'user' || !actorId || !isUuid(body.owner_id) || !isUuid(body.event_id)) {
+      return json({ error: 'Sign in to FRAMVIX Lens to preview studio Drive media.' }, 401);
+    }
+    const { data: allowed, error: permissionError } = await admin.rpc('lens_can_access_drive_media', {
+      p_owner_id: body.owner_id,
+      p_actor_id: actorId,
+    });
+    if (permissionError || allowed !== true) return json({ error: 'You cannot access this studio Drive media.' }, 403);
+    ownerId = body.owner_id;
+    eventId = body.event_id;
+    studioRequest = true;
+  }
+
+  const isLogo = body.media_asset_id === undefined && studioRequest === false;
+  let fileId = '';
+  let fileName = '';
+  let mimeType = '';
+  let isVideo = false;
+
+  if (isLogo) {
+    const watermark = access?.event?.watermark;
+    if (!watermark || typeof watermark !== 'object' || Array.isArray(watermark)) {
+      return json({ error: 'This event does not have a watermark logo configured.' }, 404);
+    }
+    const logoId = (watermark as Record<string, unknown>).logoDriveFileId;
+    if (typeof logoId !== 'string' || !logoId) return json({ error: 'This event does not have an uploaded watermark logo.' }, 404);
+    fileId = logoId;
+    fileName = 'framvix-watermark.png';
+    mimeType = 'image/png';
+  } else {
+    if (!isUuid(body.media_asset_id)) return json({ error: 'A valid media ID is required.' }, 400);
+    const { data: asset, error: mediaError } = await admin.from('media_assets')
+      .select('id,owner_id,event_id,file_name,mime_type,media_type,file_size_bytes,drive_file_id,storage_provider,is_hidden')
+      .eq('id', body.media_asset_id)
+      .eq('owner_id', ownerId)
+      .eq('event_id', eventId)
+      .maybeSingle();
+    if (mediaError || !asset || asset.is_hidden || asset.storage_provider !== 'google_drive' ||
+        !asset.drive_file_id || !['photo', 'video'].includes(asset.media_type)) {
+      return json({ error: 'This Drive photo or video is not available.' }, 404);
+    }
+    if (asset.file_size_bytes > MAX_MEDIA_BYTES) return json({ error: 'This file is too large for browser delivery. Contact the studio for a direct handover.' }, 413);
+    if (variant === 'download' && asset.media_type === 'video' && access?.access_type === 'individual') {
+      return json({ error: 'Guest video downloads are not enabled.' }, 403);
+    }
+    fileId = asset.drive_file_id;
+    fileName = asset.file_name;
+    mimeType = asset.mime_type;
+    isVideo = asset.media_type === 'video';
+  }
+
+  let accessToken: string;
+  try {
+    accessToken = await getDriveAccessToken(admin, ownerId);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Google Drive could not be reached.' }, 503);
+  }
+
+  try {
+    const upstream = await driveFetch(fileId, accessToken, variant, isVideo, req.signal);
+    if (!upstream.ok || !upstream.body) {
+      const status = upstream.status;
+      console.error('Drive content fetch failed:', status, upstream.statusText);
+      return json({ error: status === 404 ? 'The original file is missing from Google Drive.' : 'Google Drive could not return this media file.' }, status === 404 ? 404 : 502);
+    }
+    const contentType = upstream.headers.get('Content-Type') || mimeType || 'application/octet-stream';
+    const headers = new Headers(corsHeaders);
+    headers.set('Content-Type', contentType);
+    headers.set('Cache-Control', 'private, no-store, max-age=0');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Content-Disposition', variant === 'download'
+      ? "attachment; filename*=UTF-8''" + encodeURIComponent(safeFilename(fileName))
+      : "inline; filename*=UTF-8''" + encodeURIComponent(safeFilename(fileName)));
+    const contentLength = upstream.headers.get('Content-Length');
+    if (contentLength) headers.set('Content-Length', contentLength);
+    if (isVideo && upstream.headers.has('Accept-Ranges')) headers.set('Accept-Ranges', upstream.headers.get('Accept-Ranges')!);
+    return new Response(upstream.body, { status: 200, headers });
+  } catch (error) {
+    console.error('Drive media proxy failed:', error);
+    return json({ error: error instanceof Error ? error.message : 'Could not prepare the Drive media response.' }, 502);
+  }
+}
+
+const handler = withSupabase({ auth: ['user', 'publishable'] }, async (req, ctx) => await mediaHandler(req, ctx as Context));
+export default {
+  fetch: async (req: Request) => {
+    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+    return await handler(req);
+  },
+};
