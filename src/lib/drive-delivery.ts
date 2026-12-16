@@ -18,20 +18,35 @@ export async function fetchDriveMediaBlob(
     ...(options.sessionId ? { session_id: options.sessionId } : {}),
     ...(options.noticeVersion ? { notice_version: options.noticeVersion } : {}),
   };
-  const { data, error } = await supabase.functions.invoke('drive-media', { body });
-  if (error) {
-    const message = data && typeof data === 'object' && 'error' in data
-      ? String((data as { error: unknown }).error)
-      : error.message;
-    throw new Error(message || 'Google Drive could not return this photo.');
+  const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
+  const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!projectUrl || !publishableKey) throw new Error('Gallery services are not configured.');
+  const { data: sessionData } = await supabase.auth.getSession();
+  const headers = new Headers({
+    'apikey': publishableKey,
+    'Content-Type': 'application/json',
+  });
+  if (sessionData.session?.access_token) {
+    headers.set('Authorization', 'Bearer ' + sessionData.session.access_token);
   }
-  if (!(data instanceof Blob)) {
-    const message = data && typeof data === 'object' && 'error' in data
-      ? String((data as { error: unknown }).error)
-      : 'The Drive media response was not a file.';
+  const response = await fetch(projectUrl.replace(/\/$/, '') + '/functions/v1/drive-media', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    let message = 'Google Drive could not return this photo (' + response.status + ').';
+    try {
+      const payload = await response.json() as { error?: string };
+      if (payload.error) message = payload.error;
+    } catch { /* retain HTTP fallback */ }
     throw new Error(message);
   }
-  return data;
+  const contentType = response.headers.get('Content-Type') || '';
+  if (!contentType.startsWith('image/') && !contentType.startsWith('video/')) {
+    throw new Error('The Drive media response was not an image or video file.');
+  }
+  return await response.blob();
 }
 
 export async function createDeliveryBlob(
