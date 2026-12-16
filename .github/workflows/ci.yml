@@ -34,3 +34,21 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  edge-functions:
+    name: Edge Function typecheck and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Typecheck gallery access function
+        run: deno check --config supabase/functions/gallery-access/deno.json supabase/functions/gallery-access/index.ts
+
+      - name: Test gallery access helpers
+        run: deno test --config supabase/functions/gallery-access/deno.json supabase/functions/gallery-access/helpers.test.ts
