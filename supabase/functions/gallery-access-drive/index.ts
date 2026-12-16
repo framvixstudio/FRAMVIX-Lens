@@ -193,12 +193,14 @@ async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext): Prom
   if (body.password.length < 8 || body.password.length > 128 || !body.password.trim()) {
     return jsonResponse({ requires_password: true, error: 'Enter the gallery password (8–128 characters).' });
   }
+  const proofIterations = proof.iterations;
   if (typeof proof.salt !== 'string' || typeof proof.hash !== 'string' ||
-      !Number.isInteger(proof.iterations) || (proof.iterations ?? 0) < 100000 || (proof.iterations ?? 0) > 300000) {
+      typeof proofIterations !== 'number' || !Number.isInteger(proofIterations) ||
+      proofIterations < 100000 || proofIterations > 300000) {
     return jsonResponse({ error: 'The gallery password configuration is invalid. Contact the studio.' }, 503);
   }
 
-  const candidate = await deriveGalleryPasswordHash(body.password, proof.salt, proof.iterations);
+  const candidate = await deriveGalleryPasswordHash(body.password, proof.salt, proofIterations);
   if (!constantTimeStringEqual(candidate, proof.hash)) {
     return jsonResponse({ requires_password: true, error: 'That password did not match. Please try again.' });
   }
