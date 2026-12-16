@@ -7,6 +7,7 @@ import {
   CircleAlert,
   Download,
   Images,
+  Heart,
   LockKeyhole,
   ScanFace,
   ShieldCheck,
@@ -75,6 +76,7 @@ type GuestMatch = GuestMedia & {
   distance: number;
   download_allowed: boolean;
   screenshot_watermark: boolean;
+  favorited?: boolean;
 };
 
 type SearchResponse = {
@@ -133,9 +135,11 @@ async function downloadWithWatermark(url: string, fileName: string) {
 function GuestResultCard({
   asset,
   onDownload,
+  onFavorite,
 }: {
   asset: GuestMatch;
   onDownload: () => void;
+  onFavorite: () => void;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -161,6 +165,7 @@ function GuestResultCard({
       <div>
         <strong>{asset.name}</strong>
         <span>Possible match · {asset.distance.toFixed(3)}</span>
+        <button onClick={onFavorite} className={asset.favorited ? 'is-selected' : ''}><Heart size={13} fill={asset.favorited ? 'currentColor' : 'none'} /> {asset.favorited ? 'Favourited' : 'Add favourite'}</button>
         {asset.download_allowed && <button onClick={() => void download()} disabled={downloading}><Download size={13} /> {downloading ? 'Preparing…' : 'Download watermarked preview'}</button>}
         {error && <small className="guest-error">{error}</small>}
       </div>
@@ -381,6 +386,31 @@ export default function GuestGalleryPage(props: Props) {
     }
   };
 
+  const updateGuestFavorite = async (asset: GuestMatch) => {
+    if (!supabase || !individualToken || !sessionId) return;
+    setError('');
+    try {
+      const { data, error: favoriteError } = await supabase.functions.invoke('gallery-access', {
+        body: {
+          action: 'guest-favorite',
+          token: individualToken,
+          session_id: sessionId,
+          notice_version: CONSENT_NOTICE_VERSION,
+          media_asset_id: asset.id,
+          favorited: !asset.favorited,
+        },
+      });
+      if (favoriteError || data?.error) {
+        throw new Error(data?.error || favoriteError?.message || 'Could not update your favourites.');
+      }
+      setMatches((current) => current.map((item) => item.id === asset.id
+        ? { ...item, favorited: !item.favorited }
+        : item));
+    } catch (favoriteError) {
+      setError(favoriteError instanceof Error ? favoriteError.message : 'Could not update your favourites.');
+    }
+  };
+
   const download = async (asset: GuestMatch) => {
     if (!asset.download_allowed) return;
     await downloadWithWatermark(asset.preview_url, asset.name);
@@ -456,7 +486,7 @@ export default function GuestGalleryPage(props: Props) {
             {matches.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
-                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} onDownload={() => download(asset)} />)}</div>
+                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
               </section>
             )}
             {matches.length === 0 && consentSaved && !searching && <div className="guest-no-index"><Images size={14} /> No search results yet. Choose a selfie and start a new search.</div>}
