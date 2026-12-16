@@ -564,6 +564,36 @@ async function handleGuestSearch(body: RequestBody, ctx: EdgeContext) {
   });
 }
 
+
+async function handleGuestDownload(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
+    return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
+  }
+  if (!isGalleryToken(body.token) || !isShortString(body.session_id, 128) ||
+      !isUuid(body.media_asset_id)) {
+    return jsonResponse({ error: 'Provide a valid guest link, session ID and photo ID.' }, 400);
+  }
+  const noticeVersion = typeof body.notice_version === 'string'
+    ? body.notice_version.trim()
+    : GUEST_CONSENT_NOTICE_VERSION;
+  const [tokenHash, sessionHash] = await Promise.all([
+    hashGalleryToken(body.token),
+    hashGalleryToken(body.session_id),
+  ]);
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_record_guest_download', {
+    p_token_hash: tokenHash,
+    p_session_hash: sessionHash,
+    p_notice_version: noticeVersion,
+    p_media_asset_id: body.media_asset_id,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data);
+}
+
 async function handleGuestFavorite(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
     return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
@@ -782,6 +812,8 @@ const handler = withSupabase(
         return await handleClientAction(body, ctx, 'favorite');
       case 'guest-favorite':
         return await handleGuestFavorite(body, ctx);
+      case 'guest-download':
+        return await handleGuestDownload(body, ctx);
       case 'record-client-activity':
         return await handleRecordClientActivity(body, ctx);
       case 'studio-gallery-actions':
