@@ -569,38 +569,63 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
 /** Fetch cloud previews that are not already present in the current browser. */
 export async function loadCloudMedia(ownerId: string, existingIds: Set<string>): Promise<MediaAsset[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('media_assets')
-    .select('*')
-    .eq('owner_id', ownerId)
-    .not('preview_path', 'is', null)
-    .order('uploaded_at', { ascending: false })
-    .limit(200);
-  if (error) throw error;
 
-  const pending = (data ?? []).filter((row) => !existingIds.has(row.id) && row.preview_bucket && row.preview_path);
-  const loaded = await Promise.all(pending.map(async (row): Promise<MediaAsset | null> => {
-    const { data: blob, error: downloadError } = await supabase!
-      .storage.from(row.preview_bucket!)
-      .download(row.preview_path!);
-    if (downloadError || !blob) return null;
-    return {
-      id: row.id,
-      eventId: row.event_id,
-      name: row.file_name,
-      mimeType: row.mime_type,
-      size: Number(row.file_size_bytes),
-      createdAt: row.created_at,
-      favorite: false,
-      folderId: row.folder_id ?? undefined,
-      isHidden: row.is_hidden,
-      faceDescriptors: [],
-      driveFileId: row.drive_file_id ?? undefined,
-      driveOriginalPath: row.drive_original_path ?? undefined,
-      blob,
-    };
-  }));
-  return loaded.filter((asset): asset is MediaAsset => asset !== null);
+  // Page metadata so events with more than 200 private previews hydrate fully.
+  const rows: MediaRow[] = [];
+  const pageSize = 200;
+  const maxRows = 2000;
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('media_assets')
+      .select('*')
+      .eq('owner_id', ownerId)
+      .not('preview_path', 'is', null)
+      .order('uploaded_at', { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+
+  const pending = rows.filter((row) =>
+    !existingIds.has(row.id) &&
+    row.preview_bucket === PREVIEW_BUCKET &&
+    Boolean(row.preview_path)
+  );
+  const loaded: MediaAsset[] = [];
+
+  // Keep concurrent downloads bounded; large wedding galleries can contain hundreds of previews.
+  const concurrency = 8;
+  for (let offset = 0; offset < pending.length; offset += concurrency) {
+    const batch = pending.slice(offset, offset + concurrency);
+    const results = await Promise.all(batch.map(async (row): Promise<MediaAsset | null> => {
+      const { data: blob, error: downloadError } = await supabase!
+        .storage.from(row.preview_bucket!)
+        .download(row.preview_path!);
+      if (downloadError || !blob) {
+        console.warn('Could not hydrate private preview for ' + row.file_name, downloadError);
+        return null;
+      }
+      return {
+        id: row.id,
+        eventId: row.event_id,
+        name: row.file_name,
+        mimeType: row.mime_type,
+        size: Number(row.file_size_bytes),
+        createdAt: row.created_at,
+        favorite: false,
+        folderId: row.folder_id ?? undefined,
+        isHidden: row.is_hidden,
+        faceDescriptors: [],
+        driveFileId: row.drive_file_id ?? undefined,
+        driveOriginalPath: row.drive_original_path ?? undefined,
+        blob,
+      };
+    }));
+    loaded.push(...results.filter((asset): asset is MediaAsset => asset !== null));
+  }
+
+  return loaded;
 }
 
 export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsset) {
