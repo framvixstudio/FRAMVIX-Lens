@@ -166,7 +166,12 @@ export interface MediaAsset {
   driveFileId?: string;
   driveOriginalPath?: string;
   driveModifiedTime?: string;
-  blob: Blob;
+  /** Runtime-only owner ID used by the authenticated Drive media proxy; never persisted as a source URL. */
+  driveOwnerId?: string;
+  width?: number;
+  height?: number;
+  /** Present only for local/recovery files. Drive media is fetched on demand and is not stored in IndexedDB. */
+  blob?: Blob;
 }
 
 export interface WorkspaceSnapshot {
