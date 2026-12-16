@@ -531,6 +531,7 @@ declare
   v_results jsonb;
   v_minute_attempts integer;
   v_hour_attempts integer;
+  v_token_hour_attempts integer;
 begin
   if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
      or p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64}$'
@@ -581,14 +582,22 @@ begin
    where created_at < pg_catalog.clock_timestamp() - interval '7 days';
 
   select
-    count(*) filter (where created_at >= pg_catalog.clock_timestamp() - interval '1 minute')::integer,
-    count(*) filter (where created_at >= pg_catalog.clock_timestamp() - interval '1 hour')::integer
-  into v_minute_attempts, v_hour_attempts
+    count(*) filter (
+      where guest_session_hash = p_session_hash
+        and created_at >= pg_catalog.clock_timestamp() - interval '1 minute'
+    )::integer,
+    count(*) filter (
+      where guest_session_hash = p_session_hash
+        and created_at >= pg_catalog.clock_timestamp() - interval '1 hour'
+    )::integer,
+    count(*) filter (
+      where created_at >= pg_catalog.clock_timestamp() - interval '1 hour'
+    )::integer
+  into v_minute_attempts, v_hour_attempts, v_token_hour_attempts
   from private.guest_search_attempts
-  where access_token_id = v_token_id
-    and guest_session_hash = p_session_hash;
+  where access_token_id = v_token_id;
 
-  if v_minute_attempts >= 5 or v_hour_attempts >= 30 then
+  if v_minute_attempts >= 5 or v_hour_attempts >= 30 or v_token_hour_attempts >= 120 then
     raise exception 'Too many selfie searches. Please wait before trying again.'
       using errcode = 'P0001';
   end if;
