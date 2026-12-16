@@ -1,37 +1,41 @@
-# Google Drive setup
+# Google Drive setup — Drive-native gallery
 
-FRAMVIX Lens supports two separate Drive operations for each event:
+Google Drive is the source of truth for FRAMVIX Lens media. Original photos, videos, gallery thumbnails/previews and watermark logos are fetched from Drive. Supabase Storage is not used for media bytes. Supabase keeps only the event/media metadata, permissions, activity, face-search records and the encrypted OAuth refresh-token reference.
 
-1. **Source folder import** — connect an existing parent folder URL with read-only access, then import new/changed media and its subfolders on demand.
-2. **Event media destination** — choose a parent folder with Google Picker. Lens creates a dedicated child folder named after the event and sends new original photos/videos directly there.
+FRAMVIX Lens uses two Google access paths:
 
-The two connections are independent. Source import never edits or deletes the original Drive files. New uploads never overwrite existing files. Media already linked to a Drive file is not uploaded again. After each successful original upload, the app prepares private photo preview derivatives; a failure in this separate step does not remove the Drive original.
+1. **Browser upload / folder import:** Google Identity Services + Google Picker. The studio explicitly selects a folder or starts an import/upload.
+2. **Server gallery delivery:** a separate OAuth authorization-code flow grants read-only Drive access to the Lens backend. The refresh token is encrypted in Supabase Vault; an Edge Function refreshes short-lived access tokens and proxies private Drive media to client/guest browsers.
 
 ## 1. Configure Google Cloud
 
-1. Open the [Google Cloud Console](https://console.cloud.google.com/) and select or create a project for FRAMVIX Lens.
-2. Open **APIs & Services → Library** and enable both **Google Drive API** and **Google Picker API**.
-3. Configure the OAuth consent screen. During local testing, keep the audience restricted and add the Google account you'll use under **Test users**.
+1. Open the [Google Cloud Console](https://console.cloud.google.com/) and select the project used by FRAMVIX Lens.
+2. Under **APIs & Services → Library**, enable **Google Drive API** and **Google Picker API**.
+3. Configure the OAuth consent screen. During development, use the testing audience and add the studio Google account as a test user.
 4. Create an OAuth Client ID with application type **Web application**.
-5. Add this development origin under **Authorized JavaScript origins**:
+5. Add the local Vite origin under **Authorized JavaScript origins**:
    - `http://localhost:5173`
-6. Add the exact HTTPS Lens origin when a production host is configured.
+6. Add the production web origin only when the production app is ready.
+7. Copy the OAuth Client ID and client secret. The ID is used by the browser; the secret is server-only.
 
-The browser app uses Google Identity Services' token model. The app does not need an OAuth client secret or redirect URI. Never put a Google client secret in `.env.local` or any `VITE_*` variable.
+The browser upload/import flow uses:
+- `https://www.googleapis.com/auth/drive.file` for user-selected/uploaded files.
+- `https://www.googleapis.com/auth/drive.readonly` for listing and importing from a studio-selected Drive source folder.
 
-## 2. Create a Picker API key
+The server-side gallery connection also requests `drive.readonly`. Google may require OAuth consent-screen verification before this broader scope can be used by external production users. Keep the app in testing with approved test users while validating; complete Google's verification requirements before public rollout.
 
-1. In the same Google Cloud project, open **APIs & Services → Credentials**.
-2. Create an **API key**.
-3. Restrict the key to your approved website referrers. For local development add:
+## 2. Create a restricted Google Picker API key
+
+1. In **APIs & Services → Credentials**, create an API key.
+2. Restrict its website referrers. For local testing include:
    - `http://localhost:5173/*`
    - `https://docs.google.com/*` (Google Picker iframe)
-4. Under API restrictions, restrict it to both **Google Picker API** and **Google Drive API**.
-5. Find the numeric **Project number** on the Google Cloud project dashboard. This number is the Picker App ID; do not use the textual project ID.
+3. Under API restrictions, allow only **Google Picker API** and **Google Drive API**.
+4. Copy the numeric Google Cloud **Project number**. This is the Picker App ID, not the textual project ID.
 
-## 3. Set environment variables
+## 3. Configure browser variables
 
-Keep the existing Supabase variables. Add the three Google values to the root `.env.local` file:
+Add these values to the root `.env.local` file. Keep it out of Git.
 
 ```dotenv
 VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
@@ -39,52 +43,116 @@ VITE_GOOGLE_API_KEY=your-restricted-google-api-key
 VITE_GOOGLE_APP_ID=123456789012
 ```
 
-The OAuth Client ID and API key are browser identifiers, not passwords. Never add a client secret. Keep `.env.local` out of Git.
+Keep the existing Supabase browser variables:
 
-Restart Vite after changing environment variables:
-
-```powershell
-npm run dev
+```dotenv
+VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 ```
 
-## 4. Connect an existing source folder
+Never put a Google client secret, Supabase secret/service-role key, database password or refresh token in a `VITE_*` variable. Restart Vite after editing environment variables.
 
-1. Open a FRAMVIX Lens event.
-2. Open **Google Drive**.
-3. Paste the source folder URL, such as `https://drive.google.com/drive/folders/FOLDER_ID`.
-4. Select **Connect source folder** and sign in with a Google account that can view the folder.
-5. Select **Sync changes** to import new or changed media from the folder and its subfolders.
+## 4. Configure server-side Google OAuth secrets
 
-My Drive and Shared Drive folders are supported when the signed-in account has permission to view/download their media. Lens records the source Drive file ID, original link, modification time and associated FRAMVIX Lens media ID. When the same Drive file is modified, the existing event media record is refreshed instead of creating a duplicate. If an imported source file is later missing from Drive, Lens marks it as missing; the local copy is retained and is not deleted.
+The server callback is:
 
-Supported media types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The Google account must be able to view and download the source files. Browser imports are capped at **512 MiB per file**; larger files remain safe in the source Drive folder and are skipped.
+```text
+https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
+```
 
-## 5. Choose a destination and upload original files
+Add this exact URI to the Google OAuth Web Client's **Authorized redirect URIs**. For local Supabase Edge Function testing, also register the local callback URL shown by your local function server (normally `http://127.0.0.1:54321/functions/v1/drive-connect`).
 
-1. In the same event's **Google Drive** tab, select **Choose Drive folder**.
-2. Google Picker opens with My Drive and Shared Drives available. Select the folder where this event's original files should be backed up.
-3. Lens saves that folder as the event's original-upload destination.
-4. Select **Upload originals**. Lens uploads local files which do not already have a Drive original reference.
+Create a private env file outside Git, for example `supabase/.env.drive.local`:
 
-Uploads use resumable 8 MiB chunks, so interrupted transfers can check the server-acknowledged byte range and resume from that point while the upload session remains valid. Each new Drive object gets event/media identifiers in its app properties. Lens stores the returned Drive file ID and web link against the existing media record.
+```dotenv
+GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+GOOGLE_REDIRECT_URI=https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
+LENS_APP_URL=http://localhost:5173
+```
 
-Files already linked to a Drive file are not uploaded again. The current version does not replace or overwrite an existing Drive object when a local file is changed; use a separate file/version workflow for that case.
+Set the values as Supabase Edge Function secrets (run this from the repository root):
 
-## 6. What is stored where?
+```powershell
+supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
+```
 
-- **Google Drive:** original photos and videos. Newly added files are uploaded to the event-specific child folder. The Drive account's available quota is used.
-- **Supabase Auth + Postgres:** sign-in, event details/settings, folders, guest permissions, activity, media metadata/Drive references and private derivative paths. Original photo/video files are never uploaded to Supabase Storage.
-- **Supabase private Storage (`lens-previews`):** compressed JPEG photo previews (max 1920px), 520px thumbnails and JPEG video posters. The bucket is non-public; client/guest delivery uses short-lived signed URLs.
-- **Browser IndexedDB:** a local working copy/cache of imported and newly uploaded originals so the studio can preview, organise and process them. Browser storage quotas vary; this is not the archive of record.
-- Drive source-folder sync preserves existing private derivative objects. It does not delete the client/guest gallery previews.
-- Google OAuth access tokens and resumable upload session URLs remain in memory and are not written to IndexedDB or Supabase.
+Do not commit this file or paste its contents into chat. The Edge Function uses the Supabase server secret supplied by the Edge runtime. Google refresh tokens are stored encrypted with Supabase Vault; they are never returned to the browser.
 
-To restore media in another browser, connect the same source parent folder and choose **Sync changes**. For new uploads to be included in that refresh, keep the event destination folder inside the connected source parent (or connect the destination folder as a source). To generate/repair delivery derivatives for already imported originals, open the event's **Photos & Folders** tab and choose **Sync gallery previews**. That repair action can only process files currently available in the browser; import the Drive source folder first when necessary.
+## 5. Apply the Drive-native migrations and deploy additive functions
 
-## 7. OAuth scope and production requirements
+The feature branch contains three additive migrations:
 
-The source-folder connector requests `https://www.googleapis.com/auth/drive.readonly` so it can list and download media from a user-supplied folder and its subfolders. Google classifies this as a broad/restricted Drive scope; public/external production use may require Google OAuth verification and a security assessment.
+- `20261216050000_drive_native_gallery_and_watermark.sql` — private Drive OAuth metadata/state, Vault-backed refresh-token RPCs, safe gallery event metadata and guest match validation.
+- `20261216050001_drive_native_guest_search.sql` — new Drive-native CatEye search RPC; the original guest-search RPC is left intact.
+- `20261216050002_drive_media_access_rpc.sql` — studio access check and service-role grants for the new RPC.
 
-The Picker destination flow requests the narrower `https://www.googleapis.com/auth/drive.file` scope, and the user explicitly selects the destination folder through Google Picker. This avoids requesting broad Drive write access. Keep the OAuth consent screen in testing while validating the connector and complete Google's applicable verification before public release.
+After reviewing the branch and confirming the target is the dedicated FRAMVIX Lens project, apply the migrations:
 
-This is a manual/on-demand connector. It does not watch folders in the background, run scheduled sync, store refresh tokens, perform unattended retry jobs or automatically overwrite remote files. Those capabilities need a trusted backend and a separate consent/security design.
+```powershell
+supabase link --project-ref phxlwsiapmyyotvgnvrb
+supabase db push
+```
+
+Deploy the additive endpoints one at a time:
+
+```powershell
+supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
+supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
+supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
+```
+
+The older `gallery-access` endpoint is retained for the already-deployed frontend. The new client/guest pages in this feature branch call `gallery-access-drive`; this lets the local branch be tested without replacing the live endpoint. Do not deploy the Vercel frontend until browser QA is complete.
+
+## 6. Connect the studio Drive account
+
+1. Sign in to the FRAMVIX Lens owner account.
+2. Open an event and go to **Watermark** or **Google Drive**.
+3. Select **Connect Google Drive**.
+4. Choose the studio's Drive account and approve the read-only access request.
+5. Google returns to the `drive-connect` callback. The server stores the refresh token encrypted in Vault.
+6. Connect an event source folder (optional) for imports, and choose an event destination folder for new originals and watermark logo uploads.
+
+The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Google Drive's thumbnail links can expire, so Lens fetches them server-side and falls back to the original file when Drive has not generated a thumbnail.
+
+## 7. Import existing media and upload new originals
+
+**Import an existing source folder**
+
+1. Open the event's **Google Drive** tab.
+2. Paste the source folder URL and choose **Connect source folder**.
+3. Select **Sync changes** to import supported media from the folder and its subfolders into this browser's IndexedDB working cache.
+4. Lens stores the Drive file ID, file metadata, modification time and event/media ID in Supabase. It does not upload a second copy to Supabase.
+
+**Upload new originals**
+
+1. Choose an event destination folder using Google Picker.
+2. Select **Upload Photos** or **Add videos**.
+3. The browser uploads the original to Google Drive using resumable transfers, then records the Drive file ID and metadata in Supabase.
+4. Public client and guest gallery previews are fetched directly through the Drive proxy. There is no preview-generation or thumbnail-upload step to Supabase.
+
+Supported file types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The existing browser import is capped at 512 MiB per file. Larger originals remain in Drive and may be previewed through the server proxy subject to Edge Function and Google Drive response limits.
+
+## 8. Watermark logo and delivery quality
+
+1. Open the event's **Watermark** tab.
+2. Upload a transparent **PNG or WebP** logo (maximum 5 MB). The logo is stored in the event's Google Drive destination folder.
+3. Enable/disable logo watermarking and choose position, opacity and logo width.
+4. Choose **Original quality** or **Compressed delivery**. Compressed delivery exposes a maximum dimension and JPEG quality control.
+5. Save the watermark settings.
+
+The delivery copy is generated in the browser from the Drive original and transparent logo. Original quality preserves the source dimensions; compressed delivery resizes/re-encodes to the selected JPEG limits. The source file in Drive is never modified. A delivered/watermarked copy can still be photographed or captured from a screen; a watermark is a deterrent and attribution mark, not a guarantee against screenshots.
+
+## 9. Storage boundaries and recovery
+
+- **Google Drive:** original photos/videos, Drive-native previews/thumbnails, watermark logos.
+- **Supabase Postgres/Auth:** event/media metadata, Drive file IDs, access tokens (hashed), permissions, activity, consent and face-index descriptors.
+- **Supabase Vault:** encrypted Google Drive refresh token; the application database stores only the Vault secret ID.
+- **Supabase Storage:** no photo, video, thumbnail or watermark-logo uploads. The old `lens-previews` bucket is not used by the Drive-native gallery.
+- **Browser IndexedDB:** local working copies used by studio tools and offline organisation. This is a cache, not the archive of record.
+
+A production audit on 16 Dec 2026 found 383 Drive-backed media rows, zero rows with preview paths and zero objects in `lens-previews`. Do not run a legacy preview backfill. To restore the studio working cache on another browser, import the event's Drive folder again.
+
+## 10. Current limitations
+
+This connector is on-demand, not a background Drive watcher. Selected-folder guest permissions and playable/adaptive video streaming remain separate follow-up work. Client galleries and all-photo guest galleries render photos from Drive; selfie-only CatEye matches are constrained to recent, consented event matches. The studio must reconnect Drive if Google revokes the refresh token.
