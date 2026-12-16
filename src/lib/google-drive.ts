@@ -27,6 +27,7 @@ type DriveFileResponse = {
   webViewLink?: string;
   capabilities?: { canDownload?: boolean };
   md5Checksum?: string;
+  appProperties?: Record<string, string>;
 };
 
 export type GoogleDriveFile = {
@@ -183,6 +184,8 @@ export async function chooseGoogleDriveDestination(
   clientId: string,
   apiKey: string,
   appId: string,
+  eventId: string,
+  eventName: string,
 ): Promise<{ folderId: string; folderName: string; folderUrl: string } | null> {
   if (!apiKey || !appId) {
     throw new Error('Add VITE_GOOGLE_API_KEY and VITE_GOOGLE_APP_ID before selecting a Drive destination.');
@@ -224,11 +227,13 @@ export async function chooseGoogleDriveDestination(
           reject(new Error('Select one Google Drive folder.'));
           return;
         }
-        resolve({
-          folderId: folder.id,
-          folderName: folder.name,
-          folderUrl: folder.url || 'https://drive.google.com/drive/folders/' + folder.id,
-        });
+        void ensureGoogleDriveEventFolder(token, folder.id, eventId, eventName)
+          .then((eventFolder) => resolve({
+            folderId: eventFolder.id,
+            folderName: eventFolder.name,
+            folderUrl: eventFolder.webViewLink || ('https://drive.google.com/drive/folders/' + eventFolder.id),
+          }))
+          .catch(reject);
       })
       .build();
     dialog.setVisible(true);
@@ -271,6 +276,54 @@ async function driveRequest<T>(url: string, accessToken: string): Promise<T> {
     throw new Error(message);
   }
   return await response.json() as T;
+}
+
+/** Find or create a dedicated child folder for this event inside the user-selected Drive parent. */
+async function ensureGoogleDriveEventFolder(
+  accessToken: string,
+  parentFolderId: string,
+  eventId: string,
+  eventName: string,
+): Promise<DriveFileResponse> {
+  const escapedParent = parentFolderId.replace(/'/g, "\\'");
+  const params = new URLSearchParams({
+    q: "'" + escapedParent + "' in parents and mimeType = '" + FOLDER_MIME + "' and trashed = false",
+    pageSize: '1000',
+    fields: 'files(id,name,mimeType,webViewLink,appProperties)',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  const existing = await driveRequest<{ files?: DriveFileResponse[] }>(
+    DRIVE_API + '/files?' + params.toString(),
+    accessToken,
+  );
+  const match = (existing.files ?? []).find((folder) => folder.appProperties?.framvixEventId === eventId);
+  if (match) return match;
+
+  const response = await fetch(DRIVE_API + '/files?supportsAllDrives=true&fields=id,name,mimeType,webViewLink,appProperties', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + accessToken,
+      'Content-Type': 'application/json; charset=UTF-8',
+    },
+    body: JSON.stringify({
+      name: eventName.trim() || 'Untitled Event',
+      mimeType: FOLDER_MIME,
+      parents: [parentFolderId],
+      appProperties: { framvixEventId: eventId, framvixLens: 'true' },
+    }),
+  });
+  if (!response.ok) {
+    let message = 'Could not create the event folder in Google Drive (' + response.status + ').';
+    try {
+      const payload = await response.json() as { error?: { message?: string } };
+      if (payload.error?.message) message = payload.error.message;
+    } catch {
+      // Keep the HTTP status fallback.
+    }
+    throw new Error(message);
+  }
+  return await response.json() as DriveFileResponse;
 }
 
 export async function getGoogleDriveFolder(accessToken: string, folderId: string): Promise<{ id: string; name: string }> {
