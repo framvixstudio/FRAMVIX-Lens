@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchDriveMediaBlob, type DriveMediaVariant } from '../lib/drive-delivery';
 
 type Props = {
@@ -22,30 +22,58 @@ export default function DriveMediaImage({
   className,
   loading = 'lazy',
 }: Props) {
+  const placeholderRef = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     let objectUrl = '';
+    let observer: IntersectionObserver | null = null;
     setUrl('');
     setFailed(false);
-    void fetchDriveMediaBlob(token, mediaAssetId, variant, { sessionId, noticeVersion })
-      .then((blob) => {
+
+    const load = async () => {
+      try {
+        const blob = await fetchDriveMediaBlob(token, mediaAssetId, variant, { sessionId, noticeVersion });
         if (!active) return;
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
-      })
-      .catch(() => {
+      } catch {
         if (active) setFailed(true);
-      });
+      }
+    };
+
+    if (loading === 'eager' || typeof IntersectionObserver === 'undefined') {
+      void load();
+    } else if (placeholderRef.current) {
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer?.disconnect();
+          observer = null;
+          void load();
+        }
+      }, { rootMargin: '320px' });
+      observer.observe(placeholderRef.current);
+    } else {
+      void load();
+    }
+
     return () => {
       active = false;
+      observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, variant, sessionId, noticeVersion]);
+  }, [token, mediaAssetId, variant, sessionId, noticeVersion, loading]);
 
-  if (failed) return <span className={className} role="img" aria-label={alt + ' unavailable'} />;
-  if (!url) return <span className={className} aria-hidden="true" />;
-  return <img className={className} src={url} alt={alt} loading={loading} />;
+  if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
+  return (
+    <span
+      ref={placeholderRef}
+      className={className}
+      role={failed ? 'img' : undefined}
+      aria-label={failed ? alt + ' unavailable' : undefined}
+      aria-hidden={failed ? undefined : 'true'}
+    />
+  );
 }
