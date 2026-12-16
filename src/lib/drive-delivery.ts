@@ -30,6 +30,7 @@ async function fetchDriveMediaBlobUncached(
   variant: DriveMediaVariant,
   options: { sessionId?: string; noticeVersion?: string },
 ): Promise<Blob> {
+  if (!supabase) throw new Error('Gallery services are not configured.');
   const body: Record<string, unknown> = {
     action: 'media',
     token,
