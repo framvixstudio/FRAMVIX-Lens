@@ -960,7 +960,7 @@ export default function EventStudioWorkspace({
                 <div className="event-editor-block">
                   <div className="gallery-designer-field-heading"><strong>Cover photograph</strong><small>{photos.length} event photos available</small></div>
                   <EventSelect label="Choose cover image" value={event.coverMediaId ?? ''} onChange={setCover} options={[{ value: '', label: 'Use first event photo' }, ...photos.map((asset) => ({ value: asset.id, label: asset.name }))]} />
-                  <small className="event-editor-hint">{photos.length ? 'This photograph introduces the client's gallery.' : 'Upload event photographs before choosing a cover.'}</small>
+                  <small className="event-editor-hint">{photos.length ? "This photograph introduces the client gallery." : 'Upload event photographs before choosing a cover.'}</small>
                 </div>
                 <div className="event-editor-block">
                   <div className="gallery-designer-field-heading"><strong>Starting style</strong><small>Pick a direction, then customise it</small></div>
