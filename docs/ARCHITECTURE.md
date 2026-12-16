@@ -15,23 +15,24 @@ FRAMVIX Lens Studio
   |      |-- Owner-scoped event metadata, folders, guests and activity
   |      |-- Event settings in custom_settings JSON
   |
-  +--> Private Supabase Storage
-  |      |-- Compressed photo previews and thumbnails only
+  +--> Supabase Auth + Postgres
+  |      |-- Owner-scoped event/settings/guest/activity metadata
+  |      |-- Media metadata and Google Drive file references only
   |
   +--> IndexedDB (current browser profile)
-  |      |-- Imported/original media Blobs
-  |      |-- Local face descriptors and local preview state
+  |      |-- Local working copies/cache of imported and uploaded media
+  |      |-- Local face descriptors and preview state
   |
   +--> Google Drive (user's own account)
-         |-- Read-only, on-demand event-folder import
-         |-- Original files remain in the user's Drive folder
+         |-- Original photos/videos in event-specific folders
+         |-- Read-only, on-demand source import and direct original uploads
 ```
 
 ## Frontend and local media
 
 The application uses React, Vite, TypeScript, Tailwind CSS and IndexedDB. Event metadata and selected event settings sync to the dedicated Lens Supabase project when a studio owner signs in. Original photo/video Blobs continue to be stored in the current browser's IndexedDB; browser storage quotas vary, so a browser profile is not a permanent archive.
 
-When an image is uploaded or imported from Drive, Lens creates a reduced JPEG preview and thumbnail and uploads those derivatives to the private `lens-previews` bucket. These are not the original image files. The private bucket uses authenticated access and owner/event-scoped object paths. Video originals are currently kept in IndexedDB and in the connected Drive source folder; video preview upload is not implemented yet.
+New photo and video uploads are sent directly to the event-specific folder in the owner's Google Drive using the resumable upload API. Source-folder imports download a local working copy from Drive. The original media bytes are not uploaded to Supabase Storage; Supabase stores event/media metadata and Drive file references only. IndexedDB retains a local working copy for the current browser so the studio UI can preview and process media.
 
 ## Event watermarking
 
@@ -42,7 +43,7 @@ Each event can store a watermark configuration in the `events.custom_settings` J
 Each event can have two independent Drive connections:
 
 - **Source folder:** the operator pastes an existing Drive folder URL. The connector uses Google Identity Services with the `drive.readonly` scope, recursively lists supported media, imports new/changed files on demand and records imported Drive file IDs. Changed files update the matching Lens media record. Missing remote files are flagged in the import manifest but their local copies are retained.
-- **Original-upload destination:** the operator chooses a destination folder through Google Picker. This flow requests the narrower `drive.file` scope and uses resumable 8 MiB upload chunks for local originals. Existing remote objects are not overwritten.
+- **Event upload destination:** the operator chooses a parent folder through Google Picker. Lens creates or reuses an event-specific child folder under that parent. New photo/video uploads are sent directly to this child folder with the narrower `drive.file` scope and resumable 8 MiB chunks. Existing remote objects are not overwritten.
 
 The integration uses the Drive API and Google Picker API from the browser:
 
@@ -53,7 +54,8 @@ The integration uses the Drive API and Google Picker API from the browser:
 - Short-lived access tokens and resumable upload session URLs remain in memory. No Google password, client secret or refresh token is stored in IndexedDB or Supabase.
 - Drive folder references are saved in event `custom_settings`; media Drive file IDs and original links are saved in `media_assets`.
 - Source imports are capped at 512 MiB per file in the browser. Large originals remain in Drive and are skipped.
-- Source sync and destination uploads are manual/on-demand. Background folder watching, scheduled retries and server-side credential storage are not implemented yet.
+- Source sync is manual/on-demand. New uploads are sent to Drive when the operator adds media after configuring an event folder. Background folder watching, scheduled source sync, unattended retries and server-side credential storage are not implemented yet.
+- To restore media on another browser, connect the same parent source folder and run **Sync changes**; the browser will download a local working copy from Drive.
 
 See [Google Drive setup](./GOOGLE-DRIVE.md) for the Cloud Console configuration and workflow.
 
