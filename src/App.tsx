@@ -614,19 +614,19 @@ function Workspace() {
   }, [notify]);
 
   const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
-    if (!window.confirm('Delete "' + asset.name + '" from this browser workspace and its private cloud preview?')) return;
+    if (!window.confirm('Remove "' + asset.name + '" from this Lens workspace? Its original file in Google Drive will not be deleted.')) return;
     if (authSession?.user?.id && supabase) {
       try {
         await deleteMediaFromCloud(authSession.user.id, asset.id);
       } catch (error) {
-        notify('Could not delete the cloud preview: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        notify('Could not remove the cloud media metadata: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
         return;
       }
     }
     await deleteMedia(asset.id);
     setSelectedPhoto(null);
     await refresh();
-    notify('Media and its private preview were deleted.', 'info');
+    notify('Removed from this Lens workspace. Any Google Drive original remains untouched.', 'info');
   }, [authSession?.user?.id, notify, refresh]);
 
   const handleEventExport = useCallback(async (event: LensEvent) => {
@@ -720,7 +720,7 @@ function Workspace() {
         <div className="sidebar-bottom">
           <div className="local-status-card">
             <div className="local-status-icon"><HardDrive size={16} /></div>
-            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Events + photo previews in cloud' : 'Saved on this device'}</span></div>
+            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Events + media metadata in cloud' : 'Saved on this device'}</span></div>
             <span className="local-status-dot" />
           </div>
           <div className="studio-profile">
@@ -750,7 +750,7 @@ function Workspace() {
       <div className="main-area">
         <div className="plan-banner">
           <div className="plan-banner-brand"><span>F</span><strong>FRAMVIX STUDIO</strong></div>
-          <div className="plan-banner-message"><strong>{authSession ? 'Supabase-connected studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Events sync · private photo previews sync · originals remain local' : 'Local mode · Your event files stay on this browser'}</span></div>
+          <div className="plan-banner-message"><strong>{authSession ? 'FRAMVIX Drive-first studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Events + metadata sync · originals in Google Drive · local working copy' : 'Local mode · Your event files stay on this browser'}</span></div>
           <button onClick={() => navigate('/settings')}>Backup workspace <ArrowUpRight size={13} /></button>
         </div>
         <header className="topbar">
@@ -1593,7 +1593,7 @@ function SettingsPage({
   return (
     <>
       <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
-      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">HYBRID MEDIA STORAGE</div><h2>Previews travel. Originals stay safe.</h2><p>Events and compressed photo previews sync through FRAMVIX Lens private cloud storage. Original photos, videos and camera files stay in this browser until the Google Drive original-upload pipeline is connected.</p></div><span className="settings-local-tag"><i /> PRIVATE CLOUD + LOCAL</span></section>
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>New photos and videos upload directly to each event's Google Drive folder. Supabase syncs event settings and media references only; it does not receive photo or video files.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
       <div className="settings-metrics">
         <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
         <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
@@ -1609,13 +1609,13 @@ function SettingsPage({
       </section>
       <section className="panel settings-panel integration-panel">
         <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
-        <IntegrationRow icon={ShieldCheck} title="Supabase Private Storage" text="Compressed photo previews and thumbnails, protected by studio membership policies." status="Connected" tone="available" />
+        <IntegrationRow icon={ShieldCheck} title="Supabase Auth + Postgres" text="Studio sign-in, event settings, guest access and media metadata only. No new photo/video bytes are uploaded." status="Connected" tone="available" />
         <IntegrationRow icon={ScanFace} title="CatEye AI" text="Local face detection and event-specific search on this device." status="Available in preview" tone="available" />
-        <IntegrationRow icon={HardDrive} title="Google Drive" text="Private original RAW/JPEG/video storage and upload retry queue." status="Next milestone" />
+        <IntegrationRow icon={HardDrive} title="Google Drive Originals" text="Original photos/videos in event-specific folders, with direct uploads and manual source sync." status="Per-event connection" />
         <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
         <IntegrationRow icon={Users} title="Client delivery" text="Secure guest links, private cloud galleries and client access." status="Planned" />
       </section>
-      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Original files are still local</strong><span>Compressed photo previews can sync across signed-in studio devices. Original photos/videos, guest selfies and face descriptors are not uploaded by this preview pipeline. Keep workspace ZIP backups until the Google Drive original-storage workflow is ready.</span></div></div>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the media archive</strong><span>Original photos/videos are stored in the event's Google Drive folder. IndexedDB keeps a working copy in this browser. Supabase stores event/media metadata only. Keep regular ZIP backups while the client/guest delivery and restore workflows are still being completed.</span></div></div>
     </>
   );
 }
