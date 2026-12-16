@@ -34,7 +34,9 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Original photos/videos are stored in the event-specific Google Drive folder. IndexedDB keeps a local working copy/cache for previews and editing. Supabase stores metadata and Drive references only; it does not receive photo/video bytes.
 - Client favourites and final selections remain local until token-validating Edge Functions are deployed.
 - Cover-image references and some gallery metadata still have local-only fields pending full cloud media ID mapping.
-- Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
+- Client links now resolve through the deployed `gallery-access` Edge Function. Tokens are SHA-256 hashed in Postgres and private client photo previews are served through 5-minute signed URLs. The raw token stays in the studio browser's local workspace.
+- Guest discovery remains a local preview only; guest registration, per-guest bearer access, server-side consent and CatEye search are not deployed.
+- Only media with private `lens-previews` objects is currently delivered cross-device. Drive-only originals without a private preview, video previews, favourites and final selections are not yet included.
 - Google Drive source imports are read-only and on-demand; they detect changed/missing source files without deleting local copies. New media uploads go directly to an event-specific Drive folder. To restore media in another browser, connect the same parent source folder and run a manual sync. OAuth tokens and upload session URLs stay in memory. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
 - Public signed URL delivery, gallery-token validation Edge Functions, background retry workers and video preview upload are not deployed.
 - Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
@@ -121,7 +123,7 @@ The owner account is distinct from the GitHub organization and the FRAMVIX publi
 
 - Never commit client photos, guest selfies, face embeddings, .env.local, service-role keys, Google OAuth refresh tokens or database passwords.
 - The private schema holds hashed gallery tokens, guest search consents and face embeddings. It is not exposed through the browser Data API.
-- Client/guest production access must be implemented through token-validating Edge Functions before sending real event links.
+- Client gallery tokens and preview delivery now use the token-validating `gallery-access` Edge Function. Complete manual second-browser/mobile QA and a privacy/security review before using real client media. Guest discovery still requires its own registration, consent and search APIs.
 - Keep face embeddings event-scoped, record consent/notice, provide opt-out/deletion and do not treat matches as identity proof.
 - Before real client media/biometrics are used, make the GitHub repository private and complete the privacy/security review.
 - Browser storage is not a cloud backup; continue maintaining workspace ZIP backups until private media sync is live.
