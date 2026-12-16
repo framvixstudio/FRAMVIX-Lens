@@ -508,6 +508,26 @@ create index if not exists guest_search_attempts_session_time_idx
 revoke all on private.guest_search_attempts from public, anon, authenticated;
 grant all on private.guest_search_attempts to service_role;
 
+create table if not exists private.guest_face_search_matches (
+  id uuid primary key default gen_random_uuid(),
+  access_token_id uuid not null,
+  event_id uuid not null,
+  guest_session_hash char(64) not null,
+  media_asset_id uuid not null,
+  match_distance double precision not null,
+  matched_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '15 minutes'),
+  unique (access_token_id, guest_session_hash, media_asset_id),
+  foreign key (event_id, access_token_id)
+    references private.gallery_access_tokens(event_id, id) on delete cascade,
+  foreign key (event_id, media_asset_id)
+    references public.media_assets(event_id, id) on delete cascade
+);
+create index if not exists guest_face_search_matches_recent_idx
+  on private.guest_face_search_matches(access_token_id, guest_session_hash, expires_at desc);
+revoke all on private.guest_face_search_matches from public, anon, authenticated;
+grant all on private.guest_face_search_matches to service_role;
+
 create or replace function public.lens_search_guest_faces(
   p_token_hash text,
   p_session_hash text,
@@ -625,7 +645,8 @@ begin
       'thumbnail_bucket', result.thumbnail_bucket,
       'thumbnail_path', result.thumbnail_path,
       'download_allowed', result.download_allowed,
-      'screenshot_watermark', result.screenshot_watermark
+      'screenshot_watermark', result.screenshot_watermark,
+      'favorited', result.favorited
     ) order by result.distance), '[]'::jsonb)
     into v_results
     from (
@@ -643,7 +664,8 @@ begin
             m.thumbnail_bucket,
             m.thumbnail_path,
             g.download_allowed,
-            e.screenshot_watermark
+            e.screenshot_watermark,
+            exists (select 1 from public.guest_favorites gf where gf.access_token_id = v_token_id and gf.media_asset_id = m.id) as favorited
           from private.face_embeddings fe
           join public.media_assets m
             on m.id = fe.media_asset_id
@@ -682,6 +704,21 @@ begin
        order by matched.distance
        limit greatest(1, least(coalesce(p_limit, 50), 50))
     ) result;
+
+  insert into private.guest_face_search_matches (
+    access_token_id, event_id, guest_session_hash, media_asset_id, match_distance, matched_at, expires_at
+  )
+  select v_token_id, v_event_id, p_session_hash,
+         (match_item.value->>'media_asset_id')::uuid,
+         (match_item.value->>'distance')::double precision,
+         pg_catalog.clock_timestamp(),
+         pg_catalog.clock_timestamp() + interval '15 minutes'
+    from pg_catalog.jsonb_array_elements(v_results) as match_item(value)
+  on conflict (access_token_id, guest_session_hash, media_asset_id)
+  do update set
+    match_distance = excluded.match_distance,
+    matched_at = excluded.matched_at,
+    expires_at = excluded.expires_at;
 
   update private.gallery_access_tokens
      set last_used_at = pg_catalog.clock_timestamp()
@@ -1213,6 +1250,257 @@ grant execute on function public.lens_record_client_gallery_activity(text,text,u
   to service_role;
 
 
+
+
+create or replace function public.lens_update_guest_favorite(
+  p_token_hash text,
+  p_session_hash text,
+  p_notice_version text,
+  p_media_asset_id uuid,
+  p_favorited boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_owner_id uuid;
+  v_event_id uuid;
+  v_token_id uuid;
+  v_guest_id uuid;
+  v_guest_name text;
+begin
+  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}
+create or replace function public.lens_get_studio_gallery_actions(
+  p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_selections jsonb;
+  v_favorites jsonb;
+begin
+  if p_actor_id is null or not exists (
+    select 1
+      from auth.users u
+     where u.id = p_actor_id
+  ) then
+    raise exception 'Invalid studio identity' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1
+      from public.events e
+     where e.owner_id = p_actor_id
+    union all
+    select 1
+      from public.team_members tm
+     where tm.user_id = p_actor_id
+       and tm.status = 'active'
+  ) then
+    raise exception 'Studio access is required' using errcode = '42501';
+  end if;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cs.event_id,
+    'media_asset_id', cs.media_asset_id,
+    'selection_phase', cs.selection_phase,
+    'note', cs.note,
+    'selected_at', cs.selected_at
+  ) order by cs.selected_at desc), '[]'::jsonb)
+  into v_selections
+  from public.client_selections cs
+  join public.events e on e.id = cs.event_id and e.owner_id = cs.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cf.event_id,
+    'media_asset_id', cf.media_asset_id,
+    'created_at', cf.created_at
+  ) order by cf.created_at desc), '[]'::jsonb)
+  into v_favorites
+  from public.client_favorites cf
+  join public.events e on e.id = cf.event_id and e.owner_id = cf.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  return pg_catalog.jsonb_build_object(
+    'selections', v_selections,
+    'favorites', v_favorites
+  );
+end;
+$function$;
+
+revoke all on function public.lens_get_studio_gallery_actions(uuid)
+  from public, anon, authenticated;
+revoke all on function public.lens_update_guest_favorite(text,text,text,uuid,boolean)
+  from public, anon, authenticated;
+grant execute on function public.lens_get_studio_gallery_actions(uuid)
+  to service_role;
+grant execute on function public.lens_update_guest_favorite(text,text,text,uuid,boolean)
+  to service_role;
+
+     or p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64}
+create or replace function public.lens_get_studio_gallery_actions(
+  p_actor_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_selections jsonb;
+  v_favorites jsonb;
+begin
+  if p_actor_id is null or not exists (
+    select 1
+      from auth.users u
+     where u.id = p_actor_id
+  ) then
+    raise exception 'Invalid studio identity' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1
+      from public.events e
+     where e.owner_id = p_actor_id
+    union all
+    select 1
+      from public.team_members tm
+     where tm.user_id = p_actor_id
+       and tm.status = 'active'
+  ) then
+    raise exception 'Studio access is required' using errcode = '42501';
+  end if;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cs.event_id,
+    'media_asset_id', cs.media_asset_id,
+    'selection_phase', cs.selection_phase,
+    'note', cs.note,
+    'selected_at', cs.selected_at
+  ) order by cs.selected_at desc), '[]'::jsonb)
+  into v_selections
+  from public.client_selections cs
+  join public.events e on e.id = cs.event_id and e.owner_id = cs.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', cf.event_id,
+    'media_asset_id', cf.media_asset_id,
+    'created_at', cf.created_at
+  ) order by cf.created_at desc), '[]'::jsonb)
+  into v_favorites
+  from public.client_favorites cf
+  join public.events e on e.id = cf.event_id and e.owner_id = cf.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
+  return pg_catalog.jsonb_build_object(
+    'selections', v_selections,
+    'favorites', v_favorites
+  );
+end;
+$function$;
+
+revoke all on function public.lens_get_studio_gallery_actions(uuid)
+  from public, anon, authenticated;
+grant execute on function public.lens_get_studio_gallery_actions(uuid)
+  to service_role;
+
+     or p_notice_version is null
+     or p_media_asset_id is null or p_favorited is null then
+    raise exception 'Invalid guest-favorite request' using errcode = '22023';
+  end if;
+
+  select t.owner_id, t.event_id, t.id, g.id, g.guest_name
+    into v_owner_id, v_event_id, v_token_id, v_guest_id, v_guest_name
+    from private.gallery_access_tokens t
+    join public.events e on e.id = t.event_id and e.owner_id = t.owner_id
+    join public.event_guest_access g
+      on g.id = t.guest_access_id
+     and g.event_id = t.event_id
+     and g.owner_id = t.owner_id
+   where t.token_hash = p_token_hash
+     and t.access_type = 'individual'
+     and t.revoked_at is null
+     and (t.expires_at is null or t.expires_at > pg_catalog.clock_timestamp())
+     and e.published = true
+     and e.guest_discovery_enabled = true
+     and g.blocked = false
+   for update of t, g;
+
+  if not found then
+    raise exception 'This guest access link is unavailable' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1 from private.guest_search_consents c
+     where c.access_token_id = v_token_id
+       and c.guest_session_hash = p_session_hash
+       and c.notice_version = p_notice_version
+       and c.revoked_at is null
+  ) then
+    raise exception 'Active selfie-search consent is required to favourite a match' using errcode = '42501';
+  end if;
+
+  if p_favorited then
+    if not exists (
+      select 1 from private.guest_face_search_matches m
+       where m.access_token_id = v_token_id
+         and m.guest_session_hash = p_session_hash
+         and m.media_asset_id = p_media_asset_id
+         and m.expires_at > pg_catalog.clock_timestamp()
+    ) then
+      raise exception 'Only recent matches from your current selfie search can be favourited' using errcode = '42501';
+    end if;
+    insert into public.guest_favorites(owner_id,event_id,media_asset_id,access_token_id)
+    values(v_owner_id,v_event_id,p_media_asset_id,v_token_id)
+    on conflict (access_token_id,media_asset_id) do nothing;
+  else
+    delete from public.guest_favorites
+     where access_token_id = v_token_id
+       and media_asset_id = p_media_asset_id;
+  end if;
+
+  insert into public.activity_events(owner_id,event_id,actor_label,action,details,metadata)
+  values (
+    v_owner_id, v_event_id, v_guest_name,
+    case when p_favorited then 'guest_photo_favorited' else 'guest_photo_unfavorited' end,
+    case when p_favorited then 'Guest added a matched photo to favourites' else 'Guest removed a matched photo from favourites' end,
+    pg_catalog.jsonb_build_object('guest_access_id',v_guest_id,'media_asset_id',p_media_asset_id)
+  );
+
+  return pg_catalog.jsonb_build_object('favorited',p_favorited);
+end;
+$function$;
 
 -- Authenticated studio feed for client favourites and selections.
 create or replace function public.lens_get_studio_gallery_actions(
