@@ -10,6 +10,7 @@ type Props = {
   variant?: DriveMediaVariant;
   sessionId?: string;
   noticeVersion?: string;
+  passwordSession?: string;
   studioOwnerId?: string;
   eventId?: string;
   className?: string;
@@ -23,6 +24,7 @@ export default function DriveMediaImage({
   variant = 'thumbnail',
   sessionId,
   noticeVersion,
+  passwordSession,
   studioOwnerId,
   eventId,
   className,
@@ -47,6 +49,7 @@ export default function DriveMediaImage({
         const blob = await fetchDriveMediaBlob(token, mediaAssetId, variant, {
           sessionId,
           noticeVersion,
+          passwordSession,
           ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
         });
         if (!active) return;
@@ -80,7 +83,7 @@ export default function DriveMediaImage({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, variant, sessionId, noticeVersion, studioOwnerId, eventId, loading]);
+  }, [token, mediaAssetId, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
 
   if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
 
