@@ -1402,6 +1402,19 @@ function CatEyePage({
     setIndexing(true);
     setError('');
     try {
+      if (supabase) {
+        const { data: consentData, error: consentError } = await supabase.functions.invoke('gallery-access', {
+          body: {
+            action: 'set-face-index-consent',
+            event_id: selectedEvent,
+            accepted: true,
+          },
+        });
+        if (consentError || consentData?.error) {
+          throw new Error(consentData?.error || consentError?.message || 'Could not record studio face-index consent.');
+        }
+      }
+
       const targets = images.filter((asset) =>
         !asset.faceIndexedAt ||
         (Boolean(supabase) && !asset.faceIndexCloudSyncedAt)
@@ -1556,7 +1569,7 @@ function CatEyePage({
             {event ? (
               <div className="ai-event-stats"><div><span>PHOTOS</span><strong>{images.length}</strong></div><div><span>INDEXED</span><strong>{indexedImages.length}</strong></div><div><span>FACES</span><strong>{detectedFaces}</strong></div></div>
             ) : <div className="ai-empty-event">Create an event and upload photos before starting CatEye AI.</div>}
-            <div className="ai-consent-box"><label className="checkbox-row"><input type="checkbox" checked={indexConsent} onChange={(change) => setIndexConsent(change.target.checked)} /><span><strong>I confirm that the people in these event photographs have received clear notice and agreed to face indexing.</strong><small>Do not index photos without appropriate consent. The studio-approved face index is synced to the private Lens backend for cross-device guest matching. Guest selfies are never stored.</small></span></label></div>
+            <div className="ai-consent-box"><label className="checkbox-row"><input type="checkbox" checked={indexConsent} onChange={(change) => setIndexConsent(change.target.checked)} /><span><strong>I confirm that the people in these event photographs have received clear notice and agreed to event-specific face indexing.</strong><small>Do not index photos without appropriate consent. This acknowledgement is recorded against the event and your studio account before indexing. Guest selfies are never uploaded or stored; you can clear the event index at any time.</small></span></label></div>
             <button className="btn-primary btn-block" onClick={handleIndex} disabled={!event || !images.length || !indexConsent || indexing || engineLoading}>
               {indexing ? <><RefreshCw size={15} className="spin" /> Indexing {indexProgress.done}/{indexProgress.total}</> : <><ScanFace size={15} /> {indexedImages.length ? 'Index new photographs' : 'Index event photographs'}</>}
             </button>
