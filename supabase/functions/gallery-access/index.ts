@@ -6,7 +6,7 @@ import {
   isUuid,
 } from './helpers.ts';
 
-const SIGNED_URL_TTL_SECONDS = 600;
+const SIGNED_URL_TTL_SECONDS = 300;
 const MAX_GALLERY_ITEMS = 500;
 
 const corsHeaders = {
@@ -26,6 +26,36 @@ type RequestBody = {
   token?: unknown;
   label?: unknown;
   expires_at?: unknown;
+};
+
+type SupabaseError = { code?: string; name?: string } | null;
+type SupabaseResult<T> = { data: T | null; error: SupabaseError };
+type GalleryFolderRow = { id: string; name: string; color: string; sort_order: number };
+type GalleryQuery<T> = {
+  select(columns: string): GalleryQuery<T>;
+  eq(column: string, value: unknown): GalleryQuery<T>;
+  not(column: string, operator: string, value: unknown): GalleryQuery<T>;
+  order(column: string, options: { ascending: boolean }): GalleryQuery<T>;
+  limit(count: number): PromiseLike<SupabaseResult<T[]>>;
+};
+type SupabaseAdminClient = {
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<SupabaseResult<unknown>>;
+  from(table: 'media_assets'): GalleryQuery<GalleryMediaRow>;
+  from(table: 'event_folders'): GalleryQuery<GalleryFolderRow>;
+  storage: {
+    from(bucket: string): {
+      createSignedUrls(paths: string[], expiresIn: number): PromiseLike<SupabaseResult<Array<{
+        path?: string | null;
+        signedUrl?: string | null;
+      }>>>;
+    };
+  };
+};
+type EdgeContext = {
+  authMode: string;
+  userClaims?: { id?: unknown };
+  jwtClaims?: { sub?: unknown };
+  supabaseAdmin: unknown;
 };
 
 type GalleryMediaRow = {
@@ -60,19 +90,19 @@ function isAccessType(value: unknown): value is AccessType {
   return value === 'client' || value === 'guest';
 }
 
-function getActorId(ctx: { userClaims?: { id?: unknown }; jwtClaims?: { sub?: unknown } }): string | null {
+function getActorId(ctx: Pick<EdgeContext, 'userClaims' | 'jwtClaims'>): string | null {
   const id = ctx.userClaims?.id ?? ctx.jwtClaims?.sub;
   return typeof id === 'string' && isUuid(id) ? id : null;
 }
 
-function mapRpcError(error: { code?: string } | null): { status: number; message: string } {
+function mapRpcError(error: SupabaseError): { status: number; message: string } {
   if (error?.code === '42501') return { status: 403, message: 'You are not allowed to manage links for this event.' };
   if (error?.code === 'P0002') return { status: 404, message: 'The requested event or gallery link was not found.' };
   if (error?.code === '22023') return { status: 400, message: 'The gallery link request is invalid or the gallery is not enabled.' };
   return { status: 500, message: 'The gallery access service could not complete the request.' };
 }
 
-async function handleCreate(body: RequestBody, ctx: Parameters<ReturnType<typeof withSupabase>>[1]) {
+async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to create gallery links.' }, 401);
   const actorId = getActorId(ctx);
   if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
@@ -96,7 +126,8 @@ async function handleCreate(body: RequestBody, ctx: Parameters<ReturnType<typeof
 
   const token = generateGalleryToken();
   const tokenHash = await hashGalleryToken(token);
-  const { data, error } = await ctx.supabaseAdmin.rpc('lens_create_gallery_access_token', {
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_create_gallery_access_token', {
     p_event_id: body.event_id,
     p_access_type: body.access_type,
     p_token_hash: tokenHash,
@@ -120,7 +151,7 @@ async function handleCreate(body: RequestBody, ctx: Parameters<ReturnType<typeof
   }, 201);
 }
 
-async function handleRevoke(body: RequestBody, ctx: Parameters<ReturnType<typeof withSupabase>>[1]) {
+async function handleRevoke(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to revoke gallery links.' }, 401);
   const actorId = getActorId(ctx);
   if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
@@ -128,7 +159,8 @@ async function handleRevoke(body: RequestBody, ctx: Parameters<ReturnType<typeof
     return jsonResponse({ error: 'Provide a valid event_id and access_type.' }, 400);
   }
 
-  const { data, error } = await ctx.supabaseAdmin.rpc('lens_revoke_gallery_access_tokens', {
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_revoke_gallery_access_tokens', {
     p_event_id: body.event_id,
     p_access_type: body.access_type,
     p_actor_id: actorId,
@@ -142,14 +174,15 @@ async function handleRevoke(body: RequestBody, ctx: Parameters<ReturnType<typeof
   return jsonResponse({ revoked_count: Number(data ?? 0), access_type: body.access_type });
 }
 
-async function handleResolve(body: RequestBody, ctx: Parameters<ReturnType<typeof withSupabase>>[1]) {
+async function handleResolve(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
     return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
   }
   if (!isGalleryToken(body.token)) return jsonResponse({ error: 'This gallery link is unavailable.' }, 404);
 
   const tokenHash = await hashGalleryToken(body.token);
-  const { data: resolved, error: resolveError } = await ctx.supabaseAdmin.rpc('lens_resolve_gallery_access_token', {
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data: resolved, error: resolveError } = await admin.rpc('lens_resolve_gallery_access_token', {
     p_token_hash: tokenHash,
   });
 
@@ -178,7 +211,7 @@ async function handleResolve(body: RequestBody, ctx: Parameters<ReturnType<typeo
   // Guest discovery never receives the full event gallery. Its search flow is handled
   // separately after guest registration and explicit CatEye consent.
   if (access.access_type === 'client') {
-    const { data: rows, error: mediaError } = await ctx.supabaseAdmin
+    const { data: rows, error: mediaError } = await admin
       .from('media_assets')
       .select('id,file_name,mime_type,media_type,folder_id,preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,width,height,sort_order,uploaded_at')
       .eq('owner_id', access.owner_id)
@@ -210,7 +243,7 @@ async function handleResolve(body: RequestBody, ctx: Parameters<ReturnType<typeo
     const signedUrlByPath = new Map<string, string>();
     for (let offset = 0; offset < allPaths.length; offset += 100) {
       const batch = allPaths.slice(offset, offset + 100);
-      const { data: signed, error: signedError } = await ctx.supabaseAdmin
+      const { data: signed, error: signedError } = await admin
         .storage
         .from('lens-previews')
         .createSignedUrls(batch, SIGNED_URL_TTL_SECONDS);
@@ -244,7 +277,7 @@ async function handleResolve(body: RequestBody, ctx: Parameters<ReturnType<typeo
       }];
     });
 
-    const { data: folderRows, error: folderError } = await ctx.supabaseAdmin
+    const { data: folderRows, error: folderError } = await admin
       .from('event_folders')
       .select('id,name,color,sort_order')
       .eq('owner_id', access.owner_id)
