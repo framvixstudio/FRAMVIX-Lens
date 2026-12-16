@@ -316,6 +316,7 @@ export default function EventStudioWorkspace({
   const videos = assets.filter((asset) => asset.mimeType.startsWith('video/'));
   const shortlisted = assets.filter((asset) => asset.clientFavourited);
   const finalSelection = assets.filter((asset) => asset.clientSelected);
+  const guestFavourites = assets.filter((asset) => asset.guestFavourited);
   const indexedPhotos = photos.filter((asset) => asset.faceIndexedAt);
   const sortedFolders = [...folders].sort((a, b) => a.sortOrder - b.sortOrder);
   const selectionCount = finalSelection.length;
@@ -800,10 +801,11 @@ export default function EventStudioWorkspace({
       <div className="event-workspace-metrics">
         <EventMetric icon={Heart} label="Client shortlist" value={shortlisted.length} tone="violet" />
         <EventMetric icon={CheckCircle2} label="Final selections" value={finalSelection.length} tone="green" />
+        <EventMetric icon={Users} label="Guest favourites" value={guestFavourites.length} tone="orange" />
         <EventMetric icon={SlidersHorizontal} label="Selection limit" value={settings.maxPhotoSelection || 'Unlimited'} tone="blue" />
       </div>
       <div className="event-selection-header">
-        <div><div className="eyebrow">CLIENT PROOFING</div><strong>Two-stage photo selection</strong><small>Clients shortlist their favourites, then submit the final set for studio delivery.</small></div>
+        <div><div className="eyebrow">CLIENT PROOFING</div><strong>Two-stage photo selection</strong><small>Client proofing and guest CatEye favourites sync to this event. Client shortlist and final choices remain separate from guest favourites.</small></div>
         <EventSelect label="Selection workflow" value={settings.selectionPhase} onChange={(value) => updateSelectionPhase(value as SelectionPhase)} options={[{ value: 'shortlist', label: 'Shortlisting' }, { value: 'final', label: 'Final selection open' }, { value: 'locked', label: 'Locked / submitted' }]} />
       </div>
       <div className="event-mini-tabs"><button className={selectionView === 'shortlist' ? 'is-active' : ''} onClick={() => setSelectionView('shortlist')}>Shortlist ({shortlisted.length})</button><button className={selectionView === 'final' ? 'is-active' : ''} onClick={() => setSelectionView('final')}>Final selection ({finalSelection.length})</button></div>
@@ -812,6 +814,16 @@ export default function EventStudioWorkspace({
       ) : (
         finalSelection.length ? <div className="event-selection-list">{finalSelection.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Final choice" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: false })} actionLabel="Remove from final" />)}</div> : <div className="event-module-empty"><span><CheckCircle2 size={25} /></span><strong>No final photos selected yet.</strong><small>Approved client choices will appear here.</small></div>
       )}
+      <section className="event-config-card">
+        <div className="event-config-heading"><div><strong>Guest CatEye favourites</strong><small>Photos guests favourited from their recent event-specific selfie matches.</small></div><span className="share-asset-count">{guestFavourites.length} photos</span></div>
+        {guestFavourites.length ? (
+          <div className="event-selection-list">
+            {guestFavourites.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Guest favourite" onOpen={() => onOpenPhoto(asset)} onAction={() => onOpenPhoto(asset)} actionLabel="View photo" />)}
+          </div>
+        ) : (
+          <div className="event-module-empty compact"><span><Heart size={22} /></span><strong>No guest favourites yet.</strong><small>Guest favourites will appear here when attendees save their CatEye matches.</small></div>
+        )}
+      </section>
       <div className="event-selection-footer">
         <span><ShieldCheck size={14} />{settings.selectionPhase === 'locked' ? 'Client selections are locked.' : 'Final selections remain editable until locked.'}</span>
         <button className="btn-primary" onClick={() => updateSelectionPhase(settings.selectionPhase === 'locked' ? 'final' : 'locked')}><CheckCircle2 size={14} />{settings.selectionPhase === 'locked' ? 'Reopen selections' : 'Lock final selection'}</button>
