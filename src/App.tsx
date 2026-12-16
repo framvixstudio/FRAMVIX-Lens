@@ -155,9 +155,11 @@ function Workspace() {
       const galleryActions = galleryActionsResult.data as {
         selections?: Array<{ media_asset_id: string }>;
         favorites?: Array<{ media_asset_id: string }>;
+        guest_favorites?: Array<{ media_asset_id: string }>;
       };
       const selectedMediaIds = new Set((galleryActions.selections ?? []).map((item) => item.media_asset_id));
       const favoriteMediaIds = new Set((galleryActions.favorites ?? []).map((item) => item.media_asset_id));
+      const guestFavoriteMediaIds = new Set((galleryActions.guest_favorites ?? []).map((item) => item.media_asset_id));
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
@@ -185,6 +187,7 @@ function Workspace() {
             ...asset,
             clientSelected: selectedMediaIds.has(asset.id),
             clientFavourited: favoriteMediaIds.has(asset.id),
+            guestFavourited: guestFavoriteMediaIds.has(asset.id),
           }))
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       };
