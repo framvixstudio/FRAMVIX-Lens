@@ -505,7 +505,7 @@ function Workspace() {
     }
   }, [authSession?.user?.id, notify, refresh, snapshot.events, snapshot.media]);
 
-  const handleDriveSyncComplete =const handleDriveSyncComplete = useCallback(async () => {
+  const handleDriveSyncComplete = useCallback(async () => {
     // Refresh Drive metadata only; media bytes and preview delivery stay in Google Drive.
     await refresh();
   }, [refresh]);
