@@ -861,6 +861,7 @@ declare
   v_permissions jsonb;
   v_client_downloads_enabled boolean;
   v_guest_downloads_enabled boolean;
+  v_download_mode text;
   v_screenshot_watermark boolean;
   v_guest_download_allowed boolean := false;
   v_guest_screenshot_allowed boolean := false;
@@ -879,6 +880,7 @@ begin
     t.guest_access_id,
     e.client_downloads_enabled,
     e.guest_downloads_enabled,
+    e.download_mode,
     e.screenshot_watermark,
     pg_catalog.jsonb_build_object(
       'id', e.id,
@@ -893,6 +895,7 @@ begin
       'screenshot_watermark', e.screenshot_watermark,
       'client_downloads_enabled', e.client_downloads_enabled,
       'guest_downloads_enabled', e.guest_downloads_enabled,
+      'download_mode', e.download_mode,
       'max_photo_selection', e.max_photo_selection,
       'selection_deadline', e.selection_deadline,
       'selection_phase', e.selection_phase,
@@ -910,6 +913,7 @@ begin
     v_guest_access_id,
     v_client_downloads_enabled,
     v_guest_downloads_enabled,
+    v_download_mode,
     v_screenshot_watermark,
     v_event
   from private.gallery_access_tokens t
@@ -935,7 +939,7 @@ begin
 
   if v_guest_access_id is not null then
     select
-      g.download_allowed,
+      (g.download_allowed and v_guest_downloads_enabled and v_download_mode = 'free'),
       g.screenshot_allowed,
       g.all_photos_allowed,
       g.access_mode
@@ -954,9 +958,9 @@ begin
       return null;
     end if;
   elsif v_access_type in ('guest', 'individual') then
-    v_guest_download_allowed := v_guest_downloads_enabled;
+    v_guest_download_allowed := v_guest_downloads_enabled and v_download_mode = 'free';
   else
-    v_guest_download_allowed := v_client_downloads_enabled;
+    v_guest_download_allowed := v_client_downloads_enabled and v_download_mode in ('free','client-only');
   end if;
 
   update private.gallery_access_tokens
