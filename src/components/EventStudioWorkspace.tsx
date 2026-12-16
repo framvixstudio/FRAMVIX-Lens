@@ -340,7 +340,7 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
         >
           {design.showHeader && (
             <header className="gallery-builder-header">
-              {design.showLogo && <strong>{design.brandName || 'FRAMVIX Studio'}</strong>}
+              {design.showLogo && (event.watermark?.logoDriveFileId && (cover?.driveOwnerId || photos.find((photo) => photo.driveOwnerId)?.driveOwnerId) ? <DriveMediaImage token="" studioOwnerId={cover?.driveOwnerId || photos.find((photo) => photo.driveOwnerId)?.driveOwnerId} eventId={event.id} variant="watermark" alt={design.brandName + ' logo'} className="gallery-builder-logo" loading="eager" /> : <strong>{design.brandName || 'FRAMVIX Studio'}</strong>)}
               <span>PRIVATE CLIENT GALLERY</span>
             </header>
           )}
@@ -350,7 +350,7 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
               : url && <img className="gallery-builder-cover-image" src={url} alt="Selected event cover" />}
             <div className="gallery-builder-cover-overlay" style={{ opacity: design.coverOverlay / 100 }} />
             <div className="gallery-builder-hero-copy">
-              {design.showLogo && <span className="gallery-builder-brandline">{design.brandName || 'FRAMVIX STUDIO'}</span>}
+              {design.showLogo && design.brandTagline && <span className="gallery-builder-brandline">{design.brandTagline}</span>}
               {design.subtitle && <span className="gallery-builder-eyebrow">{design.subtitle}</span>}
               <h1>{design.coverTitle || event.clientName || event.name}</h1>
               {design.welcomeMessage && <p>{design.welcomeMessage}</p>}
