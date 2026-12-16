@@ -190,7 +190,7 @@ function CloudClientGallery({
     setActionError('');
     try {
       const source = await fetchDriveMediaBlob(token, asset.id, 'download');
-      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'preview') : null;
+      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark') : null;
       const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
@@ -216,7 +216,7 @@ function CloudClientGallery({
           {cover ? (
             <div className="client-cover-image">
               <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
-              {showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+              {showWatermark && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
