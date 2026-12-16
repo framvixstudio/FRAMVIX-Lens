@@ -289,7 +289,7 @@ export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
   photoShape: 'editorial',
   buttonLabel: 'Explore gallery',
   brandName: 'FRAMVIX Studio',
-  brandTagline: 'A STORY CAPTURED WITH CARE',
+  brandTagline: 'FRAMVIX STUDIO',
   collectionEyebrow: 'THE COLLECTION',
   collectionTitle: 'Every moment, remembered.',
   collectionDescription: 'Secure previews, delivered privately by FRAMVIX Studio.',
