@@ -146,7 +146,7 @@ function Workspace() {
     if (supabase && ownerId) {
       const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
         loadCloudEvents(ownerId),
-        loadCloudMedia(ownerId, new Set(local.media.map((asset) => asset.id))),
+        loadCloudMedia(),
         supabase.functions.invoke('gallery-access', { body: { action: 'studio-gallery-actions' } }),
       ]);
       if (galleryActionsResult.error || galleryActionsResult.data?.error) {
