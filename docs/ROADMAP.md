@@ -59,13 +59,17 @@
 - [x] Private preview deletion and media metadata cleanup
 - [x] Google OAuth read-only connection to a pasted event folder link
 - [x] On-demand recursive Drive folder import for supported photos/videos
-- [x] Persist Drive folder reference and imported file IDs with event metadata
+- [x] Persist Drive source folder, destination folder and imported file manifest with event metadata
+- [x] Detect new/changed/missing source files without deleting local copies
+- [x] Google Picker destination selection with least-privilege `drive.file` OAuth scope
+- [x] Resumable 8 MiB chunk upload of local original media to a selected Drive folder
+- [x] Store Drive file IDs/original links with media metadata, including video references
 - [ ] Background Drive watching and server-side credential vault for unattended sync
-- [ ] Original event folder creation and upload to Drive
-- [ ] Move imported original copies from browser storage to resumable Drive/managed object storage
+- [ ] Move imported source originals out of browser storage after a resumable transfer is verified
 - [ ] Video preview generation and upload
 - [ ] Signed URL delivery for public client/guest galleries and access expiry
-- [ ] Resumable uploads, checksum verification, retry and retention workflow
+- [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
+- [ ] Replace/update remote Drive originals when local files change
 - [ ] Migrate local media metadata and blobs safely
 
 ## Milestone 5 — CatEye AI production pathway
