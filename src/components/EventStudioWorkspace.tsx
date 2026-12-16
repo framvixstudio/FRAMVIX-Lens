@@ -743,15 +743,27 @@ export default function EventStudioWorkspace({
   );
 
   const renderDrive = () => (
-    <DriveFolderPanel
-      event={event}
-      media={assets}
-      onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive source connected' : 'Google Drive source disconnected', source ? source.folderName : 'Removed the read-only source folder')}
-      onSaveDestination={(destination: DriveDestination | undefined) => save({ driveDestination: destination }, destination ? 'Google Drive destination connected' : 'Google Drive destination disconnected', destination ? destination.folderName : 'Removed the original upload destination')}
-      onImportFiles={(items) => onImportDriveFiles(event.id, items)}
-      onMarkUploaded={onMarkDriveUploaded}
-      onSyncComplete={() => onDriveSyncComplete(event.id)}
-    />
+    <div className="event-tab-stack">
+      <section className="event-config-card">
+        <div className="event-config-heading">
+          <div><strong>Secure FRAMVIX Studio Drive connection</strong><small>Connect the studio Google account once. Lens uses its encrypted refresh token to load private gallery previews without storing photo files in Supabase Storage.</small></div>
+          <span className="event-drive-mark"><HardDrive size={18} /></span>
+        </div>
+        <div className="event-config-body">
+          <div className="event-inline-note"><ShieldCheck size={14} /> This is the studio-wide read connection used by gallery previews and delivery. The source and destination folder controls below are configured separately for this event.</div>
+          <button className="btn-primary" onClick={onConnectDrive}><HardDrive size={14} /> Connect / Reconnect studio Google Drive <ArrowRight size={14} /></button>
+        </div>
+      </section>
+      <DriveFolderPanel
+        event={event}
+        media={assets}
+        onSaveSource={(source) => save({ driveFolder: source }, source ? 'Google Drive source connected' : 'Google Drive source disconnected', source ? source.folderName : 'Removed the read-only source folder')}
+        onSaveDestination={(destination: DriveDestination | undefined) => save({ driveDestination: destination }, destination ? 'Google Drive destination connected' : 'Google Drive destination disconnected', destination ? destination.folderName : 'Removed the original upload destination')}
+        onImportFiles={(items) => onImportDriveFiles(event.id, items)}
+        onMarkUploaded={onMarkDriveUploaded}
+        onSyncComplete={() => onDriveSyncComplete(event.id)}
+      />
+    </div>
   );
 
   const renderAccess = () => (
