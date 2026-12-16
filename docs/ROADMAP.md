@@ -57,12 +57,12 @@
 - [x] Connect Share Access UI to create, rotate and revoke secure client links
 - [x] Connect Client Gallery to resolve tokens and render private cross-device previews
 - [ ] Complete owner/public token smoke tests in a second browser and on mobile
-- [x] Implement guest event-link registration and individual bearer tokens (branch, pending production rollout)
-- [x] Implement explicit guest selfie-search consent, withdrawal and event-scoped search rate limits (branch)
-- [x] Implement private event face-index sync with studio notice acknowledgement (branch)
-- [x] Implement client selection/favourite and guest favourite token APIs (branch)
-- [x] Sync client/guest favourites and selections into the studio event workspace (branch)
-- [x] Record client gallery views and authorized downloads server-side (branch)
+- [x] Implement guest event-link registration and individual bearer tokens
+- [x] Implement explicit guest selfie-search consent, withdrawal and event-scoped search rate limits
+- [x] Implement private event face-index sync with studio notice acknowledgement
+- [x] Implement client selection/favourite and guest favourite token APIs
+- [x] Sync client/guest favourites and selections into the studio event workspace
+- [x] Record client gallery views and authorized downloads server-side
 - [x] Apply guest/CatEye/client-actions migration to the Lens production database
 - [x] Deploy `gallery-access` Edge Function v2
 - [x] Regenerate Supabase TypeScript database types after schema rollout
@@ -83,7 +83,7 @@
 - [ ] Move imported source originals out of browser storage after a resumable transfer is verified
 - [ ] Video preview generation and upload
 - [x] Signed URL delivery for secure client gallery previews (5-minute expiry)
-- [x] Implement guest registration, consent and signed match-photo delivery in the branch
+- [x] Implement guest registration, consent and signed match-photo delivery
 - [x] Deploy guest registration, consent, CatEye and signed match-photo APIs
 - [ ] Verify with real guest/public token flows
 - [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
@@ -95,8 +95,8 @@
 - [x] Event-scoped local indexing and selfie search
 - [x] Guest opt-in gate in the local portal preview
 - [ ] Select/validate final model, license and thresholds
-- [x] Implement server-side studio notice acknowledgement, guest opt-in/withdrawal and face-index deletion in the branch
-- [x] Implement production event-scoped face search and per-session rate limits in the branch
+- [x] Implement server-side studio notice acknowledgement, guest opt-in/withdrawal and face-index deletion
+- [x] Implement production event-scoped face search and per-session rate limits
 - [x] Deploy event-scoped face search, studio indexing consent and deletion path
 - [ ] Complete accuracy/privacy review and threshold calibration
 - [ ] Match-review and low-confidence workflow
