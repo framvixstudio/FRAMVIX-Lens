@@ -52,7 +52,7 @@ Use these exact timestamps in future CLI migration history. They match the versi
 
 All application tables in the applied schema have RLS enabled. The pending guest/CatEye migration adds a studio-only `client_favorites` table and private consent, rate-limit and match-session tables. RPCs for public/client/guest actions are revoked from `anon` and `authenticated`; only the service role used inside the Edge Function can execute them. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
 
-Supabase security audit currently reports the Auth leaked-password protection setting disabled; enable it in Authentication settings. Performance audit reported 42 uncovered foreign-key indexes, with an idempotent index migration tracked in PR #6. Private schemas intentionally have RLS enabled and no user policies; all private RPCs are service-role only.
+Supabase security audit currently reports the Auth leaked-password protection setting disabled; enable it in Authentication settings. Performance audit's 42 uncovered foreign-key index findings are resolved by migration `20261216042510_foreign_key_indexes`. The remaining 57 unused-index notices are informational on a low-traffic project and should be reviewed after real workload data accumulates. Private schemas intentionally have RLS enabled and no user policies; all private RPCs are service-role only.
 
 ## 3. Supabase Auth and frontend environment
 
