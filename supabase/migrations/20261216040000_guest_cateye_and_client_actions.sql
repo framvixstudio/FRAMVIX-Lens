@@ -1283,6 +1283,7 @@ as $function$
 declare
   v_selections jsonb;
   v_favorites jsonb;
+  v_guest_favorites jsonb;
 begin
   if p_actor_id is null or not exists (
     select 1
@@ -1339,9 +1340,26 @@ begin
           and tm.status = 'active'
      );
 
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+    'event_id', gf.event_id,
+    'media_asset_id', gf.media_asset_id,
+    'created_at', gf.created_at
+  ) order by gf.created_at desc), '[]'::jsonb)
+  into v_guest_favorites
+  from public.guest_favorites gf
+  join public.events e on e.id = gf.event_id and e.owner_id = gf.owner_id
+  where e.owner_id = p_actor_id
+     or exists (
+       select 1 from public.team_members tm
+        where tm.owner_id = e.owner_id
+          and tm.user_id = p_actor_id
+          and tm.status = 'active'
+     );
+
   return pg_catalog.jsonb_build_object(
     'selections', v_selections,
-    'favorites', v_favorites
+    'favorites', v_favorites,
+    'guest_favorites', v_guest_favorites
   );
 end;
 $function$;
