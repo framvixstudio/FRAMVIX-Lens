@@ -1,5 +1,5 @@
 -- Switch CatEye matches to native Drive originals; Supabase Storage is not a media source.
-create or replace function public.lens_search_guest_faces(
+create or replace function public.lens_search_guest_faces_drive_native(
   p_token_hash text,
   p_session_hash text,
   p_notice_version text,
@@ -213,5 +213,5 @@ begin
 end;
 $function$;
 
-revoke all on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) from public, anon, authenticated;
-grant execute on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) to service_role;
+revoke all on function public.lens_search_guest_faces_drive_native(text, text, text, jsonb, double precision, integer) from public, anon, authenticated;
+grant execute on function public.lens_search_guest_faces_drive_native(text, text, text, jsonb, double precision, integer) to service_role;
