@@ -13,6 +13,7 @@ type Query<T> = PromiseLike<SupabaseResult<T>> & {
   eq(column: string, value: unknown): Query<T>;
   maybeSingle(): Promise<SupabaseResult<T>>;
 };
+type EventRow = { custom_settings: unknown };
 type MediaRow = {
   id: string;
   owner_id: string;
@@ -28,6 +29,7 @@ type MediaRow = {
 type AdminClient = {
   rpc(name: string, args: Record<string, unknown>): Promise<SupabaseResult<unknown>>;
   from(table: 'media_assets'): Query<MediaRow>;
+  from(table: 'events'): Query<EventRow>;
 };
 type Access = {
   owner_id?: string;
@@ -43,6 +45,7 @@ type RequestBody = {
   owner_id?: unknown;
   event_id?: unknown;
   media_asset_id?: unknown;
+  logo?: unknown;
   variant?: unknown;
   session_id?: unknown;
   notice_version?: unknown;
@@ -158,7 +161,7 @@ async function mediaHandler(req: Request, ctx: Context) {
   let access: Access | null = null;
   let studioRequest = false;
   const token = typeof body.token === 'string' ? body.token : '';
-  const logoRequested = body.media_asset_id === undefined;
+  const logoRequested = body.logo === true || body.media_asset_id === undefined;
 
   if (token) {
     access = await accessForToken(admin, token);
@@ -230,12 +233,28 @@ async function mediaHandler(req: Request, ctx: Context) {
   let isVideo = false;
 
   if (isLogo) {
-    const watermark = access?.event?.watermark;
+    let watermark: unknown;
+    if (access) {
+      watermark = access.event?.watermark;
+    } else if (studioRequest) {
+      const { data: eventRow, error: eventError } = await admin.from('events')
+        .select('custom_settings')
+        .eq('id', eventId)
+        .eq('owner_id', ownerId)
+        .maybeSingle();
+      if (eventError || !eventRow) return json({ error: 'This event is not available to your studio account.' }, 404);
+      const customSettings = eventRow.custom_settings;
+      watermark = customSettings && typeof customSettings === 'object' && !Array.isArray(customSettings)
+        ? (customSettings as Record<string, unknown>).watermark
+        : null;
+    }
     if (!watermark || typeof watermark !== 'object' || Array.isArray(watermark)) {
       return json({ error: 'This event does not have a watermark logo configured.' }, 404);
     }
     const logoId = (watermark as Record<string, unknown>).logoDriveFileId;
-    if (typeof logoId !== 'string' || !logoId) return json({ error: 'This event does not have an uploaded watermark logo.' }, 404);
+    if (typeof logoId !== 'string' || !logoId || logoId.length > 200) {
+      return json({ error: 'This event does not have an uploaded watermark logo.' }, 404);
+    }
     fileId = logoId;
     fileName = 'framvix-watermark.png';
     mimeType = 'image/png';
