@@ -84,11 +84,10 @@ Set the server-side Google OAuth secrets. Create a private local file `supabase/
 ```dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
-LENS_APP_URL=http://localhost:5173
+GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
 ```
 
-Register the redirect URI above in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add `http://localhost:5173` under Authorized JavaScript origins. For Google Cloud setup details, read `docs/GOOGLE-DRIVE.md`.
+Register `http://localhost:5173/drive/callback` in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add `http://localhost:5173` under Authorized JavaScript origins. For production, change the server `GOOGLE_REDIRECT_URI` to the HTTPS Lens app's `/drive/callback` route and register the exact same URL in Google Cloud. For Google Cloud setup details, read `docs/GOOGLE-DRIVE.md`.
 
 Upload the secrets to the dedicated Supabase project:
 
