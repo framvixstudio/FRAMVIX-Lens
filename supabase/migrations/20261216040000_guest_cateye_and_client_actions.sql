@@ -1514,15 +1514,6 @@ begin
     raise exception 'Invalid studio identity' using errcode = '22023';
   end if;
 
-  if not exists (
-    select 1 from public.events e where e.owner_id = p_actor_id
-    union all
-    select 1 from public.team_members tm
-     where tm.user_id = p_actor_id and tm.status = 'active'
-  ) then
-    raise exception 'Studio access is required' using errcode = '42501';
-  end if;
-
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
     'event_id', cs.event_id,
     'media_asset_id', cs.media_asset_id,
