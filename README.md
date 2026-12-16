@@ -20,22 +20,22 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
 - Event-level delivery watermark editor with text, position, opacity, size and colour controls.
 - Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
-- Google Picker destination selection with `drive.file` scope and resumable original-media upload to a user-selected Drive folder.
+- Google Picker parent-folder selection with automatic event-specific subfolder creation; new original photos/videos upload directly to Google Drive using `drive.file` and resumable chunks.
 
 ### Supabase connection
 - Supabase Auth email/password sign-in and first studio account creation.
 - Owner profile initialization on sign-in.
 - Cloud persistence for event details/settings, event folders, guest permission records and event activity.
-- Private photo preview + thumbnail upload to Supabase Storage; cloud photo metadata is stored per event and synced to signed-in studio devices.
+- Supabase stores event/settings and media metadata/Drive file references only. New photo/video bytes are not uploaded to Supabase Storage.
 - Generated Supabase Database types in src/lib/database.types.ts.
 - RLS-protected studio data and a private lens-previews Storage bucket.
 
 ### Still local-only
-- Original photos/videos and their Blobs are kept in this browser's IndexedDB until backed up to the selected Google Drive destination. Source-imported files already have Drive originals. Only compressed photo previews and thumbnails are uploaded to private Supabase Storage.
+- Original photos/videos are stored in the event-specific Google Drive folder. IndexedDB keeps a local working copy/cache for previews and editing. Supabase stores metadata and Drive references only; it does not receive photo/video bytes.
 - Client favourites and final selections remain local until token-validating Edge Functions are deployed.
 - Cover-image references and some gallery metadata still have local-only fields pending full cloud media ID mapping.
 - Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
-- Google Drive source imports are read-only and on-demand; they detect changed/missing source files without deleting local copies. A separate Google Picker destination can receive locally stored original files through resumable uploads using `drive.file`. OAuth tokens and upload session URLs stay in memory. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
+- Google Drive source imports are read-only and on-demand; they detect changed/missing source files without deleting local copies. New media uploads go directly to an event-specific Drive folder. To restore media in another browser, connect the same parent source folder and run a manual sync. OAuth tokens and upload session URLs stay in memory. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
 - Public signed URL delivery, gallery-token validation Edge Functions, background retry workers and video preview upload are not deployed.
 - Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
 
