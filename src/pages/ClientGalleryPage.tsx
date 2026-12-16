@@ -19,6 +19,7 @@ import type { LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
 import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
+import './ClientGalleryPage.css';
 import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
