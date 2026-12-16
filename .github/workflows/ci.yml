@@ -47,8 +47,20 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Typecheck gallery access function
+      - name: Typecheck legacy gallery access function
         run: deno check --config supabase/functions/gallery-access/deno.json supabase/functions/gallery-access/index.ts
+
+      - name: Typecheck Drive-native gallery access function
+        run: deno check --config supabase/functions/gallery-access-drive/deno.json supabase/functions/gallery-access-drive/index.ts
+
+      - name: Typecheck Drive media proxy
+        run: deno check --config supabase/functions/drive-media/deno.json supabase/functions/drive-media/index.ts
+
+      - name: Typecheck Google Drive OAuth callback
+        run: deno check --config supabase/functions/drive-connect/deno.json supabase/functions/drive-connect/index.ts
 
       - name: Test gallery access helpers
         run: deno test --config supabase/functions/gallery-access/deno.json supabase/functions/gallery-access/helpers.test.ts
+
+      - name: Test Drive-native gallery helpers
+        run: deno test --config supabase/functions/gallery-access-drive/deno.json supabase/functions/gallery-access-drive/helpers.test.ts
