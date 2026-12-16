@@ -155,6 +155,7 @@ export default function DriveFolderPanel({
       const totalBytes = importable.reduce((sum, file) => sum + file.size, 0);
       setProgress({ done: 0, total: importable.length, bytes: 0, totalBytes });
       let completed = 0;
+      let processedBytes = 0;
       let importedCount = 0;
       let updatedCount = 0;
       let skippedCount = oversized;
@@ -209,10 +210,11 @@ export default function DriveFolderPanel({
           setSource(nextSource);
         }
         completed += items.length + batchErrors.length;
+        processedBytes += downloadedBytes;
         setProgress({
           done: Math.min(completed, importable.length),
           total: importable.length,
-          bytes: Math.min(totalBytes, (offset === 0 ? 0 : progress.bytes) + downloadedBytes),
+          bytes: Math.min(totalBytes, processedBytes),
           totalBytes,
         });
         if (batchErrors.length) setError(batchErrors.slice(0, 2).join(' '));
