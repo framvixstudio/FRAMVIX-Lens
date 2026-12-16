@@ -18,6 +18,7 @@ import {
 import type { LensEvent, MediaAsset } from '../lib/types';
 import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
 import { downloadWatermarkedAsset } from '../lib/watermark';
+import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
@@ -67,8 +68,153 @@ function ViewerMedia({ asset, watermark }: { asset: MediaAsset; watermark: boole
   );
 }
 
+
+type CloudGalleryResponse = {
+  event: {
+    id: string;
+    slug: string;
+    title: string;
+    event_type?: string | null;
+    event_date?: string | null;
+    venue?: string | null;
+    client_name?: string | null;
+    welcome_message?: string | null;
+    screenshot_watermark?: boolean;
+    client_downloads_enabled?: boolean;
+    max_photo_selection?: number;
+    selection_deadline?: string | null;
+    selection_phase?: string;
+    gallery_design?: Record<string, unknown> | null;
+  };
+  access_type: 'client';
+  permissions?: { download_allowed?: boolean; screenshot_watermark?: boolean };
+  folders: Array<{ id: string; name: string; color: string; sort_order: number }>;
+  media: Array<{
+    id: string;
+    name: string;
+    mime_type: string;
+    media_type: 'photo' | 'video';
+    folder_id: string | null;
+    width: number | null;
+    height: number | null;
+    sort_order: number;
+    uploaded_at: string;
+    preview_url: string;
+    thumbnail_url: string;
+  }>;
+  signed_url_ttl_seconds?: number;
+  truncated?: boolean;
+};
+
+function CloudClientGallery({ gallery, onRefresh }: { gallery: CloudGalleryResponse; onRefresh: () => void }) {
+  const [folderFilter, setFolderFilter] = useState('all');
+  const [activePhoto, setActivePhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const design = gallery.event.gallery_design ?? {};
+  const cover = gallery.media.find((asset) => asset.media_type === 'photo');
+  const photos = gallery.media.filter((asset) => asset.media_type === 'photo');
+  const visible = folderFilter === 'all'
+    ? photos
+    : photos.filter((asset) => asset.folder_id === folderFilter);
+  const watermark = Boolean(gallery.permissions?.screenshot_watermark ?? gallery.event.screenshot_watermark);
+  const coverTitle = String(design.coverTitle ?? gallery.event.client_name ?? gallery.event.title);
+  const welcome = String(design.welcomeMessage ?? gallery.event.welcome_message ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
+
+  return (
+    <div className="client-gallery-shell client-theme-editorial client-shape-rounded">
+      <header className="client-gallery-header">
+        <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+        <div className="client-header-right"><span><ShieldCheck size={13} /> SECURE CLIENT GALLERY</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
+      </header>
+      <main className="client-gallery-main">
+        <section className="client-cover">
+          {cover ? (
+            <div className="client-cover-image">
+              <img src={cover.preview_url} alt={cover.name} onError={() => setPreviewFailed(true)} />
+              {watermark && <span className="client-photo-watermark">FRAMVIX STUDIO</span>}
+            </div>
+          ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
+          <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
+          <div className="client-cover-content">
+            <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>
+            <h1>{coverTitle}</h1>
+            <p>{welcome}</p>
+            <div className="client-cover-meta">
+              {gallery.event.event_date && <span><CalendarDays size={14} /> {formatDate(gallery.event.event_date)}</span>}
+              {gallery.event.venue && <span>{gallery.event.venue}</span>}
+            </div>
+          </div>
+          <div className="client-cover-index">FRAMVIX LENS <b>01 / MOMENTS</b></div>
+        </section>
+
+        <section className="client-gallery-intro">
+          <div><div className="eyebrow">THE COLLECTION</div><h2>Every moment, <em>remembered.</em></h2><p>Secure previews, delivered privately by FRAMVIX Studio.</p></div>
+          <div className="client-gallery-counts"><div><strong>{photos.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{gallery.folders.length}</strong><span>COLLECTIONS</span></div></div>
+        </section>
+
+        {gallery.folders.length > 0 && (
+          <div className="client-event-folders">
+            <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={13} /> All collections</button>
+            {gallery.folders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={13} /> {folder.name}</button>)}
+          </div>
+        )}
+
+        <section className="client-collection">
+          <div className="client-collection-toolbar"><div className="client-filter-tabs"><button className="is-active">Photographs</button></div><span className="client-results-count">{visible.length} MOMENTS</span></div>
+          {visible.length === 0 ? (
+            <div className="client-gallery-empty"><Images size={27} /><strong>Your collection is being prepared.</strong><span>Cloud previews will appear here when the studio has synced them.</span></div>
+          ) : (
+            <div className="client-photo-grid">
+              {visible.map((asset) => (
+                <button className="client-photo-card" key={asset.id} onClick={() => setActivePhoto(asset)} title={asset.name}>
+                  <img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} loading="lazy" onError={() => setPreviewFailed(true)} />
+                  {watermark && <span className="client-photo-watermark">FRAMVIX</span>}
+                  <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="client-selection-callout">
+          <div className="client-selection-icon"><ShieldCheck size={20} /></div>
+          <div><strong>Private gallery access.</strong><span>Photo favourites and final selections will be enabled after their secure cloud workflow is completed.</span></div>
+          <span className="selection-total">SECURE LINK</span>
+        </section>
+        {(previewFailed || gallery.truncated) && (
+          <div className="share-warning">
+            {previewFailed ? 'Some preview links may have expired.' : 'This gallery contains more photos than the current preview limit.'}
+            <button className="btn-outline" onClick={() => { setPreviewFailed(false); onRefresh(); }}>Refresh gallery</button>
+          </div>
+        )}
+      </main>
+
+      <footer className="client-gallery-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
+
+      {activePhoto && (
+        <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
+          <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
+            <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
+            <div className="client-viewer-media">
+              <div className="client-viewer-media-inner">
+                <img src={activePhoto.preview_url} alt={activePhoto.name} onError={() => setPreviewFailed(true)} />
+                {watermark && <span className="client-viewer-watermark">FRAMVIX STUDIO</span>}
+              </div>
+            </div>
+            <div className="client-viewer-foot"><span>{activePhoto.width && activePhoto.height ? activePhoto.width + ' × ' + activePhoto.height : 'Private photo preview'}</span><span>Favourites and selections are coming after secure cloud sync.</span></div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ClientGalleryPage({ events, media, onFavorite, onSelect, onView, onDownload }: Props) {
   const { token = '' } = useParams();
+  const [cloudGallery, setCloudGallery] = useState<CloudGalleryResponse | null>(null);
+  const [cloudState, setCloudState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [cloudRefresh, setCloudRefresh] = useState(0);
+  const secureTokenFormat = /^[A-Za-z0-9_-]{43}$/.test(token);
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'favourites' | 'selected'>('all');
   const [folderFilter, setFolderFilter] = useState('all');
   const [activePhoto, setActivePhoto] = useState<MediaAsset | null>(null);
@@ -95,6 +241,32 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }), [assets, filter, folderFilter]);
 
   useEffect(() => {
+    let alive = true;
+    if (!supabase || !token) {
+      setCloudState('unavailable');
+      setCloudGallery(null);
+      return () => { alive = false; };
+    }
+    setCloudState('loading');
+    setCloudGallery(null);
+    supabase.functions.invoke('gallery-access', { body: { action: 'resolve', token } })
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error || !data?.event || data.access_type !== 'client' || !Array.isArray(data.media)) {
+          setCloudState('unavailable');
+          return;
+        }
+        setCloudGallery(data as CloudGalleryResponse);
+        setCloudState('ready');
+      })
+      .catch(() => {
+        if (alive) setCloudState('unavailable');
+      });
+    return () => { alive = false; };
+  }, [token, cloudRefresh]);
+
+  useEffect(() => {
+    if (supabase && secureTokenFormat) return;
     if (eventId && viewedEventRef.current !== eventId) {
       viewedEventRef.current = eventId;
       void onView(eventId);
@@ -117,7 +289,15 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
     return () => window.removeEventListener('keydown', onKey);
   }, [activePhoto, visible]);
 
-  if (!event) {
+  if (cloudGallery) {
+    return <CloudClientGallery gallery={cloudGallery} onRefresh={() => setCloudRefresh((value) => value + 1)} />;
+  }
+
+  if (supabase && secureTokenFormat && cloudState === 'loading') {
+    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">SECURE GALLERY</div><h1>Opening your private gallery…</h1><p>Verifying your access and preparing private photo previews.</p></div></div>;
+  }
+
+  if (!event || (supabase && secureTokenFormat && cloudState === 'unavailable')) {
     return (
       <div className="client-gallery-shell client-link-unavailable">
         <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
