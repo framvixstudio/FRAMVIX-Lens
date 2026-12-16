@@ -314,12 +314,37 @@ export function normalizeGalleryDesign(value?: Partial<GalleryDesign> | Record<s
     typeof candidate === 'string' && GALLERY_COLOR_PATTERN.test(candidate) ? candidate : fallback;
   const safeChoice = <T extends string>(candidate: unknown, choices: readonly T[], fallback: T): T =>
     typeof candidate === 'string' && choices.includes(candidate as T) ? candidate as T : fallback;
+  const safeText = (candidate: unknown, fallback: string, maxLength = 500) =>
+    typeof candidate === 'string' ? candidate.slice(0, maxLength) : fallback;
+  const safeBoolean = (candidate: unknown, fallback: boolean) =>
+    typeof candidate === 'boolean' ? candidate : fallback;
   const gridValue = Number(input.gridColumns);
   const overlayValue = Number(input.coverOverlay);
 
   return {
     ...DEFAULT_GALLERY_DESIGN,
     ...input,
+    coverTitle: safeText(input.coverTitle, DEFAULT_GALLERY_DESIGN.coverTitle, 160),
+    subtitle: safeText(input.subtitle, DEFAULT_GALLERY_DESIGN.subtitle, 180),
+    welcomeMessage: safeText(input.welcomeMessage, DEFAULT_GALLERY_DESIGN.welcomeMessage, 800),
+    brandName: safeText(input.brandName, DEFAULT_GALLERY_DESIGN.brandName, 80),
+    brandTagline: safeText(input.brandTagline, DEFAULT_GALLERY_DESIGN.brandTagline, 160),
+    collectionEyebrow: safeText(input.collectionEyebrow, DEFAULT_GALLERY_DESIGN.collectionEyebrow, 80),
+    collectionTitle: safeText(input.collectionTitle, DEFAULT_GALLERY_DESIGN.collectionTitle, 160),
+    collectionDescription: safeText(input.collectionDescription, DEFAULT_GALLERY_DESIGN.collectionDescription, 320),
+    footerText: safeText(input.footerText, DEFAULT_GALLERY_DESIGN.footerText, 160),
+    buttonLabel: safeText(input.buttonLabel, DEFAULT_GALLERY_DESIGN.buttonLabel, 60),
+    showLogo: safeBoolean(input.showLogo, DEFAULT_GALLERY_DESIGN.showLogo),
+    showDate: safeBoolean(input.showDate, DEFAULT_GALLERY_DESIGN.showDate),
+    showVenue: safeBoolean(input.showVenue, DEFAULT_GALLERY_DESIGN.showVenue),
+    showHeader: safeBoolean(input.showHeader, DEFAULT_GALLERY_DESIGN.showHeader),
+    showCollectionIntro: safeBoolean(input.showCollectionIntro, DEFAULT_GALLERY_DESIGN.showCollectionIntro),
+    showStats: safeBoolean(input.showStats, DEFAULT_GALLERY_DESIGN.showStats),
+    showFilters: safeBoolean(input.showFilters, DEFAULT_GALLERY_DESIGN.showFilters),
+    showSelectionPanel: safeBoolean(input.showSelectionPanel, DEFAULT_GALLERY_DESIGN.showSelectionPanel),
+    showFooter: safeBoolean(input.showFooter, DEFAULT_GALLERY_DESIGN.showFooter),
+    showCatEyeLink: safeBoolean(input.showCatEyeLink, DEFAULT_GALLERY_DESIGN.showCatEyeLink),
+    showCoverButton: safeBoolean(input.showCoverButton, DEFAULT_GALLERY_DESIGN.showCoverButton),
     accentColor: safeColor(input.accentColor, DEFAULT_GALLERY_DESIGN.accentColor),
     backgroundColor: safeColor(input.backgroundColor, DEFAULT_GALLERY_DESIGN.backgroundColor),
     surfaceColor: safeColor(input.surfaceColor, DEFAULT_GALLERY_DESIGN.surfaceColor),
