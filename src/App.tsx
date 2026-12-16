@@ -1685,7 +1685,7 @@ function SettingsPage({
   return (
     <>
       <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
-      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>New photos and videos upload directly to each event's Google Drive folder. Supabase syncs event settings and media references only; it does not receive photo or video files.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>Original photos and videos upload directly to each event's Google Drive folder. Supabase stores event/media references, private face descriptors and compressed preview derivatives for secure gallery delivery; original files stay in Drive.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
       <div className="settings-metrics">
         <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
         <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
@@ -1701,13 +1701,13 @@ function SettingsPage({
       </section>
       <section className="panel settings-panel integration-panel">
         <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
-        <IntegrationRow icon={ShieldCheck} title="Supabase Auth + Postgres" text="Studio sign-in, event settings, guest access and media metadata only. No new photo/video bytes are uploaded." status="Connected" tone="available" />
-        <IntegrationRow icon={ScanFace} title="CatEye AI" text="Local face detection and event-specific search on this device." status="Available in preview" tone="available" />
+        <IntegrationRow icon={ShieldCheck} title="Supabase Auth + Postgres" text="Studio sign-in, event metadata, token permissions, consent records and private CatEye index. Original photo/video files remain in Drive." status="Connected" tone="available" />
+        <IntegrationRow icon={ScanFace} title="CatEye AI" text="Face extraction on-device, private event-scoped index, consent-based guest search. Guest selfie files are never uploaded." status="Backend deployed · QA pending" tone="available" />
         <IntegrationRow icon={HardDrive} title="Google Drive Originals" text="Original photos/videos in event-specific folders, with direct uploads and manual source sync." status="Per-event connection" />
         <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
-        <IntegrationRow icon={Users} title="Client delivery" text="Secure guest links, private cloud galleries and client access." status="Planned" />
+        <IntegrationRow icon={Users} title="Client & guest delivery" text="Server-issued links, client proofing, guest registration, CatEye matches and permission-checked downloads. Only private preview derivatives are delivered." status="Backend deployed · QA pending" tone="available" />
       </section>
-      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the media archive</strong><span>Original photos/videos are stored in the event's Google Drive folder. IndexedDB keeps a working copy in this browser. Supabase stores event/media metadata only. Keep regular ZIP backups while the client/guest delivery and restore workflows are still being completed.</span></div></div>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the original-media archive</strong><span>Original photos/videos stay in the event's Google Drive folder. IndexedDB keeps a working working copy in this browser. Supabase stores event/media references, private face descriptors and compressed preview derivatives for gallery delivery—not original photo/video files. Drive-only originals without a private preview are never exposed through public links. Keep regular ZIP backups until cloud restore is tested.</span></div></div>
     </>
   );
 }
