@@ -38,7 +38,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Delivery controls include enable/disable, position, opacity, logo width, Original/Compressed output, compressed maximum dimension and JPEG quality. The Drive original is never modified.
 - Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
-- Before local testing against the production Supabase project, apply the three new Drive-native migrations and deploy the additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions. Configure the server-side Google OAuth secrets as described in `docs/GOOGLE-DRIVE.md`.
+- Before local testing against the production Supabase project, apply the four new Drive-native migrations and deploy the additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions. Configure the server-side Google OAuth secrets as described in `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
 
 ## Database project
