@@ -26,6 +26,7 @@ import {
   ScanFace,
   Search,
   ShieldCheck,
+  Sparkles,
   SlidersHorizontal,
   Stamp,
   Trash2,
