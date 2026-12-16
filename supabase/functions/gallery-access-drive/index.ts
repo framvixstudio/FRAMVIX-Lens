@@ -205,7 +205,7 @@ async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext, req: 
     return jsonResponse({ error: 'Gallery password verification is temporarily unavailable.' }, 503);
   }
   if (attemptAllowed !== true) {
-    return jsonResponse({ requires_password: true, error: 'Too many password attempts. Please wait 15 minutes before trying again.' }, 429);
+    return jsonResponse({ requires_password: true, error: 'Too many password attempts. Please wait 15 minutes before trying again.' });
   }
   if (body.password.length < 8 || body.password.length > 128 || !body.password.trim()) {
     return jsonResponse({ requires_password: true, error: 'Enter the gallery password (8–128 characters).' });
