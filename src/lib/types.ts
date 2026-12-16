@@ -156,6 +156,7 @@ export interface MediaAsset {
   isHidden?: boolean;
   faceDescriptors: number[][];
   faceIndexedAt?: string;
+  faceIndexCloudSyncedAt?: string;
   driveFileId?: string;
   driveOriginalPath?: string;
   driveModifiedTime?: string;
