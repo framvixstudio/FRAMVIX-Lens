@@ -361,7 +361,7 @@ function Workspace() {
       return;
     }
 
-    // Start OAuth synchronously from the file-picker interaction so the browser allows Google's consent popup.
+    // Start OAuth from the file-picker click so the browser permits Google's consent popup.
     let tokenPromise: Promise<string>;
     try {
       tokenPromise = requestGoogleDriveAccess(GOOGLE_CLIENT_ID, GOOGLE_DRIVE_FILE_SCOPE);
@@ -386,14 +386,12 @@ function Workspace() {
         blob: file,
       }));
 
-      // Keep a local recovery copy first. The original is then uploaded directly to the event folder in Google Drive.
-      await saveMediaBatch(assets);
       let uploaded = 0;
       let failed = 0;
       let metadataFailed = 0;
       for (const asset of assets) {
         try {
-          const file = new File([asset.blob], asset.name, {
+          const file = new File([asset.blob!], asset.name, {
             type: asset.mimeType,
             lastModified: new Date(asset.createdAt).getTime(),
           });
@@ -409,26 +407,32 @@ function Workspace() {
             driveFileId: remoteFile.id,
             driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
             driveModifiedTime: remoteFile.modifiedTime,
+            driveOwnerId: authUserId,
           };
-          await saveMedia(nextAsset);
           uploaded += 1;
+          let cloudSaved = false;
           if (authUserId && supabase) {
             try {
               await saveDriveOriginalReference(authUserId, nextAsset);
+              cloudSaved = true;
             } catch (metadataError) {
               metadataFailed += 1;
               console.error('FRAMVIX Lens Drive media metadata sync failed:', metadataError);
             }
           }
+          // Local IndexedDB keeps only metadata once Drive becomes the source of truth.
+          await saveMedia(cloudSaved ? { ...nextAsset, blob: undefined } : nextAsset);
         } catch (uploadError) {
           failed += 1;
+          // Keep a local recovery copy only if the original could not be uploaded.
+          await saveMedia(asset);
           console.error('FRAMVIX Lens original upload failed:', asset.name, uploadError);
         }
       }
       await refresh();
-      const message = uploaded + '/' + assets.length + ' original file(s) saved to Google Drive folder "' + destination.folderName + '". Gallery previews are now read directly from Google Drive.' +
-        (failed ? ' ' + failed + ' file(s) remain safely in this browser and can be retried from the Google Drive tab.' : '') +
-        (metadataFailed ? ' ' + metadataFailed + ' Drive reference(s) need a metadata retry.' : '') +
+      const message = uploaded + '/' + assets.length + ' original file(s) saved to Google Drive folder "' + destination.folderName + '". Gallery previews load from Drive.' +
+        (failed ? ' ' + failed + ' file(s) remain in this browser for retry.' : '') +
+        (metadataFailed ? ' ' + metadataFailed + ' Drive reference(s) could not sync; local recovery copies were kept.' : '') +
         (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : '');
       notify(message, failed || metadataFailed || rejected ? 'info' : 'success');
     } catch (error) {
@@ -440,6 +444,8 @@ function Workspace() {
 
   const handleDriveImport = useCallback(async (eventId: string, items: GoogleDriveImportItem[]) => {
     if (!items.length) return [];
+    const ownerId = authSession?.user?.id;
+    if (!ownerId || !supabase) throw new Error('Sign in to FRAMVIX Lens before syncing a Drive folder.');
     setUploading(true);
     try {
       const createdAt = new Date().toISOString();
@@ -450,11 +456,11 @@ function Workspace() {
       );
       const importedManifest = snapshot.events.find((item) => item.id === eventId)?.driveFolder?.importedFiles ?? [];
       const manifestMediaIds = new Map(importedManifest.map((item) => [item.driveFileId, item.mediaId]));
-      const assets: MediaAsset[] = items.map(({ file, localFile }) => {
+      const assets: MediaAsset[] = items.map(({ file }) => {
         const existing = existingByDriveId.get(file.id);
+        const sameVersion = existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size;
         return {
           ...(existing ?? {}),
-          // Reuse the event manifest or Lens Drive app-property ID when restoring on a new browser.
           id: existing?.id
             ?? manifestMediaIds.get(file.id)
             ?? (file.appProperties?.framvixEventId === eventId ? file.appProperties.framvixMediaId : undefined)
@@ -465,39 +471,32 @@ function Workspace() {
           size: file.size,
           createdAt: existing?.createdAt ?? createdAt,
           favorite: existing?.favorite ?? false,
-          // A changed source image invalidates the old face descriptor index.
-          faceDescriptors: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
-            ? existing.faceDescriptors
-            : [],
-          faceIndexedAt: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
-            ? existing.faceIndexedAt
-            : undefined,
+          faceDescriptors: sameVersion ? existing.faceDescriptors : [],
+          faceIndexedAt: sameVersion ? existing.faceIndexedAt : undefined,
+          faceIndexCloudSyncedAt: sameVersion ? existing.faceIndexCloudSyncedAt : undefined,
           driveFileId: file.id,
           driveOriginalPath: file.webViewLink ?? ('https://drive.google.com/file/d/' + file.id + '/view'),
           driveModifiedTime: file.modifiedTime,
-          blob: localFile,
+          driveOwnerId: ownerId,
+          blob: undefined,
         };
       });
-      // Put new and changed files into the same IndexedDB media ID, preserving
-      // favourites, face index and client selection metadata on an update.
-      await saveMediaBatch(assets);
-      const ownerId = authSession?.user?.id;
+
       let metadataFailed = 0;
-      if (supabase && ownerId) {
-        for (const asset of assets) {
-          try {
-            // Supabase stores Drive file IDs and metadata only; media bytes remain in Drive.
-            await saveDriveOriginalReference(ownerId, asset);
-          } catch (error) {
-            metadataFailed += 1;
-            console.error('FRAMVIX Lens Drive metadata sync failed:', error);
-          }
+      for (const asset of assets) {
+        try {
+          await saveDriveOriginalReference(ownerId, asset);
+          // Preserve small face-index/favourite metadata, not the original file bytes.
+          await saveMedia({ ...asset, blob: undefined });
+        } catch (error) {
+          metadataFailed += 1;
+          console.error('FRAMVIX Lens Drive metadata sync failed:', error);
         }
       }
       await refresh();
       notify(
-        assets.length + ' Drive file(s) imported into this browser. The gallery will read media directly from Google Drive.' +
-        (metadataFailed ? ' ' + metadataFailed + ' Drive metadata record(s) could not sync.' : ''),
+        assets.length + ' Drive file(s) synced. Originals and gallery media remain in Google Drive.' +
+          (metadataFailed ? ' ' + metadataFailed + ' metadata record(s) need a retry.' : ''),
         metadataFailed ? 'info' : 'success',
       );
       return assets;
@@ -506,7 +505,7 @@ function Workspace() {
     }
   }, [authSession?.user?.id, notify, refresh, snapshot.events, snapshot.media]);
 
-  const handleDriveSyncComplete = useCallback(async () => {
+  const handleDriveSyncComplete =const handleDriveSyncComplete = useCallback(async () => {
     // Refresh Drive metadata only; media bytes and preview delivery stay in Google Drive.
     await refresh();
   }, [refresh]);
@@ -517,31 +516,30 @@ function Workspace() {
       driveFileId: remoteFile.id,
       driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
       driveModifiedTime: remoteFile.modifiedTime,
+      driveOwnerId: authUserId,
     };
-    // Persist locally first: a transient cloud metadata error must not cause
-    // the next upload attempt to create a duplicate object in Google Drive.
-    await saveMedia(nextAsset);
-    let cloudSaved = true;
+    let cloudSaved = false;
     if (authUserId && supabase) {
       try {
         await saveDriveOriginalReference(authUserId, nextAsset);
         await updateCloudMediaMetadata(authUserId, nextAsset);
+        cloudSaved = true;
       } catch (error) {
-        cloudSaved = false;
-        console.error('FRAMVIX Lens Drive reference/private preview sync failed:', error);
+        console.error('FRAMVIX Lens Drive metadata sync failed:', error);
       }
     }
+    // Keep no local media copy after a successful Drive metadata sync.
+    await saveMedia(cloudSaved ? { ...nextAsset, blob: undefined } : nextAsset);
     await refresh();
     notify(
       cloudSaved
-        ? 'Original backed up to Google Drive; gallery preview will load directly from Drive: ' + nextAsset.name
-        : 'Original uploaded and saved locally; its Drive reference could not sync yet: ' + nextAsset.name,
+        ? 'Original backed up to Google Drive; studio previews now load directly from Drive: ' + nextAsset.name
+        : 'Original uploaded, but its Drive metadata could not sync yet; a local recovery copy was kept: ' + nextAsset.name,
       cloudSaved ? 'success' : 'info',
     );
   }, [authUserId, notify, refresh]);
 
-
-  const handleFavorite = useCallback(async (asset: MediaAsset) => {
+  const handleFavorite =const handleFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaFavorite(asset.id, !asset.favorite);
     await refresh();
     if (selectedPhoto?.id === asset.id) {
@@ -670,10 +668,11 @@ function Workspace() {
     const event = snapshot.events.find((item) => item.id === asset.eventId);
     if (!event) throw new Error('The event for this file is unavailable.');
     const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
-    const studio = authUserId ? { ownerId: authUserId, eventId: event.id } : undefined;
+    const studio = authUserId ? { ownerId: asset.driveOwnerId ?? authUserId, eventId: event.id } : undefined;
     const source = asset.driveFileId && studio && supabase
       ? await fetchDriveMediaBlob('', asset.id, 'download', { studio })
       : asset.blob;
+    if (!source) throw new Error('The original is not available in Drive or this browser. Re-sync the event folder.');
     const logo = watermark.enabled && watermark.logoDriveFileId && studio && supabase
       ? await fetchDriveMediaBlob('', undefined, 'preview', { studio })
       : null;
@@ -688,10 +687,9 @@ function Workspace() {
     );
   }, [authUserId, snapshot.events]);
 
-
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
-    await saveMedia(asset);
-    if (authUserId && supabase) {
+    await saveMedia(asset.driveFileId ? { ...asset, blob: undefined } : asset);
+    if (authUserId && supabase && asset.driveFileId) {
       try {
         await updateCloudMediaMetadata(authUserId, asset);
       } catch (error) {
@@ -701,7 +699,7 @@ function Workspace() {
     await refresh();
   }, [authUserId, notify, refresh]);
 
-  const handleOpenCatEye = useCallback((eventId: string) => {
+  const handleOpenCatEye =const handleOpenCatEye = useCallback((eventId: string) => {
     navigate('/cateye?event=' + encodeURIComponent(eventId));
   }, [navigate]);
 
@@ -730,20 +728,29 @@ function Workspace() {
 
   const handleEventExport = useCallback(async (event: LensEvent) => {
     try {
-      const assets = snapshot.media.filter((asset) => asset.eventId === event.id);
-      if (assets.length === 0) {
+      const sourceAssets = snapshot.media.filter((asset) => asset.eventId === event.id);
+      if (sourceAssets.length === 0) {
         notify('This event has no media to export yet.', 'info');
         return;
       }
+      const assets = await Promise.all(sourceAssets.map(async (asset) => {
+        if (asset.blob) return asset;
+        const ownerId = asset.driveOwnerId ?? authUserId;
+        if (!asset.driveFileId || !ownerId) throw new Error('A source file is unavailable for export: ' + asset.name);
+        const blob = await fetchDriveMediaBlob('', asset.id, 'download', {
+          studio: { ownerId, eventId: asset.eventId },
+        });
+        return { ...asset, blob };
+      }));
       const archive = await buildEventArchive(event, assets);
       downloadBlob(archive, 'FRAMVIX-' + event.name.replace(/[^a-z0-9-_]+/gi, '-') + '.zip');
       notify('Event archive prepared for download.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not prepare event archive.', 'error');
     }
-  }, [notify, snapshot.media]);
+  }, [authUserId, notify, snapshot.media]);
 
-  const handleRefresh = useCallback(async () => {
+  const handleRefresh =const handleRefresh = useCallback(async () => {
     await refresh();
     notify('Workspace refreshed.', 'info');
   }, [notify, refresh]);
@@ -1331,15 +1338,18 @@ function MediaGrid({ assets, onOpen, onFavorite }: { assets: MediaAsset[]; onOpe
 function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: MediaAsset; onClick: () => void; onFavorite?: () => void; compact?: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   const isVideo = asset.mimeType.startsWith('video/');
   return (
     <article className={'media-card' + (compact ? ' media-compact' : '')}>
       <button className="media-preview" onClick={onClick} title={asset.name}>
-        {url && (isVideo ? <video src={url} muted preload="metadata" /> : <img src={url} alt={asset.name} loading="lazy" />)}
+        {asset.driveFileId && asset.driveOwnerId
+          ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+          : url && (isVideo ? <video src={url} muted preload="metadata" /> : <img src={url} alt={asset.name} loading="lazy" />)}
         {isVideo && <span className="video-kind"><FileVideo size={18} /> VIDEO</span>}
         <span className="media-view"><Eye size={15} /> View</span>
       </button>
@@ -1351,25 +1361,34 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
 function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    const objectUrl = URL.createObjectURL(asset.blob);
-    setUrl(objectUrl);
     const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handleKey);
-    return () => { URL.revokeObjectURL(objectUrl); window.removeEventListener('keydown', handleKey); };
-  }, [asset.blob, onClose]);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+  useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob, asset.driveFileId]);
   const isVideo = asset.mimeType.startsWith('video/');
   return (
     <div className="viewer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
         <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
-        <div className="viewer-stage">{url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}</div>
-        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> Stored locally</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
+        <div className="viewer-stage">
+          {asset.driveFileId && asset.driveOwnerId
+            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'preview'} alt={asset.name} loading="eager" />
+            : url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}
+          {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
+        </div>
+        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
       </section>
     </div>
   );
 }
 
-function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: () => void; onSave: (draft: EventDraft, existing?: LensEvent) => void }) {
+function EventDialog(function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: () => void; onSave: (draft: EventDraft, existing?: LensEvent) => void }) {
   const [name, setName] = useState(event?.name ?? '');
   const [type, setType] = useState(event?.type ?? 'Wedding');
   const [date, setDate] = useState(event?.date ?? new Date().toISOString().slice(0, 10));
@@ -1515,7 +1534,13 @@ function CatEyePage({
 
         if (!asset.faceIndexedAt) {
           try {
-            const scan = await extractFaceDescriptors(asset.blob);
+            const sourceBlob = asset.blob ?? (asset.driveFileId && asset.driveOwnerId
+              ? await fetchDriveMediaBlob('', asset.id, 'preview', {
+                  studio: { ownerId: asset.driveOwnerId, eventId: asset.eventId },
+                })
+              : null);
+            if (!sourceBlob) throw new Error('The original photo is unavailable. Sync it from Google Drive and retry.');
+            const scan = await extractFaceDescriptors(sourceBlob);
             descriptors = scan.descriptors;
           } catch {
             // A damaged/unsupported image must not stop the remaining event photos from indexing.
@@ -1550,6 +1575,7 @@ function CatEyePage({
 
         await saveMedia({
           ...asset,
+          blob: asset.driveFileId ? undefined : asset.blob,
           faceDescriptors: descriptors,
           faceIndexedAt: indexedAt,
           faceIndexCloudSyncedAt,
