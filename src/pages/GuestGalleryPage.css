@@ -1,0 +1,98 @@
+.guest-full-gallery-cover {
+  position: relative;
+  display: flex;
+  min-height: clamp(330px, 49vw, 590px);
+  align-items: flex-end;
+  overflow: hidden;
+  margin: 20px 0 28px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  isolation: isolate;
+  background: radial-gradient(circle at 70% 28%, #6c5848, #28211d 72%);
+  box-shadow: 0 22px 60px rgba(35, 25, 18, .18);
+}
+.guest-full-cover-image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.guest-full-cover-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(17,14,12,.82), rgba(17,14,12,.25) 76%),
+              linear-gradient(0deg, rgba(17,14,12,.64), transparent 68%);
+}
+.guest-full-cover-content {
+  width: min(760px, 100%);
+  padding: clamp(28px, 6vw, 68px);
+  color: #fff8ef;
+}
+.guest-full-cover-content > span {
+  color: #e8c69e;
+  font-size: 9px;
+  letter-spacing: .2em;
+}
+.guest-full-cover-content h2 {
+  margin: 18px 0 10px;
+  color: #fff8ef;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(48px, 7.5vw, 92px);
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: .9;
+}
+.guest-full-cover-content p {
+  max-width: 540px;
+  margin: 0 0 17px;
+  color: rgba(255,248,239,.82);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(18px, 2vw, 25px);
+  line-height: 1.35;
+}
+.guest-full-cover-content > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0 18px;
+  color: rgba(255,248,239,.84);
+  font-size: 10px;
+}
+.guest-full-cover-content > div span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.guest-full-cover-content b {
+  display: inline-flex;
+  border: 1px solid rgba(232,198,158,.46);
+  border-radius: 999px;
+  padding: 9px 13px;
+  color: #f3d2ae;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .15em;
+}
+.guest-full-gallery-collection {
+  margin-top: 28px;
+}
+.guest-full-gallery-collection > div:first-child h2 {
+  color: #2d241d;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(36px, 5vw, 58px);
+  font-weight: 500;
+  line-height: .95;
+}
+.guest-full-gallery-collection > div:first-child p {
+  color: #83776a;
+  font-size: 11px;
+}
+@media (max-width: 640px) {
+  .guest-full-gallery-cover { min-height: 460px; margin: 12px 0 22px; border-radius: 11px; }
+  .guest-full-cover-content { padding: 25px 20px; }
+  .guest-full-cover-content h2 { font-size: clamp(46px, 13vw, 68px); }
+}
