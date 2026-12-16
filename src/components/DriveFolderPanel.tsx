@@ -158,7 +158,7 @@ export default function DriveFolderPanel({
       let processedBytes = 0;
       let importedCount = 0;
       let updatedCount = 0;
-      let skippedCount = oversized;
+      const skippedCount = oversized;
       let committedEntries = nextEntries;
 
       for (let offset = 0; offset < importable.length; offset += 1) {
