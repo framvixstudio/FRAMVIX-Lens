@@ -626,7 +626,7 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
 
   const existing = await supabase
     .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
+    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,processing_status,processing_error')
     .eq('owner_id', ownerId)
     .eq('event_id', asset.eventId)
     .eq('id', asset.id)
