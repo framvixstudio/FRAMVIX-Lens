@@ -57,6 +57,7 @@
 - [x] Connect Share Access UI to create, rotate and revoke secure client links
 - [x] Connect Client Gallery to resolve tokens and render private cross-device previews
 - [ ] Complete owner/public token smoke tests in a second browser and on mobile
+- [ ] Enable Supabase Auth leaked-password protection in Authentication settings
 - [x] Implement guest event-link registration and individual bearer tokens
 - [x] Implement explicit guest selfie-search consent, withdrawal and event-scoped search rate limits
 - [x] Implement private event face-index sync with studio notice acknowledgement
@@ -66,6 +67,7 @@
 - [x] Apply guest/CatEye/client-actions migration to the Lens production database
 - [x] Deploy `gallery-access` Edge Function v2
 - [x] Regenerate Supabase TypeScript database types after schema rollout
+- [x] Add indexes for uncovered foreign-key columns across public/private schemas
 - [ ] Complete authenticated guest/public client smoke tests in a second browser and mobile
 
 ## Milestone 4 — Private media storage
