@@ -1279,7 +1279,91 @@ declare
   v_guest_id uuid;
   v_guest_name text;
 begin
-  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}
+  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
+     or p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64}$'
+     or p_notice_version is null
+     or p_media_asset_id is null
+     or p_favorited is null then
+    raise exception 'Invalid guest-favorite request' using errcode = '22023';
+  end if;
+
+  select t.owner_id, t.event_id, t.id, g.id, g.guest_name
+    into v_owner_id, v_event_id, v_token_id, v_guest_id, v_guest_name
+    from private.gallery_access_tokens t
+    join public.events e
+      on e.id = t.event_id
+     and e.owner_id = t.owner_id
+    join public.event_guest_access g
+      on g.id = t.guest_access_id
+     and g.event_id = t.event_id
+     and g.owner_id = t.owner_id
+   where t.token_hash = p_token_hash
+     and t.access_type = 'individual'
+     and t.revoked_at is null
+     and (t.expires_at is null or t.expires_at > pg_catalog.clock_timestamp())
+     and e.published = true
+     and e.guest_discovery_enabled = true
+     and g.blocked = false
+   for update of t, g;
+
+  if not found then
+    raise exception 'This guest access link is unavailable' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1
+      from private.guest_search_consents c
+     where c.access_token_id = v_token_id
+       and c.guest_session_hash = p_session_hash
+       and c.notice_version = p_notice_version
+       and c.revoked_at is null
+  ) then
+    raise exception 'Active selfie-search consent is required to favourite a match' using errcode = '42501';
+  end if;
+
+  if p_favorited then
+    if not exists (
+      select 1
+        from private.guest_face_search_matches m
+       where m.access_token_id = v_token_id
+         and m.guest_session_hash = p_session_hash
+         and m.media_asset_id = p_media_asset_id
+         and m.expires_at > pg_catalog.clock_timestamp()
+    ) then
+      raise exception 'Only recent matches from your current selfie search can be favourited' using errcode = '42501';
+    end if;
+
+    insert into public.guest_favorites (
+      owner_id, event_id, media_asset_id, access_token_id
+    ) values (
+      v_owner_id, v_event_id, p_media_asset_id, v_token_id
+    )
+    on conflict (access_token_id, media_asset_id) do nothing;
+  else
+    delete from public.guest_favorites
+     where access_token_id = v_token_id
+       and media_asset_id = p_media_asset_id;
+  end if;
+
+  insert into public.activity_events (
+    owner_id, event_id, actor_label, action, details, metadata
+  ) values (
+    v_owner_id,
+    v_event_id,
+    v_guest_name,
+    case when p_favorited then 'guest_photo_favorited' else 'guest_photo_unfavorited' end,
+    case when p_favorited then 'Guest added a matched photo to favourites'
+         else 'Guest removed a matched photo from favourites' end,
+    pg_catalog.jsonb_build_object(
+      'guest_access_id', v_guest_id,
+      'media_asset_id', p_media_asset_id
+    )
+  );
+
+  return pg_catalog.jsonb_build_object('favorited', p_favorited);
+end;
+$function$;
+
 create or replace function public.lens_get_studio_gallery_actions(
   p_actor_id uuid
 )
