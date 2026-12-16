@@ -309,7 +309,7 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
       'dm-sans': "'DM Sans', Arial, sans-serif",
       montserrat: "'Montserrat', Arial, sans-serif",
     } as Record<GalleryDesign['bodyFont'], string>)[design.bodyFont],
-    '--builder-columns': design.gridColumns,
+    '--builder-columns': previewMode === 'mobile' ? Math.min(2, design.gridColumns) : previewMode === 'tablet' ? Math.min(3, design.gridColumns) : design.gridColumns,
   } as CSSProperties;
 
   return (
@@ -360,9 +360,9 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
               {design.showCoverButton && <span className="gallery-builder-button">{design.buttonLabel}</span>}
             </div>
           </section>
-          {design.showCollectionIntro && (
+          {(design.showCollectionIntro || design.showStats) && (
             <section className="gallery-builder-intro">
-              <div><small>{design.collectionEyebrow}</small><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>
+              {design.showCollectionIntro && <div><small>{design.collectionEyebrow}</small><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>}
               {design.showStats && <div className="gallery-builder-stats"><b>{photos.length} <small>PHOTOS</small></b><b>{favouriteCount} <small>FAVOURITES</small></b><b>{selectedCount} <small>SELECTED</small></b></div>}
             </section>
           )}
