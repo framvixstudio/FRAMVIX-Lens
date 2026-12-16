@@ -38,6 +38,7 @@ type Props = {
   onSaveDestination: (destination: DriveDestination | undefined) => Promise<void>;
   onImportFiles: (items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
   onMarkUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
+  onSyncComplete: () => Promise<void>;
 };
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
@@ -59,6 +60,7 @@ export default function DriveFolderPanel({
   onSaveDestination,
   onImportFiles,
   onMarkUploaded,
+  onSyncComplete,
 }: Props) {
   const [folderUrl, setFolderUrl] = useState(event.driveFolder?.folderUrl ?? '');
   const [source, setSource] = useState<DriveFolderConnection | undefined>(event.driveFolder);
@@ -230,6 +232,7 @@ export default function DriveFolderPanel({
       };
       await onSaveSource(synced);
       setSource(synced);
+      await onSyncComplete();
       const parts = [
         importedCount ? importedCount + ' new file(s)' : '',
         updatedCount ? updatedCount + ' updated file(s)' : '',
@@ -253,7 +256,7 @@ export default function DriveFolderPanel({
     setError('');
     setMessage('');
     try {
-      const folder = await chooseGoogleDriveDestination(GOOGLE_CLIENT_ID, GOOGLE_API_KEY, GOOGLE_APP_ID);
+      const folder = await chooseGoogleDriveDestination(GOOGLE_CLIENT_ID, GOOGLE_API_KEY, GOOGLE_APP_ID, event.id, event.name);
       if (!folder) return;
       const next: DriveDestination = {
         ...folder,
@@ -261,7 +264,7 @@ export default function DriveFolderPanel({
       };
       await onSaveDestination(next);
       setDestination(next);
-      setMessage('Original-upload destination selected. Lens can only upload files to folders you explicitly select.');
+      setMessage('Event folder ready in Google Drive: ' + next.folderName + '. New photos and videos will be uploaded there automatically.');
     } catch (pickerError) {
       setError(pickerError instanceof Error ? pickerError.message : 'Could not select a Google Drive destination.');
     } finally {
@@ -390,7 +393,7 @@ export default function DriveFolderPanel({
 
       <section className="event-config-card">
         <div className="event-config-heading">
-          <div><strong>Upload originals to Google Drive</strong><small>Choose a destination using Google's folder picker. Only selected Drive files/folders are available to FRAMVIX Lens.</small></div>
+          <div><strong>Event folder in Google Drive</strong><small>Choose a parent folder once. Lens creates a dedicated folder named after this event and saves new original photos/videos there.</small></div>
           <span className="event-drive-mark"><UploadCloud size={18} /></span>
         </div>
         <div className="event-config-body">
@@ -430,14 +433,14 @@ export default function DriveFolderPanel({
       {error && <div className="event-drive-error"><AlertCircle size={14} />{error}</div>}
 
       <section className="event-config-card">
-        <div className="event-config-heading"><div><strong>How Drive sync works</strong><small>Source import and original backup are separate, with independent permissions.</small></div></div>
+        <div className="event-config-heading"><div><strong>How Google Drive storage works</strong><small>Original media is stored in your Drive. Supabase keeps event settings and media references only.</small></div></div>
         <div className="event-config-body event-drive-explainer">
           <div><span>01</span><p>Paste an existing source folder link. Lens requests read-only access to list its nested media.</p></div>
           <div><span>02</span><p>Sync imports new or changed files. If a source file is removed, the local copy stays safe and is marked missing.</p></div>
-          <div><span>03</span><p>Choose an upload destination with Google Picker. Upload local originals there using resumable chunks; existing Drive files are never overwritten.</p></div>
+          <div><span>03</span><p>Select a parent folder once. Lens creates an event-specific child folder there and uploads new original photos/videos directly to it. Existing Drive files are never overwritten.</p></div>
         </div>
       </section>
-      <div className="event-module-foot"><ShieldCheck size={14} /> Source imports and uploads are manual/on-demand. Background folder watching and scheduled retries are a later server-side step. Browser imports are capped at 512 MB per file.</div>
+      <div className="event-module-foot"><ShieldCheck size={14} /> New uploads go directly to Google Drive when an event folder is connected. Supabase stores event/media metadata only; it does not receive photo or video files. Source refresh remains manual/on-demand. Browser source imports are capped at 512 MB per file.</div>
     </div>
   );
 }
