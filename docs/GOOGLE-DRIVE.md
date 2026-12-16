@@ -2,10 +2,10 @@
 
 FRAMVIX Lens supports two separate Drive operations for each event:
 
-1. **Source folder import** — connect an existing folder URL with read-only access, then import new/changed media on demand.
-2. **Original backup destination** — choose a destination with Google Picker, then upload locally stored originals to that selected folder using resumable upload.
+1. **Source folder import** — connect an existing parent folder URL with read-only access, then import new/changed media and its subfolders on demand.
+2. **Event media destination** — choose a parent folder with Google Picker. Lens creates a dedicated child folder named after the event and sends new original photos/videos directly there.
 
-The two connections are independent. Source import never edits or deletes the original Drive files. Uploading originals never overwrites existing files; media already linked to a Drive file is skipped.
+The two connections are independent. Source import never edits or deletes the original Drive files. New uploads never overwrite existing files. Media already linked to a Drive file is not uploaded again.
 
 ## 1. Configure Google Cloud
 
@@ -23,8 +23,10 @@ The browser app uses Google Identity Services' token model. The app does not nee
 
 1. In the same Google Cloud project, open **APIs & Services → Credentials**.
 2. Create an **API key**.
-3. Restrict the key to your approved website referrers (for local development, `http://localhost:5173/*`).
-4. Under API restrictions, restrict it to the **Google Picker API**. Revisit this restriction if Google Cloud's API configuration reports an additional required API for your project.
+3. Restrict the key to your approved website referrers. For local development add:
+   - `http://localhost:5173/*`
+   - `https://docs.google.com/*` (Google Picker iframe)
+4. Under API restrictions, restrict it to both **Google Picker API** and **Google Drive API**.
 5. Find the numeric **Project number** on the Google Cloud project dashboard. This number is the Picker App ID; do not use the textual project ID.
 
 ## 3. Set environment variables
@@ -70,11 +72,13 @@ Files already linked to a Drive file are not uploaded again. The current version
 
 ## 6. What is stored where?
 
-- Google Drive holds the source or backed-up original media.
-- The current browser stores imported/local media Blobs in IndexedDB. Browser storage quotas vary; it is not a permanent archive.
-- Lens uploads compressed photo previews and thumbnails to the private Supabase `lens-previews` bucket. The original image/video is not uploaded to Supabase.
-- Event metadata stores source/destination folder references. Media metadata stores Drive file ID and original link. Google OAuth access tokens and resumable upload session URLs remain in memory and are not written to IndexedDB or Supabase.
-- Video original references can sync to the event database, but video previews are not yet uploaded to Supabase Storage. A video imported from Drive remains in the source Drive folder and a local browser copy.
+- **Google Drive:** original photos and videos. Newly added files are uploaded to the event-specific child folder. The Drive account's available quota is used.
+- **Supabase Auth + Postgres:** sign-in, event details/settings, folders, guest permissions, activity and media metadata/Drive file references only. The app does not upload new photo or video bytes to Supabase Storage.
+- **Browser IndexedDB:** a local working copy/cache of imported and newly uploaded media so the studio can preview, organise and process it. Browser storage quotas vary; this is not the archive of record.
+- Existing Drive-backed preview/thumbnail objects created by earlier app versions are removed from the private Supabase bucket when the event's Drive sync completes. The bucket is not used for new media uploads.
+- Google OAuth access tokens and resumable upload session URLs remain in memory and are not written to IndexedDB or Supabase.
+
+To restore media in another browser, connect the same source parent folder and choose **Sync changes**. For new uploads to be included in that refresh, keep the event destination folder inside the connected source parent (or connect the destination folder as a source).
 
 ## 7. OAuth scope and production requirements
 
