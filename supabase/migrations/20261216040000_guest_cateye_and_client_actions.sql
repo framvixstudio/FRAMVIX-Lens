@@ -135,13 +135,13 @@ begin
   end if;
 
   v_guest_name := nullif(pg_catalog.btrim(coalesce(p_guest_name, '')), '');
-  if v_guest_require_name and v_guest_name is null then
+  if v_guest_registration_required and v_guest_require_name and v_guest_name is null then
     raise exception 'Please enter your name to continue' using errcode = '22023';
   end if;
-  if v_guest_require_phone and nullif(pg_catalog.btrim(coalesce(p_mobile, '')), '') is null then
+  if v_guest_registration_required and v_guest_require_phone and nullif(pg_catalog.btrim(coalesce(p_mobile, '')), '') is null then
     raise exception 'Please enter your mobile number to continue' using errcode = '22023';
   end if;
-  if v_guest_require_email and nullif(pg_catalog.btrim(coalesce(p_email, '')), '') is null then
+  if v_guest_registration_required and v_guest_require_email and nullif(pg_catalog.btrim(coalesce(p_email, '')), '') is null then
     raise exception 'Please enter your email address to continue' using errcode = '22023';
   end if;
 
