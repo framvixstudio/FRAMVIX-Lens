@@ -133,7 +133,7 @@ function GuestResultCard({
     <article className="guest-result-card">
       <div className="guest-result-image">
         <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-        {(watermarkEnabled || asset.screenshot_watermark) && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
+        {(watermarkEnabled) && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
       </div>
       <div>
         <strong>{asset.name}</strong>
