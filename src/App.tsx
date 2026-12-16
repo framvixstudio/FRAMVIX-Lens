@@ -886,7 +886,6 @@ function Workspace() {
           onFavorite={handleFavorite}
           onDelete={handleDeletePhoto}
           onDownload={handleStudioDownload}
-          watermark={snapshot.events.find((item) => item.id === selectedPhoto.eventId)?.watermark}
         />
       )}
 
@@ -1330,7 +1329,7 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload, watermark }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void>; watermark?: Partial<WatermarkSettings> }) {
+function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const objectUrl = URL.createObjectURL(asset.blob);
