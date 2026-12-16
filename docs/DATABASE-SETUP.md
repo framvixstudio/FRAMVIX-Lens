@@ -52,7 +52,7 @@ Use these exact timestamps in future CLI migration history. They match the versi
 
 All application tables in the applied schema have RLS enabled. The pending guest/CatEye migration adds a studio-only `client_favorites` table and private consent, rate-limit and match-session tables. RPCs for public/client/guest actions are revoked from `anon` and `authenticated`; only the service role used inside the Edge Function can execute them. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
 
-The latest warning-level Supabase advisor check returned no findings. This is a useful check, not a replacement for end-to-end security testing.
+Supabase security audit currently reports the Auth leaked-password protection setting disabled; enable it in Authentication settings. Performance audit reported 42 uncovered foreign-key indexes, with an idempotent index migration tracked in PR #6. Private schemas intentionally have RLS enabled and no user policies; all private RPCs are service-role only.
 
 ## 3. Supabase Auth and frontend environment
 
@@ -149,7 +149,7 @@ After schema changes, run Supabase project issues/advisors and review RLS polici
 - An unauthenticated caller cannot use the application tables.
 - Private Storage cannot be read by arbitrary public/anon callers.
 - Invalid, expired, revoked and unpublished client links must be rejected by the Edge Function.
-- Deploy the guest registration and consent APIs before using guest links; verify each guest receives an individual token and blocked/expired/revoked links fail closed.
+- Guest registration and consent APIs are deployed; verify each guest receives an individual token and blocked/expired/revoked links fail closed in a second browser.
 - Confirm studio notice/consent is recorded before face descriptors can be indexed; withdraw consent and verify descriptors and recent match favourites are deleted.
 - Confirm the guest search selfie file is never uploaded or retained; only one 128-dimension descriptor is sent transiently for event-scoped matching.
 
