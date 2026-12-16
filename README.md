@@ -18,7 +18,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
 - Separate client/guest share links, QR, pause/regenerate and preview controls.
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
-- Event-level delivery watermark editor with text, position, opacity, size and colour controls.
+- Event-level transparent PNG/WebP logo watermark: upload to Google Drive, enable/disable, position, opacity, logo width, Original/Compressed download quality and JPEG output controls.
 - Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
 - Google Picker parent-folder selection with automatic event-specific subfolder creation; new original photos/videos upload directly to Google Drive using `drive.file` and resumable chunks.
 
@@ -26,20 +26,20 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Supabase Auth email/password sign-in and first studio account creation.
 - Owner profile initialization on sign-in.
 - Cloud persistence for event details/settings, event folders, guest permission records and event activity.
-- Original photo/video files are uploaded to the event-specific Google Drive folder. Supabase stores event/settings and media metadata/Drive references plus compressed private JPEG preview derivatives and thumbnails for secure web gallery delivery; it does not store original photo/video files.
+- Original photos/videos and gallery media are served directly from Google Drive through a private authenticated Edge Function proxy. Supabase stores event/settings, Drive file IDs, permissions, consent, activity and face-index metadata only. No photo/video bytes or thumbnails are uploaded to Supabase Storage.
 - Generated Supabase Database types in src/lib/database.types.ts.
-- RLS-protected studio data and a private lens-previews Storage bucket.
+- RLS-protected studio data and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
 
-### Deployment caveats and remaining work
-- Original photos/videos are stored in event-specific Google Drive folders. IndexedDB keeps a browser working cache. Compressed private JPEG preview derivatives and thumbnails are stored in Supabase's non-public `lens-previews` bucket for secure gallery delivery; original photo/video files remain in Drive.
-- Secure client and guest event links, individual guest tokens, consent-based CatEye, client selections/favourites, guest favourites/downloads and studio-side activity sync are deployed through `gallery-access` Edge Function v3.
-- New Drive photo uploads and Drive-folder imports now generate a private max-1920px JPEG preview plus a 520px thumbnail. Original files remain in Google Drive; private derivatives are stored in the non-public `lens-previews` bucket. The Event Studio Photos tab has a **Sync gallery previews** action to repair missing derivatives from files already imported into the current browser.
-- The production audit on 16 Dec 2026 found 383 existing Drive-backed photos without private previews. Those older files need to be imported into the local browser from Google Drive, then processed with **Sync gallery previews**. They are not automatically downloaded from Drive in the background.
-- Videos currently get a private still-frame poster only; playable video previews/streaming and selected-folder guest sharing are not implemented yet.
-- Some cover-image references and media-ID mapping still use local-only fields.
-- Google Drive source imports are on-demand and detect changed/missing files without deleting local copies. New originals upload directly to the event-specific Drive folder. To restore another browser, reconnect the same Drive source and run manual sync. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
-- Complete the second-browser/mobile end-to-end smoke tests, biometric privacy review and CatEye threshold/accuracy calibration before sending real event links.
-- Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
+### Drive-native delivery architecture (feature branch)
+
+- Google Drive is the source of truth for original media and browser gallery previews. The `drive-media` Edge Function validates the share token or studio user, refreshes the owner's Drive access token and streams the selected file through a private proxy. Raw Drive URLs are not sent to client/guest pages.
+- The new `gallery-access-drive` Edge Function is additive; the existing `gallery-access` endpoint remains intact for currently deployed clients.
+- The `drive-connect` Edge Function runs server-side Google OAuth. Refresh tokens are encrypted in Supabase Vault; only the studio owner and service-role Edge Functions can use them.
+- The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Delivery controls include enable/disable, position, opacity, logo width, Original/Compressed output, compressed maximum dimension and JPEG quality. The Drive original is never modified.
+- Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
+- Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
+- Before local testing against the production Supabase project, apply the three new Drive-native migrations and deploy the additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions. Configure the server-side Google OAuth secrets as described in `docs/GOOGLE-DRIVE.md`.
+- Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
 
 ## Database project
 
