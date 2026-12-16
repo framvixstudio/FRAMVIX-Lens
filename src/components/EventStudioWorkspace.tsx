@@ -679,7 +679,7 @@ export default function EventStudioWorkspace({
         </form>
       </section>
       <section className="event-config-card">
-        <div className="event-config-heading"><div><strong>Guest Access Registry</strong><small>Individual event permissions. These controls are local preview settings until guest sign-in/token enforcement is deployed.</small></div><button className="btn-outline" onClick={exportGuests} disabled={!guests.length}><Download size={13} /> Export CSV</button></div>
+        <div className="event-config-heading"><div><strong>Guest Access Registry</strong><small>Individual event permissions are stored in the Lens database and checked against the guest’s revocable event token. Guests register through the public event link; blocking a guest immediately denies future requests.</small></div><button className="btn-outline" onClick={exportGuests} disabled={!guests.length}><Download size={13} /> Export CSV</button></div>
         <div className="event-guest-toolbar">
           <label className="event-search"><Search size={14} /><input value={guestQuery} onChange={(change) => setGuestQuery(change.target.value)} placeholder="Search name, mobile or email…" /></label>
           <div className="event-mini-tabs">{(['all', 'selection', 'guest', 'admin'] as const).map((filter) => <button key={filter} className={guestFilter === filter ? 'is-active' : ''} onClick={() => setGuestFilter(filter)}>{filter === 'all' ? 'All' : filter === 'selection' ? 'Selection access' : filter === 'guest' ? 'Guest' : 'Admin'}</button>)}</div>
@@ -696,7 +696,7 @@ export default function EventStudioWorkspace({
                 <button className={'lens-switch small' + (guest.downloadAllowed ? ' is-on' : '')} role="switch" aria-checked={guest.downloadAllowed} aria-label="Download permission" onClick={() => updateGuest(guest.id, { downloadAllowed: !guest.downloadAllowed })}><i /></button>
                 <button className={'lens-switch small' + (guest.allPhotosAllowed ? ' is-on' : '')} role="switch" aria-checked={guest.allPhotosAllowed} aria-label="All photo permission" onClick={() => updateGuest(guest.id, { allPhotosAllowed: !guest.allPhotosAllowed, accessMode: !guest.allPhotosAllowed ? 'all-photos' : 'selfie-only' })}><i /></button>
                 <button className={'lens-switch small danger' + (guest.blocked ? ' is-on' : '')} role="switch" aria-checked={guest.blocked} aria-label="Block guest" onClick={() => updateGuest(guest.id, { blocked: !guest.blocked })}><i /></button>
-                <div className="event-guest-actions"><select value={guest.accessMode} onChange={(change) => updateGuest(guest.id, { accessMode: change.target.value as GuestAccessMode })}><option value="selfie-only">Selfie only</option><option value="all-photos">All photos</option><option value="selected-folders">Selected folders</option></select><button className="mini-icon-btn mini-danger" onClick={() => removeGuest(guest)} title="Remove guest"><Trash2 size={13} /></button></div>
+                <div className="event-guest-actions"><select value={guest.accessMode} onChange={(change) => updateGuest(guest.id, { accessMode: change.target.value as GuestAccessMode })}><option value="selfie-only">Selfie only</option><option value="all-photos">All photos</option><option value="selected-folders" disabled>Selected folders (not enabled yet)</option></select><button className="mini-icon-btn mini-danger" onClick={() => removeGuest(guest)} title="Remove guest"><Trash2 size={13} /></button></div>
               </div>
             ))}
           </div>
