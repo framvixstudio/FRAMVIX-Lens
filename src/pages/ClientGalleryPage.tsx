@@ -80,6 +80,7 @@ type CloudGalleryResponse = {
     id: string;
     slug: string;
     title: string;
+    cover_media_id?: string | null;
     event_type?: string | null;
     event_date?: string | null;
     venue?: string | null;
@@ -132,7 +133,7 @@ function CloudClientGallery({
   const [busyPhoto, setBusyPhoto] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const design = gallery.event.gallery_design ?? {};
-  const cover = mediaItems.find((asset) => asset.media_type === 'photo');
+  const cover = (gallery.event.cover_media_id && mediaItems.find((asset) => asset.id === gallery.event.cover_media_id)) || mediaItems.find((asset) => asset.media_type === 'photo');
   const photos = mediaItems.filter((asset) => asset.media_type === 'photo');
   const favorites = photos.filter((asset) => Boolean(asset.client_favorited));
   const selected = photos.filter((asset) => Boolean(asset.client_selected));
