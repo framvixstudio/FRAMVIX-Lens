@@ -416,11 +416,14 @@ function Workspace() {
           .filter((asset) => asset.eventId === eventId && asset.driveFileId)
           .map((asset) => [asset.driveFileId!, asset]),
       );
+      const importedManifest = snapshot.events.find((item) => item.id === eventId)?.driveFolder?.importedFiles ?? [];
+      const manifestMediaIds = new Map(importedManifest.map((item) => [item.driveFileId, item.mediaId]));
       const assets: MediaAsset[] = items.map(({ file, localFile }) => {
         const existing = existingByDriveId.get(file.id);
         return {
           ...(existing ?? {}),
-          id: existing?.id ?? createId('media'),
+          // Reuse the event manifest's stable media ID when restoring on a new browser.
+          id: existing?.id ?? manifestMediaIds.get(file.id) ?? createId('media'),
           eventId,
           name: file.name,
           mimeType: file.mimeType,
@@ -467,7 +470,7 @@ function Workspace() {
     } finally {
       setUploading(false);
     }
-  }, [authSession?.user?.id, notify, refresh, snapshot.media]);
+  }, [authSession?.user?.id, notify, refresh, snapshot.events, snapshot.media]);
 
   const handleDriveSyncComplete = useCallback(async (eventId: string) => {
     if (!authUserId || !supabase) return;
