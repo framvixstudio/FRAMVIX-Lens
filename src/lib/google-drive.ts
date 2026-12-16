@@ -111,7 +111,8 @@ function loadScriptOnce(selector: string, src: string): Promise<void> {
       script.src = src;
       script.async = true;
       script.defer = true;
-      script.dataset.googleService = 'true';
+      if (selector.includes('identity')) script.dataset.googleIdentity = 'true';
+      else script.dataset.googlePicker = 'true';
       document.head.appendChild(script);
     }
   });
@@ -422,8 +423,9 @@ export async function uploadGoogleDriveOriginal(
   let attempts = 0;
   while (offset < file.size) {
     const end = Math.min(offset + UPLOAD_CHUNK_BYTES, file.size);
+    let response: Response;
     try {
-      const response = await fetch(sessionUrl, {
+      response = await fetch(sessionUrl, {
         method: 'PUT',
         headers: {
           Authorization: 'Bearer ' + accessToken,
@@ -432,53 +434,68 @@ export async function uploadGoogleDriveOriginal(
         },
         body: file.slice(offset, end),
       });
-      if (response.status === 200 || response.status === 201) {
-        const uploaded = await response.json() as DriveFileResponse;
-        onProgress?.(file.size, file.size);
-        return {
-          id: uploaded.id,
-          name: uploaded.name,
-          mimeType: uploaded.mimeType,
-          size: Number(uploaded.size ?? file.size),
-          modifiedTime: uploaded.modifiedTime,
-          webViewLink: uploaded.webViewLink,
-          md5Checksum: uploaded.md5Checksum,
-        };
-      }
-      if (response.status === 308) {
-        const nextOffset = parseUploadedRange(response.headers.get('Range'));
-        if (nextOffset <= offset && end < file.size) throw new Error('Drive upload did not advance; retrying is required.');
-        offset = nextOffset || end;
-        onProgress?.(offset, file.size);
-        attempts = 0;
-        continue;
-      }
-      if (response.status >= 500 && attempts < 3) {
-        attempts += 1;
-        const status = await getUploadStatus(sessionUrl, accessToken, file.size);
-        if (status.complete) return status.complete;
-        offset = status.offset;
-        onProgress?.(offset, file.size);
-        continue;
-      }
-      let message = 'Google Drive upload failed (' + response.status + ').';
-      try {
-        const payload = await response.json() as { error?: { message?: string } };
-        if (payload.error?.message) message = payload.error.message;
-      } catch {
-        // Keep status fallback.
-      }
-      if (response.status === 401) message = 'Google Drive access expired. Reconnect and retry this upload.';
-      if (response.status === 403) message = 'Google Drive refused this upload. Re-select the destination folder with Google Picker.';
-      throw new Error(message);
-    } catch (error) {
-      if (attempts >= 3) throw error;
+    } catch {
+      if (attempts >= 3) throw new Error('Network interrupted the Google Drive upload. Retry the file; completed chunks will resume.');
       attempts += 1;
       const status = await getUploadStatus(sessionUrl, accessToken, file.size);
       if (status.complete) return status.complete;
       offset = status.offset;
       onProgress?.(offset, file.size);
+      continue;
     }
+
+    if (response.status === 200 || response.status === 201) {
+      const uploaded = await response.json() as DriveFileResponse;
+      onProgress?.(file.size, file.size);
+      return {
+        id: uploaded.id,
+        name: uploaded.name,
+        mimeType: uploaded.mimeType,
+        size: Number(uploaded.size ?? file.size),
+        modifiedTime: uploaded.modifiedTime,
+        webViewLink: uploaded.webViewLink,
+        md5Checksum: uploaded.md5Checksum,
+      };
+    }
+
+    if (response.status === 308) {
+      const acknowledged = parseUploadedRange(response.headers.get('Range'));
+      if (acknowledged <= offset) {
+        if (attempts >= 3) throw new Error('Google Drive did not acknowledge upload progress. Retry this file.');
+        attempts += 1;
+        const status = await getUploadStatus(sessionUrl, accessToken, file.size);
+        if (status.complete) return status.complete;
+        offset = status.offset;
+      } else {
+        offset = acknowledged;
+        attempts = 0;
+      }
+      onProgress?.(offset, file.size);
+      continue;
+    }
+
+    if (response.status >= 500 && attempts < 3) {
+      attempts += 1;
+      const status = await getUploadStatus(sessionUrl, accessToken, file.size);
+      if (status.complete) return status.complete;
+      offset = status.offset;
+      onProgress?.(offset, file.size);
+      continue;
+    }
+
+    let message = 'Google Drive upload failed (' + response.status + ').';
+    try {
+      const payload = await response.json() as { error?: { message?: string } };
+      if (payload.error?.message) message = payload.error.message;
+    } catch {
+      // Keep status fallback.
+    }
+    if (response.status === 401) message = 'Google Drive access expired. Reconnect and retry this upload.';
+    if (response.status === 403) message = 'Google Drive refused this upload. Re-select the destination folder with Google Picker.';
+    throw new Error(message);
   }
+
+  const finalStatus = await getUploadStatus(sessionUrl, accessToken, file.size);
+  if (finalStatus.complete) return finalStatus.complete;
   throw new Error('Google Drive upload ended without a completed file response.');
 }
