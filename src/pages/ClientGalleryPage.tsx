@@ -20,6 +20,7 @@ import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTI
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import './ClientGalleryPage.css';
+import './ClientGalleryCustomization.css';
 import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
@@ -50,6 +51,7 @@ function galleryDesignStyle(design: GalleryDesign): CSSProperties {
     '--gallery-heading-font': design.headingFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
     '--gallery-body-font': design.bodyFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
     '--gallery-grid-columns': design.gridColumns,
+    '--gallery-mobile-columns': design.gridColumns > 2 ? 2 : design.gridColumns,
     '--gallery-section-gap': design.sectionSpacing === 'compact' ? '18px' : design.sectionSpacing === 'spacious' ? '48px' : '32px',
   } as CSSProperties;
 }
