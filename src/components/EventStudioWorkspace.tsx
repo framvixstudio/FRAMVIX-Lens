@@ -532,10 +532,9 @@ export default function EventStudioWorkspace({
             </div>
             {settings.downloadMode === 'paid' && <div className="event-inline-note"><Info size={14} /> Paid mode is a configuration placeholder. No payments are collected until a payment gateway is connected.</div>}
             <div className="event-toggle-grid">
-              <EventToggle icon={Lock} title="Download password" description="Password-protected downloads need a future guest verification flow." value={settings.downloadPasswordEnabled} onChange={(value) => updateSettings({ downloadPasswordEnabled: value })} tone="blue" />
               <EventToggle icon={ShieldCheck} title="Screenshot deterrence" description="Adds branded overlays to supported previews; browser screenshots cannot be fully blocked." value={settings.screenshotWatermark} onChange={(value) => updateSettings({ screenshotWatermark: value })} tone="green" />
             </div>
-            {settings.downloadPasswordEnabled && <div className="event-inline-note"><Lock size={14} /> Password setting is saved as local configuration only; do not use a real password until secure backend storage is connected.</div>}
+            <div className="event-inline-note"><Lock size={14} /> Protect client or guest share links with a real password from Client Access & Links. Regenerating the link is required to change or remove its password.</div>
           </div>
         </div>
 
