@@ -65,14 +65,17 @@
 - [x] Sync client/guest favourites and selections into the studio event workspace
 - [x] Record client gallery views and authorized downloads server-side
 - [x] Apply guest/CatEye/client-actions migration to the Lens production database
-- [x] Deploy `gallery-access` Edge Function v2
+- [x] Deploy `gallery-access` Edge Function v3
 - [x] Regenerate Supabase TypeScript database types after schema rollout
 - [x] Add indexes for uncovered foreign-key columns across public/private schemas
 - [ ] Complete authenticated guest/public client smoke tests in a second browser and mobile
 
 ## Milestone 4 — Private media storage
-- [x] Private photo preview (1920px JPEG) and thumbnail upload to Supabase Storage
-- [x] Event-scoped media metadata and authenticated cross-device preview hydration
+- [x] Private photo preview (1920px JPEG) and 520px thumbnail upload to Supabase Storage
+- [x] Automatically prepare private derivatives after new Drive uploads and Drive-folder imports
+- [x] Add an Event Studio action to repair missing previews for locally imported Drive originals
+- [x] Preserve private preview derivatives when Drive source folders are synced
+- [x] Paginated cross-device preview hydration with bounded concurrency
 - [x] Private preview deletion and media metadata cleanup
 - [x] Google OAuth read-only connection to a pasted event folder link
 - [x] On-demand recursive Drive folder import for supported photos/videos
@@ -83,7 +86,8 @@
 - [x] Store Drive file IDs/original links with media metadata, including video references
 - [ ] Background Drive watching and server-side credential vault for unattended sync
 - [ ] Move imported source originals out of browser storage after a resumable transfer is verified
-- [ ] Video preview generation and upload
+- [x] JPEG poster generation and private upload for Drive-backed videos
+- [ ] Playable video preview generation, streaming and delivery
 - [x] Signed URL delivery for secure client gallery previews (5-minute expiry)
 - [x] Implement guest registration, consent and signed match-photo delivery
 - [x] Deploy guest registration, consent, CatEye and signed match-photo APIs
