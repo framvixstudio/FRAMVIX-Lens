@@ -23,6 +23,7 @@ import { extractFaceDescriptors, loadFaceModels } from '../lib/face-engine';
 import { supabase } from '../lib/supabase';
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
+import './GuestGalleryPage.css';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
@@ -39,6 +40,7 @@ type GuestEvent = {
   id: string;
   slug: string;
   title: string;
+  cover_media_id?: string | null;
   event_date?: string | null;
   venue?: string | null;
   client_name?: string | null;
@@ -179,9 +181,11 @@ export default function GuestGalleryPage(props: Props) {
   const event = guestAccess?.event ?? eventTokenResponse?.event;
   const permissions = guestAccess?.permissions ?? {};
   const needsRegistration = !individualToken || !guestAccess || guestAccess.access_type !== 'individual';
+  const coverPhoto = allPhotosPlaceholder;
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
+  const coverPhoto = allPhotos.find((asset) => asset.id === event?.cover_media_id);
   const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
@@ -492,10 +496,23 @@ export default function GuestGalleryPage(props: Props) {
         ) : (
           <>
             {allPhotos.length > 0 && (
-              <section className="guest-matches">
-                <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} passwordSession={passwordSession} onDownload={() => download(asset)} />)}</div>
-              </section>
+              <>
+                <section className="guest-full-gallery-cover">
+                  {coverPhoto && <DriveMediaImage token={individualToken} passwordSession={passwordSession} mediaAssetId={coverPhoto.id} variant="thumbnail" alt={coverPhoto.name} className="guest-full-cover-image" loading="eager" />}
+                  <div className="guest-full-cover-shade" />
+                  <div className="guest-full-cover-content">
+                    <span>PRIVATE EVENT COLLECTION · FRAMVIX LENS</span>
+                    <h2>{event.title}</h2>
+                    <p>{event.welcome_message || 'The studio has shared the full event gallery with you. Explore the moments, all in one place.'}</p>
+                    <div>{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>
+                    <b>{allPhotos.length} PHOTOGRAPHS SHARED WITH YOU</b>
+                  </div>
+                </section>
+                <section className="guest-matches guest-full-gallery-collection">
+                  <div><div className="eyebrow">YOUR EVENT GALLERY</div><h2>Every moment, <em>remembered.</em></h2><p>Full gallery access has been enabled by the studio. No selfie search is needed.</p></div>
+                  <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} passwordSession={passwordSession} onDownload={() => download(asset)} />)}</div>
+                </section>
+              </>
             )}
             {permissions.access_mode === 'selected-folders' ? (
               <section className="guest-search-panel">
