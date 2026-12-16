@@ -63,7 +63,7 @@ Use the FRAMVIX Lens **publishable** key only. Do not put a Supabase secret/serv
 
 ## 3. Prepare the Supabase backend (one-time, dedicated Lens project)
 
-The new frontend expects three additive Edge Functions and three new migrations. It intentionally does not replace the existing `gallery-access` endpoint used by the currently deployed frontend.
+The new frontend expects three additive Edge Functions and four new migrations. It intentionally does not replace the existing `gallery-access` endpoint used by the currently deployed frontend.
 
 Confirm that your Supabase CLI is installed and linked to the dedicated FRAMVIX Lens project, not the FRAMVIX production website project:
 
