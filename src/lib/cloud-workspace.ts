@@ -21,7 +21,6 @@ type GuestRow = Tables<'event_guest_access'>;
 type GuestInsert = TablesInsert<'event_guest_access'>;
 type ActivityRow = Tables<'activity_events'>;
 type ActivityInsert = TablesInsert<'activity_events'>;
-type MediaRow = Tables<'media_assets'>;
 type MediaInsert = TablesInsert<'media_assets'>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -83,7 +82,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
     },
-    cover_media_id: null, // Media IDs remain local until the private preview upload pipeline is connected.
+    cover_media_id: null, // Gallery cover falls back to the first Drive-backed photo in the public gallery.
     gallery_views: event.galleryViews ?? 0,
     guest_searches: event.guestSearches ?? 0,
     download_count: event.downloadCount ?? 0,
@@ -333,15 +332,6 @@ export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsse
 export async function saveDriveOriginalReference(ownerId: string, asset: MediaAsset) {
   if (!supabase || !asset.driveFileId || !isDatabaseUuid(ownerId) || !isDatabaseUuid(asset.eventId) || !isDatabaseUuid(asset.id)) return;
 
-  const existing = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,processing_status,processing_error')
-    .eq('owner_id', ownerId)
-    .eq('event_id', asset.eventId)
-    .eq('id', asset.id)
-    .maybeSingle();
-  if (existing.error) throw existing.error;
-
   const now = new Date().toISOString();
   const row: MediaInsert = {
     id: asset.id,
@@ -355,12 +345,12 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
     storage_provider: 'google_drive',
     drive_file_id: asset.driveFileId,
     drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
-    preview_bucket: existing.data?.preview_bucket ?? null,
-    preview_path: existing.data?.preview_path ?? null,
-    thumbnail_bucket: existing.data?.thumbnail_bucket ?? null,
-    thumbnail_path: existing.data?.thumbnail_path ?? null,
-    processing_status: existing.data?.processing_status ?? 'uploaded',
-    processing_error: existing.data?.processing_error ?? null,
+    preview_bucket: null,
+    preview_path: null,
+    thumbnail_bucket: null,
+    thumbnail_path: null,
+    processing_status: 'uploaded',
+    processing_error: null,
     uploaded_by: ownerId,
     uploaded_at: asset.createdAt,
     created_at: asset.createdAt,
