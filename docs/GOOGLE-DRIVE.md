@@ -54,21 +54,20 @@ Never put a Google client secret, Supabase secret/service-role key, database pas
 
 ## 4. Configure server-side Google OAuth secrets
 
-The server callback is:
+The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). For localhost testing, register this exact URI in the Google OAuth Web Client's **Authorized redirect URIs**:
 
 ```text
-https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
+http://localhost:5173/drive/callback
 ```
 
-Add this exact URI to the Google OAuth Web Client's **Authorized redirect URIs**. For local Supabase Edge Function testing, also register the local callback URL shown by your local function server (normally `http://127.0.0.1:54321/functions/v1/drive-connect`).
+For the live app, register its HTTPS app origin followed by `/drive/callback`. The `GOOGLE_REDIRECT_URI` server secret must exactly match the URI used by the browser. The callback route returns to Lens, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it.
 
 Create a private env file outside Git, for example `supabase/.env.drive.local`:
 
 ```dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
-LENS_APP_URL=http://localhost:5173
+GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
 ```
 
 Set the values as Supabase Edge Function secrets (run this from the repository root):
@@ -77,7 +76,7 @@ Set the values as Supabase Edge Function secrets (run this from the repository r
 supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
 ```
 
-Do not commit this file or paste its contents into chat. The Edge Function uses the Supabase server secret supplied by the Edge runtime. Google refresh tokens are stored encrypted with Supabase Vault; they are never returned to the browser.
+Do not commit this file or paste its contents into chat. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
