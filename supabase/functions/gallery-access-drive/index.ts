@@ -476,7 +476,7 @@ async function handleGuestDownload(body: RequestBody, ctx: EdgeContext) {
     hashGalleryToken(body.session_id),
   ]);
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
-  const { data, error } = await admin.rpc('lens_record_guest_download', {
+  const { data, error } = await admin.rpc('lens_record_guest_download_drive_native', {
     p_token_hash: tokenHash,
     p_session_hash: sessionHash,
     p_notice_version: noticeVersion,
