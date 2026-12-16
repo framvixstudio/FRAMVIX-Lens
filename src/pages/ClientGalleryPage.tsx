@@ -137,7 +137,7 @@ function CloudClientGallery({
     ? filtered
     : filtered.filter((asset) => asset.folder_id === folderFilter);
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
-  const showWatermark = Boolean(watermarkSettings.enabled && watermarkSettings.logoDriveFileId);
+  const showWatermark = Boolean((watermarkSettings.enabled || gallery.event.screenshot_watermark || gallery.permissions?.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
     void supabase.functions.invoke('gallery-access-drive', {
