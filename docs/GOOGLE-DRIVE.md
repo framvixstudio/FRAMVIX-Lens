@@ -80,11 +80,14 @@ Do not commit this file or paste its contents into chat. The Edge Function uses 
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
-The feature branch contains four additive migrations:
+The Drive-native rollout consists of six additive migrations:
 
 - `20261216050000_drive_native_gallery_and_watermark.sql` — private Drive OAuth metadata/state, Vault-backed refresh-token RPCs, safe gallery event metadata and guest match validation.
 - `20261216050001_drive_native_guest_search.sql` — new Drive-native CatEye search RPC; the original guest-search RPC is left intact.
-- `20261216050002_drive_media_access_rpc.sql` — studio access check and service-role grants for the new RPC.
+- `20261216050002_drive_media_access_rpc.sql` — studio access checks, service-role grants and guest download audit.
+- `20261216050003_drive_native_delivery_actions.sql` — Drive-backed client/guest actions and activity recording.
+- `20261216050004_harden_private_guest_data_rls.sql` — enables RLS and revokes client grants on private biometric/session tables.
+- `20261216050005_index_drive_oauth_state_foreign_keys.sql` — indexes OAuth state owner/actor foreign keys.
 
 After reviewing the branch and confirming the target is the dedicated FRAMVIX Lens project, apply the migrations:
 
@@ -101,7 +104,7 @@ supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
 supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
 ```
 
-The older `gallery-access` endpoint is retained for the already-deployed frontend. The new client/guest pages in this feature branch call `gallery-access-drive`; this lets the local branch be tested without replacing the live endpoint. Do not deploy the Vercel frontend until browser QA is complete.
+The older `gallery-access` endpoint is retained for compatibility. The current Lens frontend calls `gallery-access-drive`. Run the CI suite and complete authenticated studio/browser QA after configuring Google secrets before promoting the frontend to production.
 
 ## 6. Connect the studio Drive account
 
@@ -112,7 +115,7 @@ The older `gallery-access` endpoint is retained for the already-deployed fronten
 5. Google returns to the `drive-connect` callback. The server stores the refresh token encrypted in Vault.
 6. Connect an event source folder (optional) for imports, and choose an event destination folder for new originals and watermark logo uploads.
 
-The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Google Drive's thumbnail links can expire, so Lens fetches them server-side and falls back to the original file when Drive has not generated a thumbnail.
+The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Google Drive's thumbnail links can expire. If a private thumbnail is unavailable, the public watermark-enabled download fails safely instead of falling back to the unwatermarked original.
 
 ## 7. Import existing media and upload new originals
 
@@ -140,7 +143,7 @@ Supported file types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The existing
 4. Choose **Original quality** or **Compressed delivery**. Compressed delivery exposes a maximum dimension and JPEG quality control.
 5. Save the watermark settings.
 
-The delivery copy is generated in the browser from the Drive original and transparent logo. Original quality preserves the source dimensions; compressed delivery resizes/re-encodes to the selected JPEG limits. The source file in Drive is never modified. A delivered/watermarked copy can still be photographed or captured from a screen; a watermark is a deterrent and attribution mark, not a guarantee against screenshots.
+Studio exports can generate a delivery copy from the original and transparent logo. For public client/guest downloads, when watermarking is enabled, the media proxy returns a private Drive thumbnail rendition instead of the full original; the browser applies the logo to that smaller source. This prevents the public download endpoint from returning the unwatermarked original, but can reduce the delivered resolution below the selected Original setting. The Drive source file is never modified. Screen capture remains possible.
 
 ## 9. Storage boundaries and recovery
 
