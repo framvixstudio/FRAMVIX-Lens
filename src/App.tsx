@@ -608,6 +608,46 @@ function Workspace() {
     notify(action + ' saved.');
   }, [authSession?.user?.id, notify, refresh]);
 
+  const handleUploadWatermarkLogo = useCallback(async (event: LensEvent, file: File) => {
+    if (!authUserId || !supabase) throw new Error('Sign in before uploading a studio watermark logo.');
+    if (!event.driveDestination) throw new Error('Connect this event to a Google Drive destination before uploading its watermark.');
+    if (!['image/png', 'image/webp'].includes(file.type)) throw new Error('Use a transparent PNG or WebP watermark logo.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('The watermark logo must be 5 MB or smaller.');
+    if (!GOOGLE_CLIENT_ID) throw new Error('Google Drive is not configured. Check VITE_GOOGLE_CLIENT_ID in .env.local.');
+    const accessToken = await requestGoogleDriveAccess(GOOGLE_CLIENT_ID, GOOGLE_DRIVE_FILE_SCOPE);
+    const watermarkId = createId('watermark');
+    const remote = await uploadGoogleDriveOriginal(
+      accessToken,
+      event.driveDestination.folderId,
+      file,
+      event.id,
+      watermarkId,
+    );
+    const watermark = {
+      ...DEFAULT_WATERMARK_SETTINGS,
+      ...event.watermark,
+      logoDriveFileId: remote.id,
+      logoFileName: remote.name,
+    };
+    await handleUpdateEvent({ ...event, watermark }, 'Watermark logo uploaded');
+    return { logoDriveFileId: remote.id, logoFileName: remote.name };
+  }, [authUserId, handleUpdateEvent]);
+
+  const handleConnectDrive = useCallback(async () => {
+    if (!supabase) {
+      notify('Supabase authentication must be configured before connecting Google Drive.', 'error');
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke('drive-connect', {
+      body: { action: 'start' },
+    });
+    if (error || !data?.authorize_url) {
+      notify(data?.error || error?.message || 'Could not start the secure Google Drive connection.', 'error');
+      return;
+    }
+    window.location.assign(data.authorize_url as string);
+  }, [notify]);
+
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset);
     if (authUserId && supabase) {
@@ -789,7 +829,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
