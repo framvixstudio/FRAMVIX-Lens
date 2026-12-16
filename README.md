@@ -132,4 +132,4 @@ The owner account is distinct from the GitHub organization and the FRAMVIX publi
 - Before real client media/biometrics are used, complete second-browser/mobile QA and the privacy/security review. Make the GitHub repository private before storing production client data or biometric descriptors in it.
 - Google Drive is the source of truth for original media. IndexedDB is only a local working cache, not a backup. Keep workspace ZIP backups for event settings and metadata until a tested cloud restore workflow is available.
 
-See [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md), [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/LOCAL-TESTING.md](docs/LOCAL-TESTING.md) for VS Code/localhost setup and the end-to-end smoke-test checklist. Also see [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md), [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
