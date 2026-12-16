@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,10 +15,12 @@ import {
   X,
   Folder,
 } from 'lucide-react';
-import type { LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
-import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
+import type { GalleryDesign, LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
+import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, normalizeGalleryDesign, formatBytes, formatDate } from '../lib/types';
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
+import './ClientGalleryPage.css';
+import './ClientGalleryCustomization.css';
 import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
@@ -34,6 +36,53 @@ type Props = {
 
 function slugify(value: string) {
   return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
+}
+
+function galleryDesignStyle(design: GalleryDesign): CSSProperties {
+  return {
+    '--gallery-bg': design.backgroundColor,
+    '--gallery-surface': design.surfaceColor,
+    '--gallery-text': design.textColor,
+    '--gallery-muted': design.mutedColor,
+    '--gallery-accent': design.accentColor,
+    '--gallery-header-bg': design.headerBackgroundColor,
+    '--gallery-button-bg': design.buttonColor,
+    '--gallery-button-text': design.buttonTextColor,
+    '--gallery-heading-font': ({
+      cormorant: "'Cormorant Garamond', Georgia, serif",
+      playfair: "'Playfair Display', Georgia, serif",
+      lora: "'Lora', Georgia, serif",
+      manrope: "'Manrope', Arial, sans-serif",
+      'dm-sans': "'DM Sans', Arial, sans-serif",
+      montserrat: "'Montserrat', Arial, sans-serif",
+    } as Record<GalleryDesign['headingFont'], string>)[design.headingFont],
+    '--gallery-body-font': ({
+      cormorant: "'Cormorant Garamond', Georgia, serif",
+      playfair: "'Playfair Display', Georgia, serif",
+      lora: "'Lora', Georgia, serif",
+      manrope: "'Manrope', Arial, sans-serif",
+      'dm-sans': "'DM Sans', Arial, sans-serif",
+      montserrat: "'Montserrat', Arial, sans-serif",
+    } as Record<GalleryDesign['bodyFont'], string>)[design.bodyFont],
+    '--gallery-grid-columns': design.gridColumns,
+    '--gallery-mobile-columns': design.gridColumns > 2 ? 2 : design.gridColumns,
+    '--gallery-section-gap': design.sectionSpacing === 'compact' ? '18px' : design.sectionSpacing === 'spacious' ? '48px' : '32px',
+  } as CSSProperties;
+}
+
+function galleryDesignClasses(design: GalleryDesign) {
+  return [
+    'client-gallery-shell',
+    'client-theme-' + design.template,
+    'client-shape-' + design.photoShape,
+    'client-background-' + design.backgroundStyle,
+    'client-shadow-' + design.shadowStyle,
+    'client-button-' + design.buttonStyle,
+    'client-button-shape-' + design.buttonShape,
+    'client-font-' + design.fontScale,
+    'client-hero-' + design.heroLayout,
+    'client-spacing-' + design.sectionSpacing,
+  ].join(' ');
 }
 
 function GalleryMedia({ asset, onClick, token }: { asset: MediaAsset; onClick: () => void; token: string }) {
@@ -79,6 +128,7 @@ type CloudGalleryResponse = {
     id: string;
     slug: string;
     title: string;
+    cover_media_id?: string | null;
     event_type?: string | null;
     event_date?: string | null;
     venue?: string | null;
@@ -116,10 +166,12 @@ type CloudGalleryResponse = {
 function CloudClientGallery({
   gallery,
   token,
+  passwordSession,
   onRefresh,
 }: {
   gallery: CloudGalleryResponse;
   token: string;
+  passwordSession?: string;
   onRefresh: () => void;
 }) {
   const [folderFilter, setFolderFilter] = useState('all');
@@ -128,8 +180,13 @@ function CloudClientGallery({
   const [activePhoto, setActivePhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const [busyPhoto, setBusyPhoto] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const design = gallery.event.gallery_design ?? {};
-  const cover = mediaItems.find((asset) => asset.media_type === 'photo');
+  const savedDesign = gallery.event.gallery_design ?? {};
+  const design = normalizeGalleryDesign({
+    ...savedDesign,
+    coverTitle: typeof savedDesign.coverTitle === 'string' && savedDesign.coverTitle ? savedDesign.coverTitle : (gallery.event.client_name || gallery.event.title),
+    welcomeMessage: typeof savedDesign.welcomeMessage === 'string' && savedDesign.welcomeMessage ? savedDesign.welcomeMessage : (gallery.event.welcome_message || DEFAULT_GALLERY_DESIGN.welcomeMessage),
+  });
+  const cover = (gallery.event.cover_media_id && mediaItems.find((asset) => asset.id === gallery.event.cover_media_id)) || mediaItems.find((asset) => asset.media_type === 'photo');
   const photos = mediaItems.filter((asset) => asset.media_type === 'photo');
   const favorites = photos.filter((asset) => Boolean(asset.client_favorited));
   const selected = photos.filter((asset) => Boolean(asset.client_selected));
@@ -143,15 +200,17 @@ function CloudClientGallery({
     : filtered.filter((asset) => asset.folder_id === folderFilter);
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
   const showWatermark = Boolean((watermarkSettings.enabled || gallery.event.screenshot_watermark || gallery.permissions?.screenshot_watermark) && watermarkSettings.logoDriveFileId);
+  const designStyle = galleryDesignStyle(design);
+  const brandLogoAvailable = Boolean(watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
     void supabase.functions.invoke('gallery-access-drive', {
-      body: { action: 'record-client-activity', token, activity: 'gallery_view' },
+      body: { action: 'record-client-activity', token, activity: 'gallery_view', ...(passwordSession ? { password_session: passwordSession } : {}) },
     });
-  }, [token]);
+  }, [token, passwordSession]);
 
-  const coverTitle = String(design.coverTitle ?? gallery.event.client_name ?? gallery.event.title);
-  const welcome = String(design.welcomeMessage ?? gallery.event.welcome_message ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
+  const coverTitle = design.coverTitle;
+  const welcome = design.welcomeMessage;
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
@@ -165,8 +224,8 @@ function CloudClientGallery({
     setActionError('');
     try {
       const body = action === 'favorite'
-        ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value }
-        : { action: 'client-selection', token, media_asset_id: asset.id, selected: value };
+        ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value, ...(passwordSession ? { password_session: passwordSession } : {}) }
+        : { action: 'client-selection', token, media_asset_id: asset.id, selected: value, ...(passwordSession ? { password_session: passwordSession } : {}) };
       const { data, error } = await supabase.functions.invoke('gallery-access-drive', { body });
       if (error || data?.error) throw new Error(data?.error || error?.message || 'Could not save this gallery choice.');
       const next = mediaItems.map((item) => item.id !== asset.id ? item : action === 'favorite'
@@ -188,8 +247,8 @@ function CloudClientGallery({
     setBusyPhoto(asset.id);
     setActionError('');
     try {
-      const source = await fetchDriveMediaBlob(token, asset.id, 'download');
-      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark') : null;
+      const source = await fetchDriveMediaBlob(token, asset.id, 'download', { passwordSession });
+      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark', { passwordSession }) : null;
       const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
@@ -201,61 +260,71 @@ function CloudClientGallery({
   };
 
   return (
-    <div className="client-gallery-shell client-theme-editorial client-shape-rounded">
-      <header className="client-gallery-header">
-        <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-        <div className="client-header-right"><span><ShieldCheck size={13} /> SECURE CLIENT GALLERY</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
-      </header>
+    <div className={galleryDesignClasses(design)} style={designStyle}>
+      {design.showHeader && (
+        <header className="client-gallery-header">
+          {design.showLogo && (brandLogoAvailable
+            ? <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt={design.brandName + ' logo'} className="client-brand-logo" />
+            : <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />)}
+          {design.showLogo && <span className="client-brand-name">{design.brandName}</span>}
+          <div className="client-header-right"><span><ShieldCheck size={13} /> SECURE CLIENT GALLERY</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
+        </header>
+      )}
       <main className="client-gallery-main">
-        <section className="client-cover">
+        <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
           {cover ? (
             <div className="client-cover-image">
-              <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
-              {showWatermark && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+              <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
+              {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
           <div className="client-cover-content">
-            <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>
+            {design.showLogo && <div className="client-cover-kicker"><span /> {design.brandTagline}</div>}
             <h1>{coverTitle}</h1>
-            <p>{welcome}</p>
-            <div className="client-cover-meta">
-              {gallery.event.event_date && <span><CalendarDays size={14} /> {formatDate(gallery.event.event_date)}</span>}
-              {gallery.event.venue && <span>{gallery.event.venue}</span>}
-            </div>
+            {design.welcomeMessage && <p>{welcome}</p>}
+            {(design.showDate || design.showVenue) && (
+              <div className="client-cover-meta">
+                {design.showDate && gallery.event.event_date && <span><CalendarDays size={14} /> {formatDate(gallery.event.event_date)}</span>}
+                {design.showVenue && gallery.event.venue && <span>{gallery.event.venue}</span>}
+              </div>
+            )}
+            {design.showCoverButton && <a className="client-cover-cta" href="#client-collection">{design.buttonLabel} <ArrowRight size={14} /></a>}
           </div>
-          <div className="client-cover-index">FRAMVIX LENS <b>01 / MOMENTS</b></div>
+          <div className="client-cover-index">{design.brandName} <b>01 / MOMENTS</b></div>
         </section>
 
-        <section className="client-gallery-intro">
-          <div><div className="eyebrow">THE COLLECTION</div><h2>Every moment, <em>remembered.</em></h2><p>Secure previews, delivered privately by FRAMVIX Studio.</p></div>
-          <div className="client-gallery-counts"><div><strong>{photos.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{favorites.length}</strong><span>FAVOURITES</span></div><div><strong>{selected.length}</strong><span>SELECTED</span></div></div>
-        </section>
+        {(design.showCollectionIntro || design.showStats) && (
+          <section className="client-gallery-intro">
+            {design.showCollectionIntro && <div><div className="eyebrow">{design.collectionEyebrow}</div><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>}
+            {design.showStats && <div className="client-gallery-counts"><div><strong>{photos.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{favorites.length}</strong><span>FAVOURITES</span></div><div><strong>{selected.length}</strong><span>SELECTED</span></div></div>}
+          </section>
+        )}
 
-        {gallery.folders.length > 0 && (
+        {design.showFilters && gallery.folders.length > 0 && (
           <div className="client-event-folders">
             <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={13} /> All collections</button>
             {gallery.folders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={13} /> {folder.name}</button>)}
           </div>
         )}
 
-        <section className="client-collection">
-          <div className="client-collection-toolbar">
+        <section className="client-collection" id="client-collection">
+          {design.showFilters && <div className="client-collection-toolbar">
             <div className="client-filter-tabs">
               <button className={filter === 'all' ? 'is-active' : ''} onClick={() => setFilter('all')}>All photographs</button>
               <button className={filter === 'favorites' ? 'is-active' : ''} onClick={() => setFilter('favorites')}>My favourites {favorites.length > 0 && <i>{favorites.length}</i>}</button>
               <button className={filter === 'selected' ? 'is-active' : ''} onClick={() => setFilter('selected')}>My selection {selected.length > 0 && <i>{selected.length}</i>}</button>
             </div>
             <span className="client-results-count">{visible.length} MOMENTS</span>
-          </div>
+          </div>}
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{photos.length ? 'Nothing in this collection yet.' : 'Your collection is being prepared.'}</strong><span>{photos.length ? 'Choose another filter or collection.' : 'Only synced private photo previews can be shown here.'}</span></div>
           ) : (
-            <div className="client-photo-grid">
+            <div className="client-photo-grid" style={{ "--gallery-grid-columns": design.gridColumns } as CSSProperties}>
               {visible.map((asset) => (
                 <button className="client-photo-card" key={asset.id} onClick={() => setActivePhoto(asset)} title={asset.name}>
-                  <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-                  {showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+                  <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+                  {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
                   {(asset.client_selected || asset.client_favorited) && <span className="client-photo-overlay"><span>{asset.client_selected ? 'Selected' : 'Favourite'} <Heart size={13} fill={asset.client_favorited ? 'currentColor' : 'none'} /></span></span>}
                   {!asset.client_selected && !asset.client_favorited && <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>}
                 </button>
@@ -266,11 +335,11 @@ function CloudClientGallery({
 
 
 
-        <section className="client-selection-callout">
+        {design.showSelectionPanel && <section className="client-selection-callout">
           <div className="client-selection-icon"><Check size={20} /></div>
           <div><strong>{selectionPhase === 'locked' ? 'Photo selection is locked.' : selectionExpired ? 'Selection deadline passed.' : 'Your favourites, your story.'}</strong><span>{selectionPhase === 'locked' ? 'The studio has locked final photo selection.' : selectionExpired ? 'The selection deadline has passed.' : 'Choose photographs for your final delivery. The studio can view your selections.'}</span></div>
           <span className="selection-total">{selected.length}{maxSelections > 0 ? ' / ' + maxSelections : ''} selected</span>
-        </section>
+        </section>}
         {actionError && <div className="share-warning" role="alert">{actionError}</div>}
         {gallery.truncated && (
           <div className="share-warning">
@@ -280,13 +349,15 @@ function CloudClientGallery({
         )}
       </main>
 
-      <footer className="client-gallery-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
+      {design.showFooter && <footer className="client-gallery-footer">{design.showLogo && (brandLogoAvailable
+        ? <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt={design.brandName + ' logo'} className="client-brand-logo" />
+        : <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />)}<span>{design.footerText}</span><small>© {new Date().getFullYear()} {design.brandName}</small></footer>}
 
       {activePhoto && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close photo"><X size={19} /></button></div>
-            <div className="client-viewer-media"><div className="client-viewer-media-inner"><DriveMediaImage token={token} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}</div></div>
+            <div className="client-viewer-media"><div className="client-viewer-media-inner"><DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}</div></div>
             <div className="client-viewer-actions">
               <button onClick={() => void updatePhotoAction(activePhoto, 'favorite', !activePhoto.client_favorited)} disabled={busyPhoto === activePhoto.id}>
                 <Heart size={15} fill={activePhoto.client_favorited ? 'currentColor' : 'none'} /> {activePhoto.client_favorited ? 'Favourited' : 'Add favourite'}
@@ -309,8 +380,11 @@ function CloudClientGallery({
 export default function ClientGalleryPage({ events, media, onFavorite, onSelect, onView, onDownload }: Props) {
   const { token = '' } = useParams();
   const [cloudGallery, setCloudGallery] = useState<CloudGalleryResponse | null>(null);
-  const [cloudState, setCloudState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [cloudState, setCloudState] = useState<'loading' | 'password' | 'ready' | 'unavailable'>('loading');
   const [cloudRefresh, setCloudRefresh] = useState(0);
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [passwordSession, setPasswordSession] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const secureTokenFormat = /^[A-Za-z0-9_-]{43}$/.test(token);
   const [filter, setFilter] = useState<'all' | 'photos' | 'films' | 'favourites' | 'selected'>('all');
   const [folderFilter, setFolderFilter] = useState('all');
@@ -319,7 +393,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const event = events.find((item) => item.clientShareToken === token && item.clientShareEnabled && item.settings?.published);
   const eventId = event?.id ?? '';
   const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
-  const design = { ...DEFAULT_GALLERY_DESIGN, ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '' };
+  const design = normalizeGalleryDesign({ ...event?.galleryDesign, coverTitle: event?.galleryDesign?.coverTitle || event?.clientName || event?.name || '', welcomeMessage: event?.galleryDesign?.welcomeMessage || event?.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage });
   const assets = useMemo(() => eventId ? media.filter((asset) => asset.eventId === eventId && !asset.isHidden) : [], [eventId, media]);
   const images = assets.filter((asset) => asset.mimeType.startsWith('image/'));
   const films = assets.filter((asset) => asset.mimeType.startsWith('video/'));
@@ -346,13 +420,26 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
     }
     setCloudState('loading');
     setCloudGallery(null);
-    supabase.functions.invoke('gallery-access-drive', { body: { action: 'resolve', token } })
+    setPasswordError('');
+    supabase.functions.invoke('gallery-access-drive', {
+      body: {
+        action: 'resolve',
+        token,
+        ...(passwordDraft ? { password: passwordDraft } : {}),
+      },
+    })
       .then(({ data, error }) => {
         if (!alive) return;
+        if (data?.requires_password) {
+          setPasswordError(String(data.error || 'Enter the gallery password to continue.'));
+          setCloudState('password');
+          return;
+        }
         if (error || !data?.event || data.access_type !== 'client' || !Array.isArray(data.media)) {
           setCloudState('unavailable');
           return;
         }
+        if (typeof data.password_session === 'string') setPasswordSession(data.password_session);
         setCloudGallery(data as CloudGalleryResponse);
         setCloudState('ready');
       })
@@ -387,7 +474,24 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }, [activePhoto, visible]);
 
   if (cloudGallery) {
-    return <CloudClientGallery gallery={cloudGallery} token={token} onRefresh={() => setCloudRefresh((value) => value + 1)} />;
+    return <CloudClientGallery gallery={cloudGallery} token={token} passwordSession={passwordSession} onRefresh={() => setCloudRefresh((value) => value + 1)} />;
+  }
+
+  if (supabase && secureTokenFormat && cloudState === 'password') {
+    return (
+      <div className="client-gallery-shell client-link-unavailable">
+        <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
+        <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setPasswordError(''); setCloudRefresh((value) => value + 1); }}>
+          <span><LockKeyhole size={25} /></span>
+          <div className="eyebrow">PASSWORD-PROTECTED GALLERY</div>
+          <h1>This collection is private.</h1>
+          <p>Enter the password shared by FRAMVIX Studio to view this gallery.</p>
+          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => setPasswordDraft(change.target.value)} placeholder="Gallery password" required />
+          {passwordError && <small role="alert">{passwordError}</small>}
+          <button className="btn-primary" type="submit" disabled={passwordDraft.length < 8}>Unlock gallery <ArrowRight size={14} /></button>
+        </form>
+      </div>
+    );
   }
 
   if (supabase && secureTokenFormat && cloudState === 'loading') {
@@ -427,62 +531,64 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   };
 
   return (
-    <div className={'client-gallery-shell client-theme-' + design.template + ' client-shape-' + design.photoShape} style={{ backgroundColor: design.backgroundColor }}>
-      <header className="client-gallery-header">
-        {design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}
+    <div className={galleryDesignClasses(design)} style={galleryDesignStyle(design)}>
+      {design.showHeader && <header className="client-gallery-header">
+        {design.showLogo && <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />}
+        {design.showLogo && <span className="client-brand-name">{design.brandName}</span>}
         <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT GALLERY</span><span className="client-avatar">{(event.clientName || event.name).slice(0, 1).toUpperCase()}</span></div>
-      </header>
+      </header>}
 
       <main className="client-gallery-main">
-        <section className="client-cover">
+        <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
           {cover ? (
             <div className="client-cover-image"><GalleryMedia asset={cover} token={token} onClick={() => setActivePhoto(cover)} /></div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: design.coverOverlay / 100 }} />
           <div className="client-cover-content">
-            {design.showLogo && <div className="client-cover-kicker"><span /> A STORY CAPTURED BY FRAMVIX STUDIO</div>}
+            {design.showLogo && <div className="client-cover-kicker"><span /> {design.brandTagline}</div>}
             <h1>{design.coverTitle || event.clientName || event.name}</h1>
-            <p>{design.welcomeMessage || event.galleryWelcome || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
-            <div className="client-cover-meta">{design.showDate && <span><CalendarDays size={14} /> {formatDate(event.date)}</span>}{design.showVenue && event.venue && <span>{event.venue}</span>}</div>
-            {event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + slug + '/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
+            {design.welcomeMessage && <p>{design.welcomeMessage}</p>}
+            {(design.showDate || design.showVenue) && <div className="client-cover-meta">{design.showDate && <span><CalendarDays size={14} /> {formatDate(event.date)}</span>}{design.showVenue && event.venue && <span>{event.venue}</span>}</div>}
+            {design.showCoverButton && <a className="client-cover-cta" href="#client-collection">{design.buttonLabel} <ArrowRight size={14} /></a>}
+            {design.showCatEyeLink && event.guestShareEnabled && event.guestShareToken && <a className="client-ai-button" href={'/guest/' + slug + '/' + event.guestShareToken}><Sparkles size={15} /> Find my photos with CatEye AI <ArrowRight size={14} /></a>}
           </div>
-          <div className="client-cover-index">FRAMVIX LENS <b>01 / MOMENTS</b></div>
+          <div className="client-cover-index">{design.brandName} <b>01 / MOMENTS</b></div>
         </section>
 
-        <section className="client-gallery-intro">
-          <div><div className="eyebrow">THE COLLECTION</div><h2>Every moment, <em>remembered.</em></h2><p>Relive the celebration, choose your favourites and keep your favourite memories close.</p></div>
-          <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>FINAL SELECTION</span></div></div>
-        </section>
+        {(design.showCollectionIntro || design.showStats) && <section className="client-gallery-intro">
+          {design.showCollectionIntro && <div><div className="eyebrow">{design.collectionEyebrow}</div><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>}
+          {design.showStats && <div className="client-gallery-counts"><div><strong>{images.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{films.length}</strong><span>FILMS</span></div><div><strong>{selected.length}</strong><span>FINAL SELECTION</span></div></div>}
+        </section>}
 
-        {folders.length > 0 && (
+        {design.showFilters && folders.length > 0 && (
           <div className="client-event-folders">
             <button className={folderFilter === 'all' ? 'is-active' : ''} onClick={() => setFolderFilter('all')}><Images size={13} /> All collections</button>
             {folders.map((folder) => <button key={folder.id} className={folderFilter === folder.id ? 'is-active' : ''} onClick={() => setFolderFilter(folder.id)}><Folder size={13} /> {folder.name}</button>)}
           </div>
         )}
 
-        <section className="client-collection">
-          <div className="client-collection-toolbar">
+        <section className="client-collection" id="client-collection">
+          {design.showFilters && <div className="client-collection-toolbar">
             <div className="client-filter-tabs">
               {(['all', 'photos', 'films', 'favourites', 'selected'] as const).map((item) => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item === 'all' ? 'All moments' : item === 'photos' ? 'Photographs' : item === 'films' ? 'Films' : item === 'favourites' ? 'My favourites' : 'Final selection'}{item === 'selected' && selected.length > 0 && <i>{selected.length}</i>}{item === 'favourites' && favourites.length > 0 && <i>{favourites.length}</i>}</button>)}
             </div>
             <span className="client-results-count">{visible.length} MOMENTS</span>
-          </div>
+          </div>}
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
+            <div className="client-photo-grid" style={{ "--gallery-grid-columns": design.gridColumns } as CSSProperties}>{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
           )}
         </section>
 
-        <section className="client-selection-callout">
+        {design.showSelectionPanel && <section className="client-selection-callout">
           <div className="client-selection-icon"><Heart size={20} /></div>
           <div><strong>Your favourites, your story.</strong><span>{canFinalize ? 'Choose your final photographs. ' + (settings.maxPhotoSelection ? settings.maxPhotoSelection + ' photo limit.' : 'No selection limit.') : settings.selectionPhase === 'locked' ? 'Final selections have been locked by the studio.' : selectionExpired ? 'The selection deadline has passed.' : 'Add favourites now. Final selection opens when the studio enables it.'}</span></div>
           <span className="selection-total">{selected.length}{settings.maxPhotoSelection ? ' / ' + settings.maxPhotoSelection : ''} selected</span>
-        </section>
+        </section>}
       </main>
 
-      <footer className="client-gallery-footer">{design.showLogo && <img src={BRAND_LOGO} alt="FRAMVIX Studio" />}<span>CAPTURED WITH CARE · DELIVERED WITH LOVE</span><small>© {new Date().getFullYear()} FRAMVIX STUDIO</small></footer>
+      {design.showFooter && <footer className="client-gallery-footer">{design.showLogo && <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />}<span>{design.footerText}</span><small>© {new Date().getFullYear()} {design.brandName}</small></footer>}
 
       {activeAsset && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>

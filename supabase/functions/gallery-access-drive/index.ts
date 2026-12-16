@@ -27,6 +27,8 @@ type RequestBody = {
   event_id?: unknown;
   access_type?: unknown;
   token?: unknown;
+  password?: unknown;
+  password_session?: unknown;
   label?: unknown;
   expires_at?: unknown;
   guest_name?: unknown;
@@ -124,6 +126,118 @@ function isShortString(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
 }
 
+const GALLERY_PASSWORD_ITERATIONS = 210000;
+
+function bytesToHex(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(value: string) {
+  if (!/^(?:[0-9a-f]{2})+$/i.test(value)) throw new Error('Invalid password salt.');
+  return new Uint8Array(value.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
+}
+
+async function deriveGalleryPasswordHash(password: string, saltHex: string, iterations: number) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    salt: hexToBytes(saltHex),
+    iterations,
+    hash: 'SHA-256',
+  }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+
+function constantTimeStringEqual(left: string, right: string) {
+  const length = Math.max(left.length, right.length);
+  let difference = left.length ^ right.length;
+  for (let index = 0; index < length; index += 1) {
+    difference |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
+  }
+  return difference === 0;
+}
+
+async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext, req: Request): Promise<Response | null> {
+  if (!isGalleryToken(body.token)) return null;
+
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const tokenHash = await hashGalleryToken(body.token);
+  const { data: proofValue, error: proofError } = await admin.rpc('lens_get_gallery_access_password', {
+    p_token_hash: tokenHash,
+  });
+  if (proofError) {
+    console.error('gallery password proof lookup failed:', proofError.code ?? 'unknown');
+    return jsonResponse({ error: 'Gallery password verification is temporarily unavailable.' }, 503);
+  }
+  if (!proofValue || typeof proofValue !== 'object' || Array.isArray(proofValue)) return null;
+  const proof = proofValue as { protected?: boolean; salt?: string | null; hash?: string | null; iterations?: number | null };
+  if (proof.protected !== true) return null;
+
+  if (isGalleryToken(body.password_session)) {
+    const { data: validSession, error: sessionError } = await admin.rpc('lens_validate_gallery_access_password_session', {
+      p_token_hash: tokenHash,
+      p_session_hash: await hashGalleryToken(body.password_session),
+    });
+    if (!sessionError && validSession === true) return null;
+  }
+
+  if (body.action !== 'resolve' || typeof body.password !== 'string') {
+    return jsonResponse({ requires_password: true, error: 'This gallery is password-protected. Enter the password to continue.' });
+  }
+
+  const forwardedIp = req.headers.get('cf-connecting-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const clientHash = await hashGalleryToken(tokenHash + '|' + forwardedIp);
+  const { data: attemptAllowed, error: rateLimitError } = await admin.rpc('lens_consume_gallery_password_attempt', {
+    p_token_hash: tokenHash,
+    p_client_hash: clientHash,
+    p_max_attempts: 10,
+    p_window_seconds: 900,
+  });
+  if (rateLimitError) {
+    console.error('gallery password rate limit failed:', rateLimitError.code ?? 'unknown');
+    return jsonResponse({ error: 'Gallery password verification is temporarily unavailable.' }, 503);
+  }
+  if (attemptAllowed !== true) {
+    return jsonResponse({ requires_password: true, error: 'Too many password attempts. Please wait 15 minutes before trying again.' });
+  }
+  if (body.password.length < 8 || body.password.length > 128 || !body.password.trim()) {
+    return jsonResponse({ requires_password: true, error: 'Enter the gallery password (8–128 characters).' });
+  }
+  const proofIterations = proof.iterations;
+  if (typeof proof.salt !== 'string' || typeof proof.hash !== 'string' ||
+      typeof proofIterations !== 'number' || !Number.isInteger(proofIterations) ||
+      proofIterations < 100000 || proofIterations > 300000) {
+    return jsonResponse({ error: 'The gallery password configuration is invalid. Contact the studio.' }, 503);
+  }
+
+  const candidate = await deriveGalleryPasswordHash(body.password, proof.salt, proofIterations);
+  if (!constantTimeStringEqual(candidate, proof.hash)) {
+    return jsonResponse({ requires_password: true, error: 'That password did not match. Please try again.' });
+  }
+
+  const passwordSession = generateGalleryToken();
+  const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
+  const { data: issued, error: issueError } = await admin.rpc('lens_issue_gallery_access_password_session', {
+    p_token_hash: tokenHash,
+    p_session_hash: await hashGalleryToken(passwordSession),
+    p_expires_at: expiresAt,
+  });
+  if (issueError || issued !== true) {
+    console.error('gallery password session creation failed:', issueError?.code ?? 'unknown');
+    return jsonResponse({ error: 'Could not open the protected gallery. Please try again.' }, 503);
+  }
+
+  body.password_session = passwordSession;
+  return null;
+}
+
 
 function mapRpcError(error: SupabaseError): { status: number; message: string } {
   if (error?.code === '42501') {
@@ -161,6 +275,10 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
 
   const label = typeof body.label === 'string' ? body.label.trim() : '';
   if (label.length > 120) return jsonResponse({ error: 'Link labels must be 120 characters or fewer.' }, 400);
+  if (body.password !== undefined && body.password !== null &&
+      (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 128 || !body.password.trim())) {
+    return jsonResponse({ error: 'A gallery password must be 8–128 characters.' }, 400);
+  }
 
   const token = generateGalleryToken();
   const tokenHash = await hashGalleryToken(token);
@@ -180,11 +298,42 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
     return jsonResponse({ error: mapped.message }, mapped.status);
   }
 
+  const passwordProtected = typeof body.password === 'string' && body.password.length > 0;
+  if (passwordProtected) {
+    if (!isUuid(data)) {
+      await admin.rpc('lens_revoke_gallery_access_tokens', {
+        p_event_id: body.event_id,
+        p_access_type: body.access_type,
+        p_actor_id: actorId,
+      });
+      return jsonResponse({ error: 'The secure gallery token could not be prepared.' }, 500);
+    }
+    const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await deriveGalleryPasswordHash(body.password as string, salt, GALLERY_PASSWORD_ITERATIONS);
+    const { error: passwordError } = await admin.rpc('lens_set_gallery_access_password', {
+      p_token_id: data,
+      p_actor_id: actorId,
+      p_password_salt: salt,
+      p_password_hash: passwordHash,
+      p_password_iterations: GALLERY_PASSWORD_ITERATIONS,
+    });
+    if (passwordError) {
+      await admin.rpc('lens_revoke_gallery_access_tokens', {
+        p_event_id: body.event_id,
+        p_access_type: body.access_type,
+        p_actor_id: actorId,
+      });
+      console.error('gallery password setup failed:', passwordError.code ?? 'unknown');
+      return jsonResponse({ error: 'Could not protect this gallery link. No new link was returned.' }, 500);
+    }
+  }
+
   return jsonResponse({
     token,
     token_id: data,
     access_type: body.access_type,
     expires_at: expiresAt,
+    password_protected: passwordProtected,
     rotated: true,
   }, 201);
 }
@@ -331,6 +480,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
     drive_only_media_count: 0,
     truncated: media.length >= MAX_GALLERY_ITEMS,
     media_source: 'google_drive',
+    password_session: isGalleryToken(body.password_session) ? body.password_session : undefined,
   });
 }
 
@@ -358,7 +508,27 @@ async function handleRegisterGuest(body: RequestBody, ctx: EdgeContext) {
     const mapped = mapRpcError(error);
     return jsonResponse({ error: mapped.message }, mapped.status);
   }
-  return jsonResponse({ ...(data as Record<string, unknown>), token: individualToken }, 201);
+  if (isGalleryToken(body.password_session)) {
+    const { data: copiedPassword, error: copyPasswordError } = await admin.rpc('lens_copy_gallery_access_password', {
+      p_source_token_hash: eventTokenHash,
+      p_target_token_hash: individualTokenHash,
+    });
+    const { data: copiedSession, error: copySessionError } = await admin.rpc('lens_copy_gallery_access_password_session', {
+      p_source_token_hash: eventTokenHash,
+      p_target_token_hash: individualTokenHash,
+      p_session_hash: await hashGalleryToken(body.password_session),
+    });
+    if (copyPasswordError || copiedPassword !== true || copySessionError || copiedSession !== true) {
+      console.error('guest password session propagation failed:', copyPasswordError?.code ?? copySessionError?.code ?? 'unknown');
+      return jsonResponse({ error: 'Your registration was saved, but the protected guest session could not be opened. Please reopen the event link and try again.' }, 503);
+    }
+  }
+
+  return jsonResponse({
+    ...(data as Record<string, unknown>),
+    token: individualToken,
+    password_session: isGalleryToken(body.password_session) ? body.password_session : undefined,
+  }, 201);
 }
 
 async function handleConsent(body: RequestBody, ctx: EdgeContext) {
@@ -650,6 +820,21 @@ const handler = withSupabase(
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return jsonResponse({ error: 'Request body must be a JSON object.' }, 400);
+    }
+
+    const passwordGatedActions = new Set([
+      'resolve',
+      'register-guest',
+      'set-consent',
+      'search-guest',
+      'client-selection',
+      'client-favorite',
+      'guest-favorite',
+      'record-client-activity',
+    ]);
+    if (typeof body.action === 'string' && passwordGatedActions.has(body.action) && isGalleryToken(body.token)) {
+      const passwordResponse = await enforceGalleryPassword(body, ctx, req);
+      if (passwordResponse) return passwordResponse;
     }
 
     switch (body.action) {

@@ -23,6 +23,7 @@ import { extractFaceDescriptors, loadFaceModels } from '../lib/face-engine';
 import { supabase } from '../lib/supabase';
 import DriveMediaImage from '../components/DriveMediaImage';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
+import './GuestGalleryPage.css';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
@@ -39,6 +40,7 @@ type GuestEvent = {
   id: string;
   slug: string;
   title: string;
+  cover_media_id?: string | null;
   event_date?: string | null;
   venue?: string | null;
   client_name?: string | null;
@@ -73,6 +75,7 @@ type GuestResponse = {
   };
   media?: GuestMedia[];
   drive_only_media_count?: number;
+  password_session?: string;
 };
 
 type GuestMatch = GuestMedia & {
@@ -105,6 +108,7 @@ function GuestResultCard({
   token,
   sessionId,
   watermarkEnabled,
+  passwordSession,
 }: {
   asset: GuestMatch;
   onDownload: () => void;
@@ -114,6 +118,7 @@ function GuestResultCard({
   token: string;
   sessionId: string;
   watermarkEnabled: boolean;
+  passwordSession?: string;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -133,8 +138,8 @@ function GuestResultCard({
   return (
     <article className="guest-result-card">
       <div className="guest-result-image">
-        <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-        {(watermarkEnabled) && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
+        <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+        {(watermarkEnabled) && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} />}
       </div>
       <div>
         <strong>{asset.name}</strong>
@@ -168,6 +173,10 @@ export default function GuestGalleryPage(props: Props) {
   const [matches, setMatches] = useState<GuestMatch[]>([]);
   const [error, setError] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [passwordAttempt, setPasswordAttempt] = useState(0);
+  const [passwordSession, setPasswordSession] = useState('');
+  const [passwordRequired, setPasswordRequired] = useState(false);
 
   const event = guestAccess?.event ?? eventTokenResponse?.event;
   const permissions = guestAccess?.permissions ?? {};
@@ -175,6 +184,7 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
+  const coverPhoto = allPhotos.find((asset) => asset.id === event?.cover_media_id);
   const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
@@ -199,24 +209,46 @@ export default function GuestGalleryPage(props: Props) {
       setMatches([]);
       setConsent(false);
       setConsentSaved(false);
+      setPasswordRequired(false);
       if (!supabase || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
         setLoading(false);
         return;
       }
       try {
+        const savedPasswordSession = sessionStorage.getItem('framvix-lens:password-session:' + token) ?? '';
         const { data, error: resolveError } = await supabase.functions.invoke('gallery-access-drive', {
-          body: { action: 'resolve', token },
+          body: {
+            action: 'resolve',
+            token,
+            ...(passwordDraft ? { password: passwordDraft } : {}),
+            ...(savedPasswordSession ? { password_session: savedPasswordSession } : {}),
+          },
         });
+        if (data?.requires_password) {
+          if (!active) return;
+          sessionStorage.removeItem('framvix-lens:password-session:' + token);
+          setPasswordSession('');
+          setPasswordRequired(true);
+          setError(String(data.error || 'Enter the password shared by the studio.'));
+          return;
+        }
         if (resolveError || !data?.event || data.access_type !== 'guest') {
           throw new Error(data?.error || 'This event guest link is unavailable.');
         }
         if (!active) return;
+        const verifiedPasswordSession = typeof data.password_session === 'string' ? data.password_session : savedPasswordSession;
+        if (verifiedPasswordSession) {
+          sessionStorage.setItem('framvix-lens:password-session:' + token, verifiedPasswordSession);
+          setPasswordSession(verifiedPasswordSession);
+        }
+        setPasswordRequired(false);
+        setError('');
         setEventTokenResponse(data as GuestResponse);
 
         const savedToken = sessionStorage.getItem('framvix-lens:individual-token:' + token) ?? '';
         if (savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
           const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access-drive', {
-            body: { action: 'resolve', token: savedToken },
+            body: { action: 'resolve', token: savedToken, ...(verifiedPasswordSession ? { password_session: verifiedPasswordSession } : {}) },
           });
           if (!individualError && individualData?.access_type === 'individual' && individualData?.event?.id === data.event.id) {
             if (!active) return;
@@ -235,7 +267,7 @@ export default function GuestGalleryPage(props: Props) {
     };
     void boot();
     return () => { active = false; };
-  }, [token]);
+  }, [token, passwordAttempt]);
 
   const handleSelfieChange = (change: ChangeEvent<HTMLInputElement>) => {
     setSelfie(change.target.files?.[0] ?? null);
@@ -261,6 +293,7 @@ export default function GuestGalleryPage(props: Props) {
           mobile: guestMobile.trim(),
           email: guestEmail.trim(),
           device_label: navigator.userAgent.slice(0, 120),
+          ...(passwordSession ? { password_session: passwordSession } : {}),
         },
       });
       if (registerError || !data?.token || !data?.event) {
@@ -306,6 +339,7 @@ export default function GuestGalleryPage(props: Props) {
           session_id: sessionId,
           notice_version: CONSENT_NOTICE_VERSION,
           accepted: true,
+          ...(passwordSession ? { password_session: passwordSession } : {}),
         },
       });
       if (consentError) throw new Error(consentError.message || 'Could not record your consent.');
@@ -321,6 +355,7 @@ export default function GuestGalleryPage(props: Props) {
           descriptor: scan.descriptors[0],
           threshold: 0.55,
           limit: 50,
+          ...(passwordSession ? { password_session: passwordSession } : {}),
         },
       });
       if (searchError || !Array.isArray(data?.matches)) {
@@ -351,6 +386,7 @@ export default function GuestGalleryPage(props: Props) {
           session_id: sessionId,
           notice_version: CONSENT_NOTICE_VERSION,
           accepted: false,
+          ...(passwordSession ? { password_session: passwordSession } : {}),
         },
       });
       if (consentError) throw new Error(consentError.message || 'Could not withdraw consent.');
@@ -377,6 +413,7 @@ export default function GuestGalleryPage(props: Props) {
           notice_version: CONSENT_NOTICE_VERSION,
           media_asset_id: asset.id,
           favorited: !asset.favorited,
+          ...(passwordSession ? { password_session: passwordSession } : {}),
         },
       });
       if (favoriteError || data?.error) {
@@ -396,9 +433,10 @@ export default function GuestGalleryPage(props: Props) {
     const source = await fetchDriveMediaBlob(individualToken, asset.id, 'download', {
       sessionId,
       noticeVersion: CONSENT_NOTICE_VERSION,
+      passwordSession,
     });
     const logo = watermark.enabled
-      ? await fetchDriveMediaBlob(individualToken, undefined, 'watermark', { sessionId, noticeVersion: CONSENT_NOTICE_VERSION })
+      ? await fetchDriveMediaBlob(individualToken, undefined, 'watermark', { sessionId, noticeVersion: CONSENT_NOTICE_VERSION, passwordSession })
       : null;
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
@@ -407,6 +445,23 @@ export default function GuestGalleryPage(props: Props) {
 
   if (loading) {
     return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">PRIVATE EVENT DISCOVERY</div><h1>Opening your event link…</h1><p>Verifying the event and your access before showing anything.</p></div></div>;
+  }
+
+  if (passwordRequired) {
+    return (
+      <div className="client-gallery-shell client-link-unavailable">
+        <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
+        <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setError(''); setLoading(true); setPasswordAttempt((value) => value + 1); }}>
+          <span><LockKeyhole size={25} /></span>
+          <div className="eyebrow">PASSWORD-PROTECTED EVENT</div>
+          <h1>Unlock your event gallery.</h1>
+          <p>Enter the password shared by FRAMVIX Studio. You can still use CatEye only after your guest access is verified.</p>
+          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => setPasswordDraft(change.target.value)} placeholder="Event gallery password" required />
+          {error && <small role="alert">{error}</small>}
+          <button className="btn-primary" type="submit" disabled={passwordDraft.length < 8}>Continue securely <ArrowRight size={14} /></button>
+        </form>
+      </div>
+    );
   }
 
   if (!eventTokenResponse || !event) {
@@ -440,10 +495,23 @@ export default function GuestGalleryPage(props: Props) {
         ) : (
           <>
             {allPhotos.length > 0 && (
-              <section className="guest-matches">
-                <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
-              </section>
+              <>
+                <section className="guest-full-gallery-cover">
+                  {coverPhoto && <DriveMediaImage token={individualToken} passwordSession={passwordSession} mediaAssetId={coverPhoto.id} variant="thumbnail" alt={coverPhoto.name} className="guest-full-cover-image" loading="eager" />}
+                  <div className="guest-full-cover-shade" />
+                  <div className="guest-full-cover-content">
+                    <span>PRIVATE EVENT COLLECTION · FRAMVIX LENS</span>
+                    <h2>{event.title}</h2>
+                    <p>{event.welcome_message || 'The studio has shared the full event gallery with you. Explore the moments, all in one place.'}</p>
+                    <div>{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>
+                    <b>{allPhotos.length} PHOTOGRAPHS SHARED WITH YOU</b>
+                  </div>
+                </section>
+                <section className="guest-matches guest-full-gallery-collection">
+                  <div><div className="eyebrow">YOUR EVENT GALLERY</div><h2>Every moment, <em>remembered.</em></h2><p>Full gallery access has been enabled by the studio. No selfie search is needed.</p></div>
+                  <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean((event?.watermark?.enabled || event?.screenshot_watermark) && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} passwordSession={passwordSession} onDownload={() => download(asset)} />)}</div>
+                </section>
+              </>
             )}
             {permissions.access_mode === 'selected-folders' ? (
               <section className="guest-search-panel">
@@ -475,7 +543,7 @@ export default function GuestGalleryPage(props: Props) {
             {matches.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
-                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
+                <div className="guest-result-grid">{matches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} passwordSession={passwordSession} onDownload={() => download(asset)} onFavorite={() => void updateGuestFavorite(asset)} />)}</div>
               </section>
             )}
             {matches.length === 0 && consentSaved && !searching && <div className="guest-no-index"><Images size={14} /> No search results yet. Choose a selfie and start a new search.</div>}

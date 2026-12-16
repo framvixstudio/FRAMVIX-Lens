@@ -49,6 +49,7 @@ type RequestBody = {
   variant?: unknown;
   session_id?: unknown;
   notice_version?: unknown;
+  password_session?: unknown;
 };
 
 const corsHeaders = {
@@ -178,6 +179,28 @@ async function mediaHandler(req: Request, ctx: Context) {
   const logoRequested = body.logo === true || body.media_asset_id === undefined;
 
   if (token) {
+    const tokenHash = await sha256(token);
+    const { data: passwordProof, error: passwordProofError } = await admin.rpc('lens_get_gallery_access_password', {
+      p_token_hash: tokenHash,
+    });
+    if (passwordProofError) {
+      return json({ error: 'Gallery password verification is temporarily unavailable.' }, 503);
+    }
+    if (passwordProof && typeof passwordProof === 'object' &&
+        !Array.isArray(passwordProof) &&
+        (passwordProof as { protected?: boolean }).protected === true) {
+      if (typeof body.password_session !== 'string' || !TOKEN_PATTERN.test(body.password_session)) {
+        return json({ error: 'Enter the gallery password before viewing this photo.' }, 403);
+      }
+      const { data: validPasswordSession, error: passwordSessionError } = await admin.rpc(
+        'lens_validate_gallery_access_password_session',
+        { p_token_hash: tokenHash, p_session_hash: await sha256(body.password_session) },
+      );
+      if (passwordSessionError || validPasswordSession !== true) {
+        return json({ error: 'Your gallery password session has expired. Reopen the gallery and enter the password again.' }, 403);
+      }
+    }
+
     access = await accessForToken(admin, token);
     if (!access?.owner_id || !access.event_id || !access.access_type) {
       return json({ error: 'This gallery link is unavailable.' }, 404);

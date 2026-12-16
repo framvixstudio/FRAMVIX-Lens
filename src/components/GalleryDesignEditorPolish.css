@@ -1,0 +1,20 @@
+
+.gallery-overlay-slider > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.gallery-overlay-slider > span strong {
+  color: #d9792d;
+  font-size: 7px;
+}
+.gallery-overlay-slider input[type="range"] {
+  width: 100%;
+  accent-color: #d9792d;
+}
+.event-cover-editor-sidebar {
+  max-height: calc(100vh - 150px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
