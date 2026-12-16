@@ -2097,3 +2097,56 @@ html, body { background: #e9eaf4; color: #20263d; }
     width: 23%;
   }
 }
+
+
+/* High-specificity logo image rules override gallery-photo base sizing. */
+.client-photo-card img.client-watermark-logo,
+.client-cover-image img.client-watermark-logo,
+.guest-result-image img.client-watermark-logo,
+.client-viewer-media-inner img.client-watermark-logo {
+  position: absolute;
+  z-index: 5;
+  right: 3%;
+  bottom: 3%;
+  display: block;
+  width: 18%;
+  height: auto;
+  max-width: 120px;
+  max-height: 28%;
+  object-fit: contain;
+  opacity: .72;
+  pointer-events: none;
+}
+
+.client-cover-image > img.client-cover-drive-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+
+.client-cover-image img.client-watermark-logo {
+  right: 4%;
+  bottom: 4%;
+  width: min(20%, 190px);
+}
+
+.guest-result-image img.client-watermark-logo {
+  width: 24%;
+  max-width: 84px;
+}
+
+.client-viewer-media-inner img.client-watermark-logo {
+  width: 17%;
+  max-width: 160px;
+}
+
+@media (max-width: 620px) {
+  .client-photo-card img.client-watermark-logo,
+  .client-cover-image img.client-watermark-logo,
+  .guest-result-image img.client-watermark-logo,
+  .client-viewer-media-inner img.client-watermark-logo {
+    width: 23%;
+  }
+}
