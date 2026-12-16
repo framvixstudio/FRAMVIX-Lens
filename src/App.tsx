@@ -77,7 +77,7 @@ import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspac
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, uploadPhotoPreviewToCloud } from './lib/cloud-workspace';
+import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, uploadPhotoPreviewToCloud, saveDriveOriginalReference } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import { downloadWatermarkedAsset } from './lib/watermark';
 import ClientGalleryPage from './pages/ClientGalleryPage';
@@ -99,6 +99,7 @@ import {
   type WatermarkSettings,
   type WorkspaceSnapshot,
 } from './lib/types';
+import type { GoogleDriveFile, GoogleDriveImportItem } from './lib/google-drive';
 
 type EventDraft = Pick<LensEvent, 'name' | 'type' | 'date' | 'venue' | 'clientName' | 'clientPhone' | 'notes' | 'galleryWelcome'>;
 type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null;
@@ -161,6 +162,7 @@ function Workspace() {
           coverMediaId: localEvent.coverMediaId,
           watermark: cloudEvent.watermark ?? localEvent.watermark,
           driveFolder: cloudEvent.driveFolder ?? localEvent.driveFolder,
+          driveDestination: cloudEvent.driveDestination ?? localEvent.driveDestination,
         };
       });
       next = {
@@ -353,51 +355,93 @@ function Workspace() {
     }
   }, [authSession?.user?.id, notify, refresh]);
 
-  const handleDriveImport = useCallback(async (eventId: string, files: File[]) => {
-    const accepted = files.filter((file) => IMAGE_TYPES.includes(file.type) || VIDEO_TYPES.includes(file.type));
-    if (!accepted.length) throw new Error('No supported photos or videos were downloaded from this Drive folder.');
+  const handleDriveImport = useCallback(async (eventId: string, items: GoogleDriveImportItem[]) => {
+    if (!items.length) return [];
     setUploading(true);
     try {
       const createdAt = new Date().toISOString();
-      const assets: MediaAsset[] = accepted.map((file) => ({
-        id: createId('media'),
-        eventId,
-        name: file.name,
-        mimeType: file.type,
-        size: file.size,
-        createdAt,
-        favorite: false,
-        faceDescriptors: [],
-        blob: file,
-      }));
-      // Commit imported media locally first; original files remain in Google Drive.
+      const existingByDriveId = new Map(
+        snapshot.media
+          .filter((asset) => asset.eventId === eventId && asset.driveFileId)
+          .map((asset) => [asset.driveFileId!, asset]),
+      );
+      const assets: MediaAsset[] = items.map(({ file, localFile }) => {
+        const existing = existingByDriveId.get(file.id);
+        return {
+          ...(existing ?? {}),
+          id: existing?.id ?? createId('media'),
+          eventId,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.size,
+          createdAt: existing?.createdAt ?? createdAt,
+          favorite: existing?.favorite ?? false,
+          faceDescriptors: existing?.faceDescriptors ?? [],
+          driveFileId: file.id,
+          driveOriginalPath: file.webViewLink ?? ('https://drive.google.com/file/d/' + file.id + '/view'),
+          driveModifiedTime: file.modifiedTime,
+          blob: localFile,
+        };
+      });
+      // Put new and changed files into the same IndexedDB media ID, preserving
+      // favourites, face index and client selection metadata on an update.
       await saveMediaBatch(assets);
       const ownerId = authSession?.user?.id;
       let cloudUploaded = 0;
       let cloudFailed = 0;
       if (supabase && ownerId) {
-        for (const photo of assets.filter((asset) => asset.mimeType.startsWith('image/'))) {
-          try {
-            await uploadPhotoPreviewToCloud(ownerId, eventId, photo);
-            cloudUploaded += 1;
-          } catch (error) {
-            cloudFailed += 1;
-            console.error('FRAMVIX Lens Drive preview upload failed:', error);
+        for (const asset of assets) {
+          if (asset.mimeType.startsWith('image/')) {
+            try {
+              await uploadPhotoPreviewToCloud(ownerId, eventId, asset);
+              cloudUploaded += 1;
+            } catch (error) {
+              cloudFailed += 1;
+              console.error('FRAMVIX Lens Drive preview upload failed:', error);
+              try {
+                await saveDriveOriginalReference(ownerId, asset);
+              } catch (referenceError) {
+                console.error('FRAMVIX Lens Drive original reference save failed:', referenceError);
+              }
+            }
+          } else {
+            try {
+              await saveDriveOriginalReference(ownerId, asset);
+            } catch (error) {
+              cloudFailed += 1;
+              console.error('FRAMVIX Lens Drive video reference save failed:', error);
+            }
           }
         }
       }
       await refresh();
       notify(
-        accepted.length + ' Drive file(s) imported into this event.' +
+        assets.length + ' Drive file(s) imported or updated in this event.' +
         (cloudUploaded ? ' ' + cloudUploaded + ' private photo preview(s) synced.' : '') +
-        (cloudFailed ? ' ' + cloudFailed + ' preview(s) could not sync; local files are safe.' : '') +
-        (assets.some((asset) => asset.mimeType.startsWith('video/')) ? ' Video originals remain in Drive and this browser.' : ''),
+        (cloudFailed ? ' ' + cloudFailed + ' cloud reference/preview(s) could not sync; local files remain safe.' : ''),
         cloudFailed ? 'info' : 'success',
       );
+      return assets;
     } finally {
       setUploading(false);
     }
-  }, [authSession?.user?.id, notify, refresh]);
+  }, [authSession?.user?.id, notify, refresh, snapshot.media]);
+
+  const handleMarkDriveUploaded = useCallback(async (asset: MediaAsset, remoteFile: GoogleDriveFile) => {
+    const nextAsset: MediaAsset = {
+      ...asset,
+      driveFileId: remoteFile.id,
+      driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
+      driveModifiedTime: remoteFile.modifiedTime,
+    };
+    await saveMedia(nextAsset);
+    if (authUserId && supabase) {
+      await saveDriveOriginalReference(authUserId, nextAsset);
+      await updateCloudMediaMetadata(authUserId, nextAsset);
+    }
+    await refresh();
+    notify('Original backed up to Google Drive: ' + nextAsset.name, 'success');
+  }, [authUserId, notify, refresh]);
 
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
     await updateMediaFavorite(asset.id, !asset.favorite);
@@ -661,7 +705,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
