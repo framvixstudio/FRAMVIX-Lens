@@ -407,7 +407,6 @@ function Workspace() {
             driveOwnerId: authUserId,
             driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
             driveModifiedTime: remoteFile.modifiedTime,
-            driveOwnerId: authUserId,
           };
           uploaded += 1;
           let cloudSaved = false;
