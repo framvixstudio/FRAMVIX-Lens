@@ -59,6 +59,7 @@ import {
   formatDate,
 } from '../lib/types';
 import ShareAccessPanel from './ShareAccessPanel';
+import DriveMediaImage from './DriveMediaImage';
 import DriveFolderPanel from './DriveFolderPanel';
 import type { GoogleDriveFile, GoogleDriveImportItem } from '../lib/google-drive';
 
@@ -217,15 +218,18 @@ function LocalMediaCard({
 }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   const video = asset.mimeType.startsWith('video/');
   return (
     <article className={'event-media-tile' + (selected ? ' is-selected' : '')}>
       <button className="event-media-tile-preview" onClick={onOpen} title={asset.name}>
-        {url && (video ? <video src={url} muted preload="metadata" /> : <img src={url} loading="lazy" alt={asset.name} />)}
+        {asset.driveFileId && asset.driveOwnerId
+          ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+          : url && (video ? <video src={url} muted preload="metadata" /> : <img src={url} loading="lazy" alt={asset.name} />)}
         {video && <span className="event-media-video-tag"><PlayIcon /> VIDEO</span>}
         <span className="event-media-open"><Eye size={14} /> Preview</span>
       </button>
@@ -245,7 +249,7 @@ function PlayIcon() {
 function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    if (!cover) {
+    if (!cover?.blob || cover.driveFileId) {
       setUrl('');
       return;
     }
@@ -256,7 +260,9 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
   const templateClass = 'cover-preview-frame cover-template-' + design.template;
   return (
     <div className={templateClass} style={{ backgroundColor: design.backgroundColor, ['--cover-accent' as string]: design.accentColor }}>
-      {url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
+      {cover?.driveFileId && cover.driveOwnerId
+        ? <DriveMediaImage token="" studioOwnerId={cover.driveOwnerId} eventId={cover.eventId} mediaAssetId={cover.id} variant="thumbnail" alt="Selected event cover" className="cover-preview-image" loading="eager" />
+        : url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
       <div className="cover-preview-overlay" style={{ opacity: design.coverOverlay / 100 }} />
       <div className="cover-preview-inner">
         {design.showLogo && <span className="cover-preview-logo">FRAMVIX <i /> STUDIO</span>}
@@ -995,13 +1001,18 @@ export default function EventStudioWorkspace({
 function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: MediaAsset; label: string; onOpen: () => void; onAction: () => void; actionLabel: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   return (
     <div className="event-selection-row">
-      <button className="event-selection-thumb" onClick={onOpen}>{url && <img src={url} alt={asset.name} />}</button>
+      <button className="event-selection-thumb" onClick={onOpen}>
+        {asset.driveFileId && asset.driveOwnerId
+          ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+          : url && <img src={url} alt={asset.name} />}
+      </button>
       <div><strong>{asset.name}</strong><small>{label} · {formatBytes(asset.size)}</small></div>
       <button className="btn-outline" onClick={onAction}>{actionLabel}</button>
     </div>
