@@ -50,7 +50,7 @@ Use these exact timestamps in future CLI migration history. They match the versi
 | private.guest_search_attempts | Per-session and per-guest search rate limits |
 | private.guest_face_search_matches | Short-lived match list used to constrain guest favourites/downloads |
 
-All application tables in the applied schema have RLS enabled. The pending guest/CatEye migration adds a studio-only `client_favorites` table and private consent, rate-limit and match-session tables. RPCs for public/client/guest actions are revoked from `anon` and `authenticated`; only the service role used inside the Edge Function can execute them. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
+All application tables in the applied schema have RLS enabled. The guest/CatEye/client-actions migration added a studio-only `client_favorites` table and private consent, rate-limit and match-session tables. RPCs for public/client/guest actions are revoked from `anon` and `authenticated`; only the service role used inside the Edge Function can execute them. Studio viewers have read-only access; editor, photographer and admin roles can manage event data. Team administration remains owner-controlled.
 
 Supabase security audit currently reports the Auth leaked-password protection setting disabled; enable it in Authentication settings. Performance audit's 42 uncovered foreign-key index findings are resolved by migration `20261216042510_foreign_key_indexes`. The remaining 57 unused-index notices are informational on a low-traffic project and should be reviewed after real workload data accumulates. Private schemas intentionally have RLS enabled and no user policies; all private RPCs are service-role only.
 
@@ -99,9 +99,10 @@ Older local event IDs created before the UUID change cannot be automatically syn
 
 Current architecture:
 - Original photos/videos: the event-specific Google Drive folder. IndexedDB is a working cache for the browser that imported/uploaded them.
-- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`; these are derivatives only, not the original files.
+- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`; these are derivatives only, not the original files. Videos have a private still-frame poster, not a playable stream.
 - Metadata and Drive references: `public.media_assets`, scoped by event and owner.
-- Studio devices hydrate private previews through authenticated Storage. Client links resolve only private preview objects with 5-minute signed URLs; raw Drive URLs are never returned.
+- Studio devices hydrate private previews through authenticated Storage. Client and guest links resolve only private preview objects with 5-minute signed URLs; raw Drive URLs are never returned.
+- The Event Studio can repair missing derivatives from Drive originals currently imported into that browser. It does not run background Drive downloads.
 
 Next stage:
 - Complete client/guest end-to-end smoke tests in a second browser and mobile browser.
@@ -116,15 +117,15 @@ Drive OAuth refresh tokens and the Supabase service-role key must remain server-
 
 The deployed `gallery-access` Edge Function currently supports authenticated owner/admin client-link creation/revocation, hashed token resolution and signed private client previews. The raw event token is returned at creation and kept in the studio browser's local workspace; Postgres stores only SHA-256. The branch `feature/guest-cateye-selections` extends this same function with guest registration/individual tokens, event-scoped consent, server-side event-only CatEye search, rate limiting, guest favourites/downloads, client selections/favourites, studio activity sync and studio face-index consent.
 
-**Production backend status:** migrations `20261216034253_secure_gallery_access` and `20261216042020_guest_cateye_and_client_actions` are applied to the Lens database, and `gallery-access` Edge Function v2 is ACTIVE. The function's platform JWT gate is disabled so `@supabase/server` validates user JWT and publishable-key calls inside the handler. Studio create/index actions require a verified signed-in user; public client/guest actions require the Lens publishable key and valid bearer token. Supabase TypeScript types have been regenerated. Existing local preview tokens are not secure tokens and must be replaced from Share Access before use. Second-browser/mobile QA and a privacy/security review remain mandatory before real event delivery.
+**Production backend status:** all six migrations are applied, the generated database types are current, and `gallery-access` Edge Function v3 is ACTIVE. The function's platform JWT gate is disabled so `@supabase/server` validates user JWT and publishable-key calls inside the handler. Studio create/index actions require a verified signed-in user; public client/guest actions require the Lens publishable key and valid bearer token. New Drive uploads/Drive-folder imports can create private photo derivatives, and the frontend exposes a manual repair action for already-imported files. Existing local preview tokens are not secure tokens and must be replaced from Share Access before use. Second-browser/mobile QA and a privacy/security review remain mandatory before real event delivery.
 
-Pending rollout and additional work:
+Remaining work:
 
-1. Apply the guest/CatEye/client-actions migration and deploy the updated Edge Function after CI is green.
-2. Run owner, guest and public token smoke tests; verify expiry, revocation, event scoping, rate limits and consent withdrawal.
-3. Complete the Drive-only preview derivative and video-preview pipeline without moving original media out of Google Drive.
+1. Run the [local end-to-end smoke test](LOCAL-TESTING.md) for original uploads, private derivatives, client links, guest consent/CatEye, downloads and revocation.
+2. Import older Drive originals into the local browser and run the preview repair action for any media missing derivatives.
+3. Build playable video previews/streaming while keeping original media in Google Drive.
 4. Add selected-folder guest access only after per-folder authorization is implemented server-side.
-5. Add durable media jobs, checksum verification, retry and retention policy.
+5. Add durable media jobs, checksum verification, background retry and retention policy.
 
 Never trust owner_id, event_id or guest_access_id submitted by a browser without deriving them from the authenticated studio user or verified bearer token.
 
