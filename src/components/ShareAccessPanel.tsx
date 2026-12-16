@@ -160,7 +160,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     const enabled = isClient ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
     const url = isClient ? clientUrl : guestUrl;
     const secureToken = isClient ? clientTokenIsSecure : isSecureGalleryToken(token);
-    const showToken = Boolean(token) && (!cloudShareAvailable || (isClient && secureToken));
+    const showToken = Boolean(token) && (!cloudShareAvailable || (isClient && secureToken && enabled));
     const label = isClient ? 'Client gallery' : 'Guest photo discovery';
     const Icon = isClient ? Link2 : Users;
 
@@ -197,9 +197,13 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           </>
         ) : (
           <div className="share-create-row">
-            <span>{cloudShareAvailable && isClient && token ? 'This is an older local preview link. Replace it with a secure, revocable link before sharing.' : (isClient ? 'Create a private URL for the couple/client.' : 'Create a separate preview URL for guests.')}</span>
+            <span>{cloudShareAvailable && isClient && token && secureToken && !enabled
+              ? 'This secure link is paused and revoked. Generate a fresh token to enable access again.'
+              : cloudShareAvailable && isClient && token
+                ? 'This is an older local preview link. Replace it with a secure, revocable link before sharing.'
+                : (isClient ? 'Create a private URL for the couple/client.' : 'Create a separate preview URL for guests.')}</span>
             <button className="btn-primary" disabled={busy === kind || (cloudShareAvailable && !isClient)} onClick={() => update(kind, 'create')}>
-              {busy === kind ? 'Creating…' : (cloudShareAvailable && isClient && token ? 'Replace preview link' : 'Generate link')} <ExternalLink size={13} />
+              {busy === kind ? 'Creating…' : (cloudShareAvailable && isClient && token && secureToken ? 'Generate new secure link' : cloudShareAvailable && isClient && token ? 'Replace preview link' : 'Generate link')} <ExternalLink size={13} />
             </button>
           </div>
         )}
