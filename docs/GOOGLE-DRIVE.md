@@ -70,17 +70,16 @@ GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
 ```
 
-Install/use the Supabase CLI through `npx` on Windows (run from the repository root):
+Use the project-scoped Supabase CLI v3 through `npx` on Windows (run from the repository root):
 
 ```powershell
 npx supabase login
-npx supabase secrets list --project-ref phxlwsiapmyyotvgnvrb
-npx supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
+npx supabase secrets list --remote=phxlwsiapmyyotvgnvrb
+npx supabase secrets set --env-file supabase/.env.drive.local --remote=phxlwsiapmyyotvgnvrb --yes
+npx supabase secrets list --remote=phxlwsiapmyyotvgnvrb
 ```
 
-The list command shows secret names only; it does not reveal secret values. After setting them, verify the same names appear in the list. Do not paste the `.env.drive.local` contents into chat.
-
-Do not commit this file or paste its contents into chat. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
+The list command shows secret names only, never their values. Confirm that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` appear after setting them. Do not paste the `.env.drive.local` contents into chat or commit this file. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
@@ -97,15 +96,15 @@ After reviewing the branch and confirming the target is the dedicated FRAMVIX Le
 
 ```powershell
 npx supabase link --project-ref phxlwsiapmyyotvgnvrb
-npx supabase db push
+npx supabase db push --yes --remote
 ```
 
 Deploy the additive endpoints one at a time:
 
 ```powershell
-npx supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
-supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
-supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
+npx supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb --yes
+npx supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb --yes
+npx supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb --yes
 ```
 
 The older `gallery-access` endpoint is retained for compatibility. The current Lens frontend calls `gallery-access-drive`. Run the CI suite and complete authenticated studio/browser QA after configuring Google secrets before promoting the frontend to production.
