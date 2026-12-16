@@ -152,6 +152,7 @@ export interface MediaAsset {
   favorite: boolean;
   clientSelected?: boolean;
   clientFavourited?: boolean;
+  guestFavourited?: boolean;
   folderId?: string;
   isHidden?: boolean;
   faceDescriptors: number[][];
