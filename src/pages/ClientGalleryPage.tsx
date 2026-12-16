@@ -193,10 +193,6 @@ function CloudClientGallery({
       const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
-      const { error: activityError } = await supabase!.functions.invoke('gallery-access-drive', {
-        body: { action: 'record-client-activity', token, activity: 'photo_download', media_asset_id: asset.id },
-      });
-      if (activityError) setActionError('The photo was downloaded, but the studio activity counter could not be updated.');
     } catch (downloadError) {
       setActionError(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.');
     } finally {
