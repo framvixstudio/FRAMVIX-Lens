@@ -156,12 +156,12 @@ function Workspace() {
         return {
           ...localEvent,
           ...cloudEvent,
-          // Share tokens and client/guest permissions remain local until
-          // their token-verifying Edge Function flow is connected.
+          // Raw bearer tokens stay in this studio browser. Enablement flags come from
+          // the cloud event row so pause/revoke changes stay consistent across devices.
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
-          clientShareEnabled: localEvent.clientShareEnabled,
-          guestShareEnabled: localEvent.guestShareEnabled,
+          clientShareEnabled: cloudEvent.clientShareEnabled,
+          guestShareEnabled: cloudEvent.guestShareEnabled,
           coverMediaId: localEvent.coverMediaId,
           watermark: cloudEvent.watermark ?? localEvent.watermark,
           driveFolder: cloudEvent.driveFolder ?? localEvent.driveFolder,

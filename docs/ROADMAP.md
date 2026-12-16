@@ -54,7 +54,9 @@
 - [x] Apply secure gallery-access migration to the Lens production database
 - [x] Deploy gallery-access Edge Function
 - [ ] Verify owner/admin/public token flows with authenticated and anonymous-key smoke tests
-- [ ] Connect Share Access UI and Client Gallery to the Edge Function
+- [x] Connect Share Access UI to create, rotate and revoke secure client links
+- [x] Connect Client Gallery to resolve tokens and render private cross-device previews
+- [ ] Complete owner/public token smoke tests in a second browser and on mobile
 - [ ] Deploy guest registration and per-guest permission functions
 - [ ] Deploy client selection/favourite functions
 - [ ] Move client/guest selections, favourites and activity to verified token APIs
@@ -74,7 +76,8 @@
 - [ ] Background Drive watching and server-side credential vault for unattended sync
 - [ ] Move imported source originals out of browser storage after a resumable transfer is verified
 - [ ] Video preview generation and upload
-- [ ] Signed URL delivery for public client/guest galleries and access expiry
+- [x] Signed URL delivery for secure client gallery previews (5-minute expiry)
+- [ ] Guest discovery registration, consent and signed match-photo delivery
 - [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
 - [ ] Replace/update remote Drive originals when local files change
 - [ ] Migrate local media metadata and blobs safely
