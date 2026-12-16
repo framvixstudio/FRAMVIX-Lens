@@ -146,7 +146,7 @@ function Workspace() {
     if (supabase && ownerId) {
       const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
         loadCloudEvents(ownerId),
-        loadCloudMedia(),
+        loadCloudMedia(ownerId),
         supabase.functions.invoke('gallery-access', { body: { action: 'studio-gallery-actions' } }),
       ]);
       if (galleryActionsResult.error || galleryActionsResult.data?.error) {
@@ -180,9 +180,23 @@ function Workspace() {
           driveDestination: cloudEvent.driveDestination ?? localEvent.driveDestination,
         };
       });
+      const localMediaById = new Map(local.media.map((asset) => [asset.id, asset]));
+      const cloudMediaIds = new Set(cloudMedia.map((asset) => asset.id));
+      const mediaWithDriveMetadata = cloudMedia.map((asset) => {
+        const cached = localMediaById.get(asset.id);
+        localMediaById.delete(asset.id);
+        return {
+          ...asset,
+          faceDescriptors: cached?.faceDescriptors ?? [],
+          faceIndexedAt: cached?.faceIndexedAt,
+          faceIndexCloudSyncedAt: cached?.faceIndexCloudSyncedAt,
+          favorite: cached?.favorite ?? false,
+        };
+      });
       next = {
         events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
-        media: [...local.media, ...cloudMedia]
+        // Drive rows replace any old IndexedDB copy of the same media ID.
+        media: [...localMediaById.values(), ...mediaWithDriveMetadata]
           .map((asset) => ({
             ...asset,
             clientSelected: selectedMediaIds.has(asset.id),
