@@ -198,7 +198,7 @@ async function mediaHandler(req: Request, ctx: Context) {
       if (permissions.download_allowed !== true) {
         return json({ error: 'Downloads are disabled for this gallery.' }, 403);
       }
-      const isGuestGallery = access.access_type === 'individual' || access.access_type === 'guest';
+      const isGuestGallery = access.access_type === 'individual';
       if (isGuestGallery) {
         if (access.event?.guest_downloads_enabled !== true ||
             downloadMode === 'disabled' || downloadMode === 'paid' || downloadMode === 'client-only') {
