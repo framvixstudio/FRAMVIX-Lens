@@ -152,12 +152,13 @@ export default function DriveFolderPanel({
       );
       const pending = remoteFiles.filter((file) => {
         const old = oldById.get(file.id);
-        if (locallyPresentDriveIds.has(file.id)) {
-          return old ? !sameDriveVersion(old, file) : false;
+        if (!locallyPresentDriveIds.has(file.id)) {
+          // Even if another browser recorded this Drive ID in the shared manifest,
+          // this browser needs its own local working copy.
+          return true;
         }
-        // Even if another browser recorded this Drive ID in the shared manifest,
-        // this browser needs its own local working copy.
-        return true;
+        // Also register/recheck files uploaded directly by Lens if they are not yet in the source manifest.
+        return !old || !sameDriveVersion(old, file);
       });
       const oversized = pending.filter((file) => file.size > 512 * 1024 * 1024).length;
       const importable = pending.filter((file) => file.size <= 512 * 1024 * 1024);
