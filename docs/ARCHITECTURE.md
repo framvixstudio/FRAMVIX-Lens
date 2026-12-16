@@ -37,18 +37,25 @@ When an image is uploaded or imported from Drive, Lens creates a reduced JPEG pr
 
 Each event can store a watermark configuration in the `events.custom_settings` JSON field. The delivery renderer creates a new JPEG copy for image downloads and event ZIP exports, applying the configured text, position, opacity, size and colour. It does not mutate the source Blob, indexed original or cloud preview. Videos are not watermarked by this image renderer. Browser screenshot overlays are a separate deterrence feature and cannot fully prevent screenshots.
 
-## Google Drive integration
+## Google Drive
 
-The current connector uses Google Identity Services' browser token model and the Drive REST API. It requests the read-only `drive.readonly` scope, validates the pasted folder ID, lists supported media in nested folders, and imports files when the operator explicitly selects **Sync new files**.
+Each event can have two independent Drive connections:
 
-- The Google OAuth access token is held in component memory only; Lens does not store the Google password, client secret or refresh token.
-- The event metadata stores the folder URL/ID and imported Drive file IDs, not the OAuth token.
-- Imported photos/videos are copied into the current browser's IndexedDB. Photo preview derivatives are uploaded to the private Lens bucket.
-- The source originals remain in Google Drive. The connector does not delete or modify Drive files.
-- This is an on-demand read-only import, not a background watcher or automatic upload/sync service. A new sign-in may be required after the token expires.
-- Public production use of the broad read-only Drive scope may require Google's OAuth verification. Keep the OAuth client restricted to approved web origins and test users until the consent-screen requirements are complete.
+- **Source folder:** the operator pastes an existing Drive folder URL. The connector uses Google Identity Services with the `drive.readonly` scope, recursively lists supported media, imports new/changed files on demand and records imported Drive file IDs. Changed files update the matching Lens media record. Missing remote files are flagged in the import manifest but their local copies are retained.
+- **Original-upload destination:** the operator chooses a destination folder through Google Picker. This flow requests the narrower `drive.file` scope and uses resumable 8 MiB upload chunks for local originals. Existing remote objects are not overwritten.
 
-See [Google Drive setup](./GOOGLE-DRIVE.md) for OAuth configuration.
+The integration uses the Drive API and Google Picker API from the browser:
+
+- `VITE_GOOGLE_CLIENT_ID` is the OAuth Web Client ID.
+- `VITE_GOOGLE_API_KEY` is a referrer/API-restricted Picker API key.
+- `VITE_GOOGLE_APP_ID` is the numeric Google Cloud project number.
+- The source scope `drive.readonly` is broad/restricted and may require Google OAuth verification for public production use. The destination scope `drive.file` limits write access to user-selected/app-used files.
+- Short-lived access tokens and resumable upload session URLs remain in memory. No Google password, client secret or refresh token is stored in IndexedDB or Supabase.
+- Drive folder references are saved in event `custom_settings`; media Drive file IDs and original links are saved in `media_assets`.
+- Source imports are capped at 512 MiB per file in the browser. Large originals remain in Drive and are skipped.
+- Source sync and destination uploads are manual/on-demand. Background folder watching, scheduled retries and server-side credential storage are not implemented yet.
+
+See [Google Drive setup](./GOOGLE-DRIVE.md) for the Cloud Console configuration and workflow.
 
 ## Client and guest delivery status
 
