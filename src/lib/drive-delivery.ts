@@ -10,7 +10,7 @@ export async function fetchDriveMediaBlob(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant = 'preview',
-  options: { sessionId?: string; noticeVersion?: string; studio?: { ownerId: string; eventId: string } } = {},
+  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; studio?: { ownerId: string; eventId: string } } = {},
  ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   if (!mediaAssetId) {
@@ -29,7 +29,7 @@ async function fetchDriveMediaBlobUncached(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant,
-  options: { sessionId?: string; noticeVersion?: string; studio?: { ownerId: string; eventId: string } },
+  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; studio?: { ownerId: string; eventId: string } },
 ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   const body: Record<string, unknown> = options.studio
@@ -47,6 +47,7 @@ async function fetchDriveMediaBlobUncached(
         ...(mediaAssetId ? { media_asset_id: mediaAssetId } : {}),
         ...(options.sessionId ? { session_id: options.sessionId } : {}),
         ...(options.noticeVersion ? { notice_version: options.noticeVersion } : {}),
+        ...(options.passwordSession ? { password_session: options.passwordSession } : {}),
       };
   const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
