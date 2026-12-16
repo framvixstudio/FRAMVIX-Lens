@@ -193,7 +193,7 @@ async function enforceGalleryPassword(body: RequestBody, ctx: EdgeContext, req: 
 
   const forwardedIp = req.headers.get('cf-connecting-ip')?.trim() ||
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  const clientHash = await hashGalleryToken(await sha256(tokenHash + '|' + forwardedIp));
+  const clientHash = await hashGalleryToken(tokenHash + '|' + forwardedIp);
   const { data: attemptAllowed, error: rateLimitError } = await admin.rpc('lens_consume_gallery_password_attempt', {
     p_token_hash: tokenHash,
     p_client_hash: clientHash,
