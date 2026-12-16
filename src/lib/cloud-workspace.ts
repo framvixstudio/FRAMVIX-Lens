@@ -256,6 +256,8 @@ function mapEventFromRow(
     venue: row.venue ?? '',
     clientName: row.client_name ?? '',
     clientPhone: row.client_phone ?? '',
+    clientShareEnabled: row.client_gallery_enabled,
+    guestShareEnabled: row.guest_discovery_enabled,
     notes: row.studio_notes ?? '',
     status: row.status as LensEvent['status'],
     galleryEnabled: row.published,
