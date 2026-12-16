@@ -376,7 +376,13 @@ function Workspace() {
           size: file.size,
           createdAt: existing?.createdAt ?? createdAt,
           favorite: existing?.favorite ?? false,
-          faceDescriptors: existing?.faceDescriptors ?? [],
+          // A changed source image invalidates the old face descriptor index.
+          faceDescriptors: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
+            ? existing.faceDescriptors
+            : [],
+          faceIndexedAt: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
+            ? existing.faceIndexedAt
+            : undefined,
           driveFileId: file.id,
           driveOriginalPath: file.webViewLink ?? ('https://drive.google.com/file/d/' + file.id + '/view'),
           driveModifiedTime: file.modifiedTime,
@@ -434,13 +440,26 @@ function Workspace() {
       driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
       driveModifiedTime: remoteFile.modifiedTime,
     };
+    // Persist locally first: a transient cloud metadata error must not cause
+    // the next upload attempt to create a duplicate object in Google Drive.
     await saveMedia(nextAsset);
+    let cloudSaved = true;
     if (authUserId && supabase) {
-      await saveDriveOriginalReference(authUserId, nextAsset);
-      await updateCloudMediaMetadata(authUserId, nextAsset);
+      try {
+        await saveDriveOriginalReference(authUserId, nextAsset);
+        await updateCloudMediaMetadata(authUserId, nextAsset);
+      } catch (error) {
+        cloudSaved = false;
+        console.error('FRAMVIX Lens Drive reference cloud sync failed:', error);
+      }
     }
     await refresh();
-    notify('Original backed up to Google Drive: ' + nextAsset.name, 'success');
+    notify(
+      cloudSaved
+        ? 'Original backed up to Google Drive: ' + nextAsset.name
+        : 'Original uploaded and saved locally; its Drive reference could not sync to cloud yet: ' + nextAsset.name,
+      cloudSaved ? 'success' : 'info',
+    );
   }, [authUserId, notify, refresh]);
 
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
