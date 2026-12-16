@@ -390,3 +390,64 @@
   .client-photo-card img,
   .client-photo-card video { transition: none; }
 }
+
+
+/* Shared password unlock surface for client and guest public galleries */
+.gallery-password-gate {
+  width: min(470px, calc(100% - 32px));
+  gap: 13px;
+  padding: clamp(28px, 5vw, 48px);
+  border: 1px solid rgba(166, 125, 87, .22);
+  border-radius: 16px;
+  background: #fffaf2;
+  box-shadow: 0 24px 70px rgba(40, 30, 20, .12);
+  text-align: center;
+}
+.gallery-password-gate > span {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  margin: 0 auto;
+  border-radius: 50%;
+  color: #fff8ed;
+  background: #3b3027;
+}
+.gallery-password-gate h1 {
+  color: #2d241d;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(35px, 6vw, 48px);
+  font-weight: 500;
+  line-height: .98;
+}
+.gallery-password-gate p {
+  max-width: 340px;
+  margin: 0 auto 6px;
+  color: #817469;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.gallery-password-gate input {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid rgba(100, 78, 57, .18);
+  border-radius: 8px;
+  padding: 0 13px;
+  color: #2d241d;
+  background: white;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.gallery-password-gate small {
+  color: #a74737;
+  font-size: 10px;
+}
+.gallery-password-gate button {
+  min-height: 45px;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 99px;
+  padding: 0 20px;
+}
