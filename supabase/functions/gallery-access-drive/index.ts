@@ -453,7 +453,6 @@ async function handleGuestSearch(body: RequestBody, ctx: EdgeContext) {
     matches,
     match_count: matches.length,
     permissions: access.permissions ?? {},
-    signed_url_ttl_seconds: SIGNED_URL_TTL_SECONDS,
     notice_version: noticeVersion,
     selfie_received: false,
     selfie_stored: false,
