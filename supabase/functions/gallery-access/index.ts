@@ -151,6 +151,7 @@ function mapRpcError(error: SupabaseError): { status: number; message: string } 
     return { status: 403, message: 'You are not allowed to perform this gallery action.' };
   }
   if (error?.code === 'P0002') return { status: 404, message: 'The requested event, photo or gallery link was not found.' };
+  if (error?.code === 'P0001') return { status: 429, message: error.message || 'Too many selfie searches. Please wait before trying again.' };
   if (error?.code === '22023') return { status: 400, message: error.message || 'The gallery request is invalid.' };
   return { status: 500, message: 'The gallery access service could not complete the request.' };
 }
