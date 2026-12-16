@@ -57,10 +57,14 @@
 - [x] Connect Share Access UI to create, rotate and revoke secure client links
 - [x] Connect Client Gallery to resolve tokens and render private cross-device previews
 - [ ] Complete owner/public token smoke tests in a second browser and on mobile
-- [ ] Deploy guest registration and per-guest permission functions
-- [ ] Deploy client selection/favourite functions
-- [ ] Move client/guest selections, favourites and activity to verified token APIs
-- [ ] Cross-device event/gallery synchronization
+- [x] Implement guest event-link registration and individual bearer tokens (branch, pending production rollout)
+- [x] Implement explicit guest selfie-search consent, withdrawal and event-scoped search rate limits (branch)
+- [x] Implement private event face-index sync with studio notice acknowledgement (branch)
+- [x] Implement client selection/favourite and guest favourite token APIs (branch)
+- [x] Sync client/guest favourites and selections into the studio event workspace (branch)
+- [x] Record client gallery views and authorized downloads server-side (branch)
+- [ ] Apply guest/CatEye/client-actions migration and deploy updated Edge Function
+- [ ] Complete authenticated guest/public client smoke tests in a second browser and mobile
 
 ## Milestone 4 — Private media storage
 - [x] Private photo preview (1920px JPEG) and thumbnail upload to Supabase Storage
@@ -77,7 +81,8 @@
 - [ ] Move imported source originals out of browser storage after a resumable transfer is verified
 - [ ] Video preview generation and upload
 - [x] Signed URL delivery for secure client gallery previews (5-minute expiry)
-- [ ] Guest discovery registration, consent and signed match-photo delivery
+- [x] Implement guest registration, consent and signed match-photo delivery in the branch
+- [ ] Deploy guest APIs and verify with real guest/public token flows
 - [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
 - [ ] Replace/update remote Drive originals when local files change
 - [ ] Migrate local media metadata and blobs safely
@@ -87,8 +92,9 @@
 - [x] Event-scoped local indexing and selfie search
 - [x] Guest opt-in gate in the local portal preview
 - [ ] Select/validate final model, license and thresholds
-- [ ] Server-side consent, opt-out and deletion workflow
-- [ ] Production event-scoped face search with rate limits
+- [x] Implement server-side studio notice acknowledgement, guest opt-in/withdrawal and face-index deletion in the branch
+- [x] Implement production event-scoped face search and per-session rate limits in the branch
+- [ ] Deploy and complete accuracy/privacy review and threshold calibration
 - [ ] Match-review and low-confidence workflow
 
 ## Milestone 6 — Future studio modules
@@ -109,7 +115,7 @@
 
 ## Milestone 8 — Production readiness
 - [ ] Security and privacy review
-- [ ] Mobile browser and Android QA
+- [ ] Second-browser and mobile browser QA
 - [ ] Face-model accuracy review and threshold calibration
 - [ ] Backup and restore rehearsal
 - [ ] Event delivery rehearsal
