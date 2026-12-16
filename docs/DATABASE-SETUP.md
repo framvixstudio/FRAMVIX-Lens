@@ -26,6 +26,17 @@ All six migrations have been applied successfully to the new Lens project and ve
 
 Use these exact timestamps in future CLI migration history. They match the version values recorded by Supabase.
 
+
+### Pending Drive-native migrations (feature branch)
+
+These files are committed but not yet applied to production:
+
+1. `20261216050000_drive_native_gallery_and_watermark.sql`
+2. `20261216050001_drive_native_guest_search.sql`
+3. `20261216050002_drive_media_access_rpc.sql`
+
+They add only private metadata/Vault references and new RPCs; they do not create or upload media objects. The new `gallery-access-drive` endpoint calls the new `lens_search_guest_faces_drive_native` RPC, leaving the original guest-search RPC intact.
+
 ### Application tables
 
 | Table | Purpose |
@@ -34,12 +45,12 @@ Use these exact timestamps in future CLI migration history. They match the versi
 | team_members | Owner-invited studio roles |
 | events | Event details, publishing, settings, design and gallery counts |
 | event_folders | Event albums/folders |
-| media_assets | Photo/video metadata and storage references |
+| media_assets | Photo/video metadata and Google Drive file IDs |
 | guest_profiles | Guest contact details |
 | event_guest_access | Per-event guest permissions |
 | client_selections | Shortlist/final choices |
 | guest_favorites | Guest favourites |
-| media_jobs | Upload, preview and AI-index jobs |
+| media_jobs | Metadata, import and AI-index job records |
 | activity_events | Studio event activity and audit trail |
 
 ### Private-schema tables
@@ -89,47 +100,45 @@ Already connected:
 - Event activity records.
 - Generated TypeScript database types.
 
-Remaining limitations:
-- Original photos/videos are stored in Google Drive; IndexedDB holds a local working cache. New Drive uploads and imports generate private JPEG photo previews and thumbnails in the non-public `lens-previews` bucket. Older Drive originals need to be imported into the current browser and backfilled using Event Studio → Photos & Folders → Sync gallery previews.
-- The deployed `gallery-access` v3 function supports client/guest bearer links, individual guest sessions, event-scoped consent, server-side CatEye search/rate limits, client selection/favourites, guest favourites/downloads and studio activity sync.
-- Video assets currently receive a private JPEG poster only; playable video previews, transcoding, streaming and adaptive delivery remain unimplemented.
-- Cover-image media ID mapping and some cross-device media metadata fields remain incomplete.
-- Selected-folder guest access is intentionally disabled until server-side folder permissions are implemented.
-- WhatsApp, paid photo sales, background Drive watching and a server-side Google OAuth refresh-token vault are not implemented.
+Current implementation limits:
+- Original photos/videos and gallery previews are sourced from Google Drive. Supabase Storage is not used for media bytes. The studio IndexedDB cache is populated by explicit Drive import/sync.
+- The currently deployed `gallery-access` v3 endpoint remains in place for the already-deployed frontend. The feature branch adds a separate `gallery-access-drive` endpoint plus `drive-media` and `drive-connect`; these new functions are not yet deployed to production.
+- The feature branch adds Vault-backed Google OAuth refresh-token storage and private Drive media proxying. The three Drive-native migrations are pending; do not mark them applied until they have been pushed to the dedicated Lens project.
+- Video thumbnails can be fetched from Drive, but playable/adaptive video streaming remains unimplemented.
+- Selected-folder guest access is still disabled until server-side folder permissions are completed.
+- WhatsApp, paid photo sales and background Drive watching remain separate work.
 
 Older local event IDs created before the UUID change cannot be automatically synced until migrated. New events use UUID IDs and are compatible with the cloud event schema.
 
 ## 5. Media storage architecture
 
-Current architecture:
-- Original photos/videos: the event-specific Google Drive folder. IndexedDB is a working cache for the browser that imported/uploaded them.
-- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`; these are derivatives only, not the original files. Videos have a private still-frame poster, not a playable stream.
-- Metadata and Drive references: `public.media_assets`, scoped by event and owner.
-- Studio devices hydrate private previews through authenticated Storage. Client and guest links resolve only private preview objects with 5-minute signed URLs; raw Drive URLs are never returned.
-- The Event Studio can repair missing derivatives from Drive originals currently imported into that browser. It does not run background Drive downloads.
+Drive-native architecture:
 
-Next stage:
-- Complete client/guest end-to-end smoke tests in a second browser and mobile browser.
-- Generate secure preview derivatives for Drive-only photos and videos, while keeping original media in Drive.
-- Durable upload queue, retry, checksum validation and retention workflow.
+- **Google Drive:** original photos/videos, files used for gallery thumbnails/previews and uploaded transparent watermark logos. Drive is the media source of truth.
+- **Browser IndexedDB:** working copies used by studio tools after an explicit Drive import/sync. It is not the archive of record.
+- **Supabase Auth/Postgres:** event/media metadata, Drive file IDs, folders, access tokens (SHA-256 digests), permissions, selections, favorites, consent, activity and face-index metadata.
+- **Supabase Vault:** encrypted Google Drive OAuth refresh token. The private `drive_connections` table stores only the Vault secret UUID and connection metadata.
+- **Supabase Storage:** no image, video, thumbnail or watermark-logo bytes are written. The legacy `lens-previews` bucket is unused by the new Drive-native gallery.
 
-The private lens-previews bucket is non-public, limited to 20 MiB per object, and allows JPEG/PNG/WebP/AVIF. The current browser uploader emits compressed JPEG previews and thumbnails. Videos remain local.
+Client/guest gallery pages call the additive `gallery-access-drive` endpoint to resolve permission-scoped media IDs. The `drive-media` endpoint checks the share token/guest session or signed-in studio owner/team membership, refreshes the Drive access token and streams the file. Raw Drive URLs and refresh tokens are not returned to the browser.
 
-Drive OAuth refresh tokens and the Supabase service-role key must remain server-side. Do not store originals using permanently public Drive URLs.
+The production audit on 16 Dec 2026 found 383 Drive-backed media rows, zero rows with preview/thumbnail paths and zero objects in `lens-previews`. No preview backfill is required or desired.
+
 
 ## 6. Production Edge Functions and rollout status
 
-The deployed `gallery-access` Edge Function v3 supports authenticated owner/admin link creation/revocation, hashed token resolution, signed private previews, individual guest registration, event-scoped consent, server-side CatEye search/rate limits, guest favourites/downloads, client selections/favourites, studio activity sync and studio face-index consent. The raw event token is returned at creation and kept in the studio browser's local workspace; Postgres stores only its SHA-256 digest.
+The deployed `gallery-access` Edge Function v3 remains the compatibility endpoint for the currently deployed frontend. The feature branch adds three new Edge Functions: `gallery-access-drive` (Drive metadata + client/guest actions), `drive-media` (permission-checked Google Drive proxy) and `drive-connect` (server-side Google OAuth callback). The legacy endpoint is retained so the existing Vercel frontend is not broken by a backend-only rollout.
 
-**Production backend status:** all six migrations are applied, the generated database types are current, and `gallery-access` Edge Function v3 is ACTIVE. The function's platform JWT gate is disabled so `@supabase/server` validates user JWT and publishable-key calls inside the handler. Studio create/index actions require a verified signed-in user; public client/guest actions require the Lens publishable key and valid bearer token. New Drive uploads/Drive-folder imports can create private photo derivatives, and the frontend exposes a manual repair action for already-imported files. Existing local preview tokens are not secure tokens and must be replaced from Share Access before use. Second-browser/mobile QA and a privacy/security review remain mandatory before real event delivery.
+**Production backend status at the time this document was updated:** the original six migrations remain applied and `gallery-access` v3 remains ACTIVE. The three new Drive-native migrations and additive Edge Functions are present on the feature branch but have not been applied/deployed here. After review, push the migrations and deploy the three additive functions using the steps in [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md). The Vercel frontend should remain unchanged until the new local build has passed browser QA.
 
 Remaining work:
 
-1. Run the [local end-to-end smoke test](LOCAL-TESTING.md) for original uploads, private derivatives, client links, guest consent/CatEye, downloads and revocation.
-2. Import older Drive originals into the local browser and run the preview repair action for any media missing derivatives.
-3. Build playable video previews/streaming while keeping original media in Google Drive.
-4. Add selected-folder guest access only after per-folder authorization is implemented server-side.
-5. Add durable media jobs, checksum verification, background retry and retention policy.
+1. Apply the three Drive-native migrations to the dedicated Lens project and deploy the additive Edge Functions after CI passes.
+2. Configure the Google OAuth server secrets, authorize the studio account and test encrypted refresh-token storage.
+3. Run [local end-to-end smoke tests](LOCAL-TESTING.md) for Drive import/upload, client/guest photos, CatEye, logo watermark and quality-controlled downloads.
+4. Build playable/adaptive video streaming while keeping video originals in Google Drive.
+5. Implement selected-folder guest permissions with server-side folder authorization.
+6. Add durable media jobs, checksum verification, background retry and retention policy.
 
 Never trust owner_id, event_id or guest_access_id submitted by a browser without deriving them from the authenticated studio user or verified bearer token.
 
