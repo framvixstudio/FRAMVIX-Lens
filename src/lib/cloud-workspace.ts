@@ -122,7 +122,9 @@ async function renderVideoPoster(blob: Blob): Promise<RenderedJpeg> {
       video.currentTime = seekTo;
       await seeked;
     } else {
-      await waitForVideoEvent(video, 'loadeddata');
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        await waitForVideoEvent(video, 'loadeddata');
+      }
     }
     return await canvasToJpeg(
       video,
@@ -152,6 +154,7 @@ async function sha256Hex(blob: Blob): Promise<string> {
 export async function uploadDrivePreviewDerivatives(
   ownerId: string,
   asset: MediaAsset,
+  options: { force?: boolean } = {},
 ): Promise<{ previewReady: boolean; posterReady: boolean; width: number; height: number }> {
   if (!supabase) throw new Error('Supabase is not configured.');
   if (!asset.driveFileId || !isDatabaseUuid(ownerId) ||
@@ -162,6 +165,26 @@ export async function uploadDrivePreviewDerivatives(
   const isPhoto = asset.mimeType.startsWith('image/');
   if (!isPhoto && !asset.mimeType.startsWith('video/')) {
     throw new Error('Only supported image and video files can be prepared for gallery delivery.');
+  }
+
+  const { data: previous, error: previousError } = await supabase
+    .from('media_assets')
+    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,width,height')
+    .eq('owner_id', ownerId)
+    .eq('event_id', asset.eventId)
+    .eq('id', asset.id)
+    .maybeSingle();
+  if (previousError) throw previousError;
+
+  const hasPoster = previous?.thumbnail_bucket === PREVIEW_BUCKET && Boolean(previous.thumbnail_path);
+  const hasPhotoPreview = previous?.preview_bucket === PREVIEW_BUCKET && Boolean(previous.preview_path);
+  if (!options.force && hasPoster && (!isPhoto || hasPhotoPreview)) {
+    return {
+      previewReady: isPhoto && hasPhotoPreview,
+      posterReady: true,
+      width: previous.width ?? 0,
+      height: previous.height ?? 0,
+    };
   }
 
   let preview: RenderedJpeg | null = null;
@@ -194,15 +217,6 @@ export async function uploadDrivePreviewDerivatives(
   const folder = ownerId + '/' + asset.eventId + '/' + asset.id;
   const nextPreviewPath = preview ? folder + '/preview-' + revision.slice(0, 20) + '.jpg' : null;
   const nextThumbnailPath = folder + '/thumbnail-' + revision.slice(0, 20) + '.jpg';
-
-  const { data: previous, error: previousError } = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,processing_status,processing_error')
-    .eq('owner_id', ownerId)
-    .eq('event_id', asset.eventId)
-    .eq('id', asset.id)
-    .maybeSingle();
-  if (previousError) throw previousError;
 
   const uploadedPaths: string[] = [];
   try {
