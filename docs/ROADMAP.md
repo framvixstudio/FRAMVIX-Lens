@@ -30,8 +30,10 @@
 - [x] Client favourites and final photo selection (local preview)
 - [x] Selection limit, deadline and locked state enforcement in local preview
 - [x] Download and screenshot-watermark display settings
-- [x] Per-event delivery watermark controls (text, position, opacity, size and colour)
-- [x] Permanent image watermark for client/guest downloads and event ZIP exports (originals untouched)
+- [x] Per-event transparent PNG/WebP logo upload to Google Drive with enable/disable, position, opacity and logo-width controls
+- [x] Original vs compressed download quality controls (maximum dimension and JPEG quality)
+- [x] Logo watermark baked into client/guest photo downloads; Drive originals remain untouched
+- [ ] Apply the same uploaded-logo watermark settings to event ZIP exports
 - [x] Event-specific client and guest link previews with QR
 - [x] Local activity counts for gallery views, downloads and searches
 - [ ] Validate event links in a second browser after token APIs and cloud media are connected
@@ -49,7 +51,8 @@
 - [ ] Test owner/editor/viewer permissions with separate Auth users
 - [x] Add secure gallery-access Edge Function source for authenticated create/revoke and token resolution
 - [x] Add service-role-only token RPC migration; store only SHA-256 digests
-- [x] Add private client-preview signed URL delivery (5-minute expiry) in Edge Function source
+- [x] Preserve the original signed-preview endpoint for the existing frontend
+- [x] Add an additive Drive-native gallery Edge Function source for client/guest access
 - [x] Add Deno typecheck and helper tests to GitHub Actions
 - [x] Apply secure gallery-access migration to the Lens production database
 - [x] Deploy gallery-access Edge Function v3
@@ -70,31 +73,24 @@
 - [x] Add indexes for uncovered foreign-key columns across public/private schemas
 - [ ] Complete authenticated guest/public client smoke tests in a second browser and mobile
 
-## Milestone 4 — Private media storage
-- [x] Private photo preview (1920px JPEG) and 520px thumbnail upload to Supabase Storage
-- [x] Automatically prepare private derivatives after new Drive uploads and Drive-folder imports
-- [x] Add an Event Studio action to repair missing previews for locally imported Drive originals
-- [x] Preserve private preview derivatives when Drive source folders are synced
-- [x] Paginated cross-device preview hydration with bounded concurrency
-- [x] Private preview deletion and media metadata cleanup
-- [x] Google OAuth read-only connection to a pasted event folder link
-- [x] On-demand recursive Drive folder import for supported photos/videos
-- [x] Persist Drive source folder, destination folder and imported file manifest with event metadata
-- [x] Detect new/changed/missing source files without deleting local copies
-- [x] Google Picker destination selection with least-privilege `drive.file` OAuth scope
-- [x] Resumable 8 MiB chunk upload of local original media to a selected Drive folder
-- [x] Store Drive file IDs/original links with media metadata, including video references
-- [ ] Background Drive watching and server-side credential vault for unattended sync
-- [ ] Move imported source originals out of browser storage after a resumable transfer is verified
-- [x] JPEG poster generation and private upload for Drive-backed videos
-- [ ] Playable video preview generation, streaming and delivery
-- [x] Signed URL delivery for secure client gallery previews (5-minute expiry)
-- [x] Implement guest registration, consent and signed match-photo delivery
-- [x] Deploy guest registration, consent, CatEye and signed match-photo APIs
-- [ ] Verify with real guest/public token flows
-- [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
-- [ ] Replace/update remote Drive originals when local files change
-- [ ] Migrate local media metadata and blobs safely
+## Milestone 4 — Google Drive-native media delivery
+
+- [x] Upload original media directly to event-specific Google Drive folders.
+- [x] Import existing Drive source folders and store Drive file IDs/modification metadata in Supabase.
+- [x] Remove Supabase Storage photo-preview/thumbnail generation and hydration from the feature branch.
+- [x] Serve client/guest photo previews by Drive file ID through an authenticated server-side media proxy.
+- [x] Keep the legacy `gallery-access` endpoint intact and add a separate `gallery-access-drive` endpoint.
+- [x] Add server-side Google OAuth authorization-code flow with single-use state.
+- [x] Store Drive refresh tokens encrypted in Supabase Vault; keep tokens out of browser storage.
+- [x] Add uploaded transparent logo watermark file references to event settings (logo stored in Drive).
+- [x] Add Original/Compressed client/guest download generation with watermark, size and quality controls.
+- [ ] Apply the three Drive-native migrations and deploy the additive Edge Functions to the Lens project.
+- [ ] Configure Google OAuth server secrets and authorize the studio Drive account.
+- [ ] Complete second-browser/client/guest download QA against the Drive proxy.
+- [ ] Confirm Supabase Storage receives no new photo/video/thumbnail/logo objects.
+
+Media audit (16 Dec 2026): 383 media rows are Drive-backed; zero preview/thumbnail paths and zero objects in the legacy `lens-previews` bucket. No derivative backfill is planned.
+
 
 ## Milestone 5 — CatEye AI production pathway
 - [x] Local browser model preview
