@@ -81,7 +81,7 @@ Do not commit this file or paste its contents into chat. The Edge Function uses 
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
-The feature branch contains three additive migrations:
+The feature branch contains four additive migrations:
 
 - `20261216050000_drive_native_gallery_and_watermark.sql` — private Drive OAuth metadata/state, Vault-backed refresh-token RPCs, safe gallery event metadata and guest match validation.
 - `20261216050001_drive_native_guest_search.sql` — new Drive-native CatEye search RPC; the original guest-search RPC is left intact.
