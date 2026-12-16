@@ -5,7 +5,7 @@ FRAMVIX Lens supports two separate Drive operations for each event:
 1. **Source folder import** — connect an existing parent folder URL with read-only access, then import new/changed media and its subfolders on demand.
 2. **Event media destination** — choose a parent folder with Google Picker. Lens creates a dedicated child folder named after the event and sends new original photos/videos directly there.
 
-The two connections are independent. Source import never edits or deletes the original Drive files. New uploads never overwrite existing files. Media already linked to a Drive file is not uploaded again.
+The two connections are independent. Source import never edits or deletes the original Drive files. New uploads never overwrite existing files. Media already linked to a Drive file is not uploaded again. After each successful original upload, the app prepares private photo preview derivatives; a failure in this separate step does not remove the Drive original.
 
 ## 1. Configure Google Cloud
 
@@ -73,12 +73,13 @@ Files already linked to a Drive file are not uploaded again. The current version
 ## 6. What is stored where?
 
 - **Google Drive:** original photos and videos. Newly added files are uploaded to the event-specific child folder. The Drive account's available quota is used.
-- **Supabase Auth + Postgres:** sign-in, event details/settings, folders, guest permissions, activity and media metadata/Drive file references only. The app does not upload new photo or video bytes to Supabase Storage.
-- **Browser IndexedDB:** a local working copy/cache of imported and newly uploaded media so the studio can preview, organise and process it. Browser storage quotas vary; this is not the archive of record.
-- Existing Drive-backed preview/thumbnail objects created by earlier app versions are removed from the private Supabase bucket when the event's Drive sync completes. The bucket is not used for new media uploads.
+- **Supabase Auth + Postgres:** sign-in, event details/settings, folders, guest permissions, activity, media metadata/Drive references and private derivative paths. Original photo/video files are never uploaded to Supabase Storage.
+- **Supabase private Storage (`lens-previews`):** compressed JPEG photo previews (max 1920px), 520px thumbnails and JPEG video posters. The bucket is non-public; client/guest delivery uses short-lived signed URLs.
+- **Browser IndexedDB:** a local working copy/cache of imported and newly uploaded originals so the studio can preview, organise and process them. Browser storage quotas vary; this is not the archive of record.
+- Drive source-folder sync preserves existing private derivative objects. It does not delete the client/guest gallery previews.
 - Google OAuth access tokens and resumable upload session URLs remain in memory and are not written to IndexedDB or Supabase.
 
-To restore media in another browser, connect the same source parent folder and choose **Sync changes**. For new uploads to be included in that refresh, keep the event destination folder inside the connected source parent (or connect the destination folder as a source).
+To restore media in another browser, connect the same source parent folder and choose **Sync changes**. For new uploads to be included in that refresh, keep the event destination folder inside the connected source parent (or connect the destination folder as a source). To generate/repair delivery derivatives for already imported originals, open the event's **Photos & Folders** tab and choose **Sync gallery previews**. That repair action can only process files currently available in the browser; import the Drive source folder first when necessary.
 
 ## 7. OAuth scope and production requirements
 
