@@ -468,7 +468,7 @@ export default function GuestGalleryPage(props: Props) {
               <div className="guest-privacy-note">
                 <ShieldCheck size={17} />
                 <div>
-                  <strong>{guestAccess?.drive_only_media_count} event original(s) are still being prepared.</strong>
+                  <strong>{guestAccess?.drive_only_media_count} Drive original(s) do not have a shareable preview yet.</strong>
                   <span>These files remain safely in Google Drive. Only approved private previews are shown in this gallery.</span>
                 </div>
               </div>
