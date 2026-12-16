@@ -340,6 +340,111 @@ $function$;
 
 -- Store the descriptors produced by the pinned browser model after the studio
 -- confirms that people in the event photos received notice and agreed to indexing.
+
+-- Studio-side notice/consent acknowledgement before storing event face embeddings.
+create table if not exists private.event_face_index_consents (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  event_id uuid not null,
+  actor_id uuid not null references auth.users(id) on delete cascade,
+  notice_version text not null,
+  accepted_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (event_id, actor_id, notice_version),
+  foreign key (owner_id, event_id)
+    references public.events(owner_id, id) on delete cascade
+);
+
+create index if not exists event_face_index_consents_event_idx
+  on private.event_face_index_consents(event_id, actor_id, revoked_at);
+
+revoke all on private.event_face_index_consents from public, anon, authenticated;
+grant all on private.event_face_index_consents to service_role;
+
+create or replace function public.lens_set_event_face_index_consent(
+  p_event_id uuid,
+  p_actor_id uuid,
+  p_notice_version text,
+  p_accepted boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_owner_id uuid;
+  v_consent_id uuid;
+begin
+  if p_event_id is null or p_actor_id is null
+     or p_notice_version is null
+     or pg_catalog.length(pg_catalog.btrim(p_notice_version)) < 3
+     or pg_catalog.length(pg_catalog.btrim(p_notice_version)) > 40
+     or p_accepted is null then
+    raise exception 'Invalid event face-index consent request' using errcode = '22023';
+  end if;
+
+  select e.owner_id
+    into v_owner_id
+    from public.events e
+   where e.id = p_event_id
+   for update;
+  if not found then
+    raise exception 'Event not found' using errcode = 'P0002';
+  end if;
+
+  if v_owner_id <> p_actor_id and not exists (
+    select 1 from public.team_members tm
+     where tm.owner_id = v_owner_id
+       and tm.user_id = p_actor_id
+       and tm.status = 'active'
+       and tm.role in ('admin','editor','photographer')
+  ) then
+    raise exception 'Not authorized to manage this event face index' using errcode = '42501';
+  end if;
+
+  insert into private.event_face_index_consents (
+    owner_id,event_id,actor_id,notice_version,accepted_at,revoked_at
+  ) values (
+    v_owner_id,p_event_id,p_actor_id,p_notice_version,
+    case when p_accepted then pg_catalog.clock_timestamp() else null end,
+    case when p_accepted then null else pg_catalog.clock_timestamp() end
+  )
+  on conflict (event_id,actor_id,notice_version)
+  do update set
+    accepted_at = case when excluded.revoked_at is null then pg_catalog.clock_timestamp()
+                       else private.event_face_index_consents.accepted_at end,
+    revoked_at = excluded.revoked_at,
+    updated_at = pg_catalog.clock_timestamp()
+  returning id into v_consent_id;
+
+  if not p_accepted then
+    delete from private.face_embeddings
+     where owner_id = v_owner_id and event_id = p_event_id;
+  end if;
+
+  insert into public.activity_events (
+    owner_id,event_id,actor_user_id,actor_label,action,details,metadata
+  ) values (
+    v_owner_id,p_event_id,p_actor_id,'FRAMVIX Studio',
+    case when p_accepted then 'face_index_consent_confirmed' else 'face_index_consent_withdrawn' end,
+    case when p_accepted
+      then 'Studio confirmed event attendees received notice and agreed to event-specific face indexing'
+      else 'Studio withdrew face-index consent and removed this event face index' end,
+    pg_catalog.jsonb_build_object('consent_id',v_consent_id,'notice_version',p_notice_version)
+  );
+
+  return pg_catalog.jsonb_build_object('accepted',p_accepted,'consent_id',v_consent_id);
+end;
+$function$;
+
+revoke all on function public.lens_set_event_face_index_consent(uuid,uuid,text,boolean)
+  from public, anon, authenticated;
+grant execute on function public.lens_set_event_face_index_consent(uuid,uuid,text,boolean)
+  to service_role;
+
 create or replace function public.lens_upsert_event_face_embeddings(
   p_event_id uuid,
   p_media_asset_id uuid,
@@ -384,6 +489,19 @@ begin
        and tm.role in ('admin','editor','photographer')
   ) then
     raise exception 'Not authorized to index this event' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1
+      from private.event_face_index_consents c
+     where c.owner_id = v_owner_id
+       and c.event_id = p_event_id
+       and c.actor_id = p_actor_id
+       and c.notice_version = 'cateye-studio-event-index-v1'
+       and c.accepted_at is not null
+       and c.revoked_at is null
+  ) then
+    raise exception 'Studio event face-index notice must be acknowledged before indexing' using errcode = '42501';
   end if;
 
   if not exists (
@@ -486,6 +604,12 @@ begin
   end if;
 
   delete from private.face_embeddings where owner_id = v_owner_id and event_id = p_event_id;
+  update private.event_face_index_consents
+     set revoked_at = pg_catalog.clock_timestamp(),
+         updated_at = pg_catalog.clock_timestamp()
+   where owner_id = v_owner_id
+     and event_id = p_event_id
+     and revoked_at is null;
   get diagnostics v_count = row_count;
 
   insert into public.activity_events (
@@ -1146,6 +1270,8 @@ grant execute on function public.lens_create_gallery_access_token(uuid,text,text
 grant execute on function public.lens_revoke_gallery_access_tokens(uuid,text,uuid) to service_role;
 
 -- Edge Function only: no browser role may execute these RPCs directly.
+revoke all on function public.lens_set_event_face_index_consent(uuid,uuid,text,boolean) from public, anon, authenticated;
+grant execute on function public.lens_set_event_face_index_consent(uuid,uuid,text,boolean) to service_role;
 revoke all on function public.lens_register_guest_access(text, text, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.lens_set_guest_search_consent(text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.lens_upsert_event_face_embeddings(uuid, uuid, uuid, text, text, jsonb) from public, anon, authenticated;
