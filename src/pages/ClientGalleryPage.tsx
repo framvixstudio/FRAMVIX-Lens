@@ -209,7 +209,7 @@ function CloudClientGallery({
         <section className="client-cover">
           {cover ? (
             <div className="client-cover-image">
-              <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} loading="eager" />
+              <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
               {showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
