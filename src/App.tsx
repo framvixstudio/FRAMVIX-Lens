@@ -77,7 +77,7 @@ import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspac
 import type { Session } from '@supabase/supabase-js';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, uploadPhotoPreviewToCloud, saveDriveOriginalReference } from './lib/cloud-workspace';
+import { cleanupDriveBackedPreviewsForEvent, deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import { downloadWatermarkedAsset } from './lib/watermark';
 import ClientGalleryPage from './pages/ClientGalleryPage';
@@ -99,10 +99,13 @@ import {
   type WatermarkSettings,
   type WorkspaceSnapshot,
 } from './lib/types';
-import type { GoogleDriveFile, GoogleDriveImportItem } from './lib/google-drive';
+import { loadGoogleIdentityServices, requestGoogleDriveAccess, uploadGoogleDriveOriginal, type GoogleDriveFile, type GoogleDriveImportItem } from './lib/google-drive';
 
 type EventDraft = Pick<LensEvent, 'name' | 'type' | 'date' | 'venue' | 'clientName' | 'clientPhone' | 'notes' | 'galleryWelcome'>;
 type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null;
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
@@ -224,6 +227,13 @@ function Workspace() {
   }, []);
 
   useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+    void loadGoogleIdentityServices().catch(() => {
+      // The Google Drive panel surfaces actionable setup and network errors.
+    });
+  }, []);
+
+  useEffect(() => {
     if (!authUserId || !supabase) return;
     let alive = true;
     void (async () => {
@@ -306,8 +316,30 @@ function Workspace() {
       notify('Choose JPG, PNG, WebP, AVIF, MP4, MOV or WebM files.', 'error');
       return;
     }
+
+    const event = snapshot.events.find((item) => item.id === eventId);
+    const destination = event?.driveDestination;
+    if (!destination) {
+      notify('Connect a Google Drive destination for this event before adding photos or videos.', 'error');
+      return;
+    }
+    if (!GOOGLE_CLIENT_ID) {
+      notify('Google Drive is not configured. Check VITE_GOOGLE_CLIENT_ID in .env.local.', 'error');
+      return;
+    }
+
+    // Start OAuth synchronously from the file-picker interaction so the browser allows Google's consent popup.
+    let tokenPromise: Promise<string>;
+    try {
+      tokenPromise = requestGoogleDriveAccess(GOOGLE_CLIENT_ID, GOOGLE_DRIVE_FILE_SCOPE);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Google Drive authorization could not start.', 'error');
+      return;
+    }
+
     setUploading(true);
     try {
+      const token = await tokenPromise;
       const createdAt = new Date().toISOString();
       const assets: MediaAsset[] = accepted.map((file) => ({
         id: createId('media'),
@@ -320,40 +352,59 @@ function Workspace() {
         faceDescriptors: [],
         blob: file,
       }));
-      await saveMediaBatch(assets);
 
-      const ownerId = authSession?.user?.id;
-      const photos = assets.filter((asset) => asset.mimeType.startsWith('image/'));
-      const videos = assets.length - photos.length;
-      let cloudUploaded = 0;
-      let cloudFailed = 0;
-      if (supabase && ownerId) {
-        // Upload one photo at a time to keep browser memory predictable during
-        // JPEG preview/thumbnail generation. The original stays in IndexedDB.
-        for (const photo of photos) {
-          try {
-            await uploadPhotoPreviewToCloud(ownerId, eventId, photo);
-            cloudUploaded += 1;
-          } catch (cloudError) {
-            cloudFailed += 1;
-            console.error('FRAMVIX Lens private preview upload failed:', cloudError);
+      // Keep a local recovery copy first. The original is then uploaded directly to the event folder in Google Drive.
+      await saveMediaBatch(assets);
+      let uploaded = 0;
+      let failed = 0;
+      let metadataFailed = 0;
+      for (const asset of assets) {
+        try {
+          const file = new File([asset.blob], asset.name, {
+            type: asset.mimeType,
+            lastModified: new Date(asset.createdAt).getTime(),
+          });
+          const remoteFile = await uploadGoogleDriveOriginal(
+            token,
+            destination.folderId,
+            file,
+            eventId,
+            asset.id,
+          );
+          const nextAsset: MediaAsset = {
+            ...asset,
+            driveFileId: remoteFile.id,
+            driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
+            driveModifiedTime: remoteFile.modifiedTime,
+          };
+          await saveMedia(nextAsset);
+          uploaded += 1;
+          if (authUserId && supabase) {
+            try {
+              await saveDriveOriginalReference(authUserId, nextAsset);
+            } catch (metadataError) {
+              metadataFailed += 1;
+              console.error('FRAMVIX Lens Drive media metadata sync failed:', metadataError);
+            }
           }
+        } catch (uploadError) {
+          failed += 1;
+          console.error('FRAMVIX Lens original upload failed:', asset.name, uploadError);
         }
       }
-      await refresh();
 
-      const message = assets.length + ' file(s) saved locally.' +
-        (cloudUploaded ? ' ' + cloudUploaded + ' photo preview(s) synced to private cloud.' : '') +
-        (videos ? ' ' + videos + ' video(s) saved in this browser; their source files remain in Google Drive.' : '') +
-        (cloudFailed ? ' ' + cloudFailed + ' photo preview(s) could not sync; local copies are safe.' : '') +
+      await refresh();
+      const message = uploaded + '/' + assets.length + ' original file(s) saved to Google Drive folder "' + destination.folderName + '".' +
+        (failed ? ' ' + failed + ' file(s) remain safely in this browser and can be retried from the Google Drive tab.' : '') +
+        (metadataFailed ? ' ' + metadataFailed + ' Drive reference(s) need a metadata retry.' : '') +
         (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : '');
-      notify(message, cloudFailed || rejected ? 'info' : 'success');
+      notify(message, failed || metadataFailed || rejected ? 'info' : 'success');
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Upload failed. Check available browser storage.', 'error');
+      notify(error instanceof Error ? error.message : 'Google Drive upload failed. No files were sent to Supabase Storage.', 'error');
     } finally {
       setUploading(false);
     }
-  }, [authSession?.user?.id, notify, refresh]);
+  }, [authUserId, notify, refresh, snapshot.events]);
 
   const handleDriveImport = useCallback(async (eventId: string, items: GoogleDriveImportItem[]) => {
     if (!items.length) return [];
@@ -393,45 +444,35 @@ function Workspace() {
       // favourites, face index and client selection metadata on an update.
       await saveMediaBatch(assets);
       const ownerId = authSession?.user?.id;
-      let cloudUploaded = 0;
-      let cloudFailed = 0;
+      let metadataFailed = 0;
       if (supabase && ownerId) {
         for (const asset of assets) {
-          if (asset.mimeType.startsWith('image/')) {
-            try {
-              await uploadPhotoPreviewToCloud(ownerId, eventId, asset);
-              cloudUploaded += 1;
-            } catch (error) {
-              cloudFailed += 1;
-              console.error('FRAMVIX Lens Drive preview upload failed:', error);
-              try {
-                await saveDriveOriginalReference(ownerId, asset);
-              } catch (referenceError) {
-                console.error('FRAMVIX Lens Drive original reference save failed:', referenceError);
-              }
-            }
-          } else {
-            try {
-              await saveDriveOriginalReference(ownerId, asset);
-            } catch (error) {
-              cloudFailed += 1;
-              console.error('FRAMVIX Lens Drive video reference save failed:', error);
-            }
+          try {
+            // Persist Drive file references and searchable metadata only. Media bytes stay in Google Drive.
+            await saveDriveOriginalReference(ownerId, asset);
+          } catch (error) {
+            metadataFailed += 1;
+            console.error('FRAMVIX Lens Drive metadata sync failed:', error);
           }
         }
       }
       await refresh();
       notify(
-        assets.length + ' Drive file(s) imported or updated in this event.' +
-        (cloudUploaded ? ' ' + cloudUploaded + ' private photo preview(s) synced.' : '') +
-        (cloudFailed ? ' ' + cloudFailed + ' cloud reference/preview(s) could not sync; local files remain safe.' : ''),
-        cloudFailed ? 'info' : 'success',
+        assets.length + ' Drive file(s) imported into this browser. Originals remain in Google Drive.' +
+        (ownerId ? ' Event/media details only are synced to Supabase.' : '') +
+        (metadataFailed ? ' ' + metadataFailed + ' Drive metadata record(s) could not sync.' : ''),
+        metadataFailed ? 'info' : 'success',
       );
       return assets;
     } finally {
       setUploading(false);
     }
   }, [authSession?.user?.id, notify, refresh, snapshot.media]);
+
+  const handleDriveSyncComplete = useCallback(async (eventId: string) => {
+    if (!authUserId || !supabase) return;
+    await cleanupDriveBackedPreviewsForEvent(authUserId, eventId);
+  }, [authUserId]);
 
   const handleMarkDriveUploaded = useCallback(async (asset: MediaAsset, remoteFile: GoogleDriveFile) => {
     const nextAsset: MediaAsset = {
@@ -724,7 +765,7 @@ function Workspace() {
           <Routes>
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
