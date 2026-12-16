@@ -495,6 +495,19 @@ $function$;
 
 -- Search stays in the database boundary. The guest's descriptor is transient;
 -- only signed URLs for matched private previews leave the Edge Function.
+create table if not exists private.guest_search_attempts (
+  id uuid primary key default gen_random_uuid(),
+  access_token_id uuid not null references private.gallery_access_tokens(id) on delete cascade,
+  guest_session_hash char(64) not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists guest_search_attempts_session_time_idx
+  on private.guest_search_attempts(access_token_id, guest_session_hash, created_at desc);
+
+revoke all on private.guest_search_attempts from public, anon, authenticated;
+grant all on private.guest_search_attempts to service_role;
+
 create or replace function public.lens_search_guest_faces(
   p_token_hash text,
   p_session_hash text,
@@ -516,6 +529,8 @@ declare
   v_guest_name text;
   v_query double precision[];
   v_results jsonb;
+  v_minute_attempts integer;
+  v_hour_attempts integer;
 begin
   if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
      or p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64}$'
@@ -561,6 +576,25 @@ begin
   ) then
     raise exception 'Explicit selfie-search consent is required' using errcode = '42501';
   end if;
+
+  delete from private.guest_search_attempts
+   where created_at < pg_catalog.clock_timestamp() - interval '7 days';
+
+  select
+    count(*) filter (where created_at >= pg_catalog.clock_timestamp() - interval '1 minute')::integer,
+    count(*) filter (where created_at >= pg_catalog.clock_timestamp() - interval '1 hour')::integer
+  into v_minute_attempts, v_hour_attempts
+  from private.guest_search_attempts
+  where access_token_id = v_token_id
+    and guest_session_hash = p_session_hash;
+
+  if v_minute_attempts >= 5 or v_hour_attempts >= 30 then
+    raise exception 'Too many selfie searches. Please wait before trying again.'
+      using errcode = 'P0001';
+  end if;
+
+  insert into private.guest_search_attempts(access_token_id, guest_session_hash)
+  values (v_token_id, p_session_hash);
 
   select pg_catalog.array_agg((value #>> '{}')::double precision order by ordinality)
     into v_query
