@@ -1,0 +1,1632 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import {
+  Activity,
+  Aperture,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Download,
+  Eye,
+  FileImage,
+  FileVideo,
+  FolderOpen,
+  Grid2X2,
+  List,
+  LogOut,
+  QrCode,
+  HardDrive,
+  Heart,
+  Home,
+  Images,
+  Info,
+  Menu,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ScanFace,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserRound,
+  Users,
+  Wifi,
+  X,
+} from 'lucide-react';
+import {
+  BrowserRouter,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
+import {
+  clearFaceIndex,
+  deleteEventAndMedia,
+  deleteMedia,
+  getWorkspaceSnapshot,
+  replaceWorkspace,
+  saveEvent,
+  saveMedia,
+  saveMediaBatch,
+  updateMediaFavorite,
+  updateMediaClientFavorite,
+  updateMediaClientSelection,
+} from './lib/db';
+import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
+import type { Session } from '@supabase/supabase-js';
+import AuthScreen from './components/AuthScreen';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { cleanupDriveBackedPreviewsForEvent, deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
+import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
+import { downloadWatermarkedAsset } from './lib/watermark';
+import ClientGalleryPage from './pages/ClientGalleryPage';
+import GuestGalleryPage from './pages/GuestGalleryPage';
+import EventStudioWorkspace from './components/EventStudioWorkspace';
+import {
+  createId,
+  formatBytes,
+  formatDate,
+  IMAGE_TYPES,
+  VIDEO_TYPES,
+  DEFAULT_EVENT_SETTINGS,
+  DEFAULT_GALLERY_DESIGN,
+  DEFAULT_WATERMARK_SETTINGS,
+  type EventStatus,
+  type EventGuest,
+  type LensEvent,
+  type MediaAsset,
+  type WatermarkSettings,
+  type WorkspaceSnapshot,
+} from './lib/types';
+import { loadGoogleIdentityServices, requestGoogleDriveAccess, uploadGoogleDriveOriginal, type GoogleDriveFile, type GoogleDriveImportItem } from './lib/google-drive';
+
+type EventDraft = Pick<LensEvent, 'name' | 'type' | 'date' | 'venue' | 'clientName' | 'clientPhone' | 'notes' | 'galleryWelcome'>;
+type ToastState = { message: string; tone: 'success' | 'error' | 'info' } | null;
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
+
+const primaryLinks = [
+  { label: 'Main Dashboard', to: '/', icon: Home },
+  { label: 'Events & QR', to: '/events', icon: CalendarDays },
+  { label: 'Client Galleries', to: '/galleries', icon: Images },
+  { label: 'CatEye AI', to: '/cateye', icon: ScanFace },
+];
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Workspace />
+    </BrowserRouter>
+  );
+}
+
+function Workspace() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>({ events: [], media: [] });
+  const [ready, setReady] = useState(false);
+  const [authSession, setAuthSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [eventDialog, setEventDialog] = useState<LensEvent | 'new' | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<MediaAsset | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [toast, setToast] = useState<ToastState>(null);
+  const authUserId = authSession?.user?.id;
+  const authUserEmail = authSession?.user?.email;
+
+  const refresh = useCallback(async () => {
+    const local = await getWorkspaceSnapshot();
+    let next: WorkspaceSnapshot = local;
+    const ownerId = authSession?.user?.id;
+    if (supabase && ownerId) {
+      const [cloudEvents, cloudMedia] = await Promise.all([
+        loadCloudEvents(ownerId),
+        loadCloudMedia(ownerId, new Set(local.media.map((asset) => asset.id))),
+      ]);
+      const localById = new Map(local.events.map((event) => [event.id, event]));
+      const merged = cloudEvents.map((cloudEvent) => {
+        const localEvent = localById.get(cloudEvent.id);
+        if (!localEvent) return cloudEvent;
+        localById.delete(cloudEvent.id);
+        return {
+          ...localEvent,
+          ...cloudEvent,
+          // Share tokens and client/guest permissions remain local until
+          // their token-verifying Edge Function flow is connected.
+          clientShareToken: localEvent.clientShareToken,
+          guestShareToken: localEvent.guestShareToken,
+          clientShareEnabled: localEvent.clientShareEnabled,
+          guestShareEnabled: localEvent.guestShareEnabled,
+          coverMediaId: localEvent.coverMediaId,
+          watermark: cloudEvent.watermark ?? localEvent.watermark,
+          driveFolder: cloudEvent.driveFolder ?? localEvent.driveFolder,
+          driveDestination: cloudEvent.driveDestination ?? localEvent.driveDestination,
+        };
+      });
+      next = {
+        events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
+        media: [...local.media, ...cloudMedia].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      };
+    }
+    setSnapshot(next);
+    return next;
+  }, [authSession?.user?.id]);
+
+  useEffect(() => {
+    if (!supabase || !isSupabaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
+    let alive = true;
+    void supabase.auth.getSession()
+      .then(({ data }) => {
+        if (alive) {
+          setAuthSession(data.session);
+          setAuthReady(true);
+        }
+      })
+      .catch(() => {
+        if (alive) setAuthReady(true);
+      });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthSession(session);
+      setAuthReady(true);
+    });
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    getWorkspaceSnapshot()
+      .then((data) => {
+        if (alive) {
+          setSnapshot(data);
+          setReady(true);
+        }
+      })
+      .catch((error: unknown) => {
+        if (alive) {
+          setToast({ message: error instanceof Error ? error.message : 'Could not open local workspace.', tone: 'error' });
+          setReady(true);
+        }
+      });
+    return () => { alive = false; };
+  }, []);
+
+  const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message, tone });
+    window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+    void loadGoogleIdentityServices().catch(() => {
+      // The Google Drive panel surfaces actionable setup and network errors.
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!authUserId || !supabase) return;
+    let alive = true;
+    void (async () => {
+      try {
+        await ensureStudioProfile(authUserId, authUserEmail);
+        await refresh();
+      } catch (error) {
+        if (alive) notify(error instanceof Error ? 'Cloud profile: ' + error.message : 'Could not initialize the cloud studio profile.', 'error');
+      }
+    })();
+    return () => { alive = false; };
+  }, [authUserId, authUserEmail, refresh, notify]);
+
+  const handleSaveEvent = useCallback(async (draft: EventDraft, existing?: LensEvent) => {
+    const now = new Date().toISOString();
+    const event: LensEvent = existing
+      ? { ...existing, ...draft, updatedAt: now }
+      : {
+          id: createId('event'),
+          ...draft,
+          status: 'upcoming',
+          galleryEnabled: false,
+          clientShareEnabled: false,
+          guestShareEnabled: false,
+          clientDownloadsEnabled: true,
+          guestDownloadsEnabled: false,
+          galleryWelcome: draft.galleryWelcome,
+          settings: DEFAULT_EVENT_SETTINGS,
+          folders: [],
+          guests: [],
+          galleryDesign: DEFAULT_GALLERY_DESIGN,
+          activityLog: [],
+          galleryViews: 0,
+          guestSearches: 0,
+          downloadCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+    await saveEvent(event);
+    if (authSession?.user?.id) {
+      try {
+        const result = await saveEventToCloud(authSession.user.id, event);
+        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+      } catch (error) {
+        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
+    await refresh();
+    setEventDialog(null);
+    notify(existing ? 'Event details saved.' : 'Your event is ready.');
+    if (!existing) navigate('/events/' + event.id);
+  }, [authSession?.user?.id, navigate, notify, refresh]);
+
+  const handleDeleteEvent = useCallback(async (event: LensEvent) => {
+    const count = snapshot.media.filter((asset) => asset.eventId === event.id).length;
+    const confirmed = window.confirm(
+      'Delete "' + event.name + '" and its ' + count + ' locally stored media file(s)? This cannot be undone.'
+    );
+    if (!confirmed) return;
+    if (authSession?.user?.id) {
+      try {
+        await deleteEventFromCloud(authSession.user.id, event.id);
+      } catch (error) {
+        notify('Could not delete the cloud event: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        return;
+      }
+    }
+    await deleteEventAndMedia(event.id);
+    await refresh();
+    notify('Event and its local media were deleted.', 'info');
+    if (location.pathname === '/events/' + event.id || location.pathname === '/galleries/' + event.id) navigate('/events');
+  }, [authSession?.user?.id, location.pathname, navigate, notify, refresh, snapshot.media]);
+
+  const handleUpload = useCallback(async (eventId: string, fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    const accepted = files.filter((file) => IMAGE_TYPES.includes(file.type) || VIDEO_TYPES.includes(file.type));
+    const rejected = files.length - accepted.length;
+    if (accepted.length === 0) {
+      notify('Choose JPG, PNG, WebP, AVIF, MP4, MOV or WebM files.', 'error');
+      return;
+    }
+
+    const event = snapshot.events.find((item) => item.id === eventId);
+    const destination = event?.driveDestination;
+    if (!destination) {
+      notify('Connect a Google Drive destination for this event before adding photos or videos.', 'error');
+      return;
+    }
+    if (!GOOGLE_CLIENT_ID) {
+      notify('Google Drive is not configured. Check VITE_GOOGLE_CLIENT_ID in .env.local.', 'error');
+      return;
+    }
+
+    // Start OAuth synchronously from the file-picker interaction so the browser allows Google's consent popup.
+    let tokenPromise: Promise<string>;
+    try {
+      tokenPromise = requestGoogleDriveAccess(GOOGLE_CLIENT_ID, GOOGLE_DRIVE_FILE_SCOPE);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Google Drive authorization could not start.', 'error');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const token = await tokenPromise;
+      const createdAt = new Date().toISOString();
+      const assets: MediaAsset[] = accepted.map((file) => ({
+        id: createId('media'),
+        eventId,
+        name: file.name,
+        mimeType: file.type,
+        size: file.size,
+        createdAt,
+        favorite: false,
+        faceDescriptors: [],
+        blob: file,
+      }));
+
+      // Keep a local recovery copy first. The original is then uploaded directly to the event folder in Google Drive.
+      await saveMediaBatch(assets);
+      let uploaded = 0;
+      let failed = 0;
+      let metadataFailed = 0;
+      for (const asset of assets) {
+        try {
+          const file = new File([asset.blob], asset.name, {
+            type: asset.mimeType,
+            lastModified: new Date(asset.createdAt).getTime(),
+          });
+          const remoteFile = await uploadGoogleDriveOriginal(
+            token,
+            destination.folderId,
+            file,
+            eventId,
+            asset.id,
+          );
+          const nextAsset: MediaAsset = {
+            ...asset,
+            driveFileId: remoteFile.id,
+            driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
+            driveModifiedTime: remoteFile.modifiedTime,
+          };
+          await saveMedia(nextAsset);
+          uploaded += 1;
+          if (authUserId && supabase) {
+            try {
+              await saveDriveOriginalReference(authUserId, nextAsset);
+            } catch (metadataError) {
+              metadataFailed += 1;
+              console.error('FRAMVIX Lens Drive media metadata sync failed:', metadataError);
+            }
+          }
+        } catch (uploadError) {
+          failed += 1;
+          console.error('FRAMVIX Lens original upload failed:', asset.name, uploadError);
+        }
+      }
+
+      await refresh();
+      const message = uploaded + '/' + assets.length + ' original file(s) saved to Google Drive folder "' + destination.folderName + '".' +
+        (failed ? ' ' + failed + ' file(s) remain safely in this browser and can be retried from the Google Drive tab.' : '') +
+        (metadataFailed ? ' ' + metadataFailed + ' Drive reference(s) need a metadata retry.' : '') +
+        (rejected ? ' ' + rejected + ' unsupported file(s) skipped.' : '');
+      notify(message, failed || metadataFailed || rejected ? 'info' : 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Google Drive upload failed. No files were sent to Supabase Storage.', 'error');
+    } finally {
+      setUploading(false);
+    }
+  }, [authUserId, notify, refresh, snapshot.events]);
+
+  const handleDriveImport = useCallback(async (eventId: string, items: GoogleDriveImportItem[]) => {
+    if (!items.length) return [];
+    setUploading(true);
+    try {
+      const createdAt = new Date().toISOString();
+      const existingByDriveId = new Map(
+        snapshot.media
+          .filter((asset) => asset.eventId === eventId && asset.driveFileId)
+          .map((asset) => [asset.driveFileId!, asset]),
+      );
+      const importedManifest = snapshot.events.find((item) => item.id === eventId)?.driveFolder?.importedFiles ?? [];
+      const manifestMediaIds = new Map(importedManifest.map((item) => [item.driveFileId, item.mediaId]));
+      const assets: MediaAsset[] = items.map(({ file, localFile }) => {
+        const existing = existingByDriveId.get(file.id);
+        return {
+          ...(existing ?? {}),
+          // Reuse the event manifest or Lens Drive app-property ID when restoring on a new browser.
+          id: existing?.id
+            ?? manifestMediaIds.get(file.id)
+            ?? (file.appProperties?.framvixEventId === eventId ? file.appProperties.framvixMediaId : undefined)
+            ?? createId('media'),
+          eventId,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.size,
+          createdAt: existing?.createdAt ?? createdAt,
+          favorite: existing?.favorite ?? false,
+          // A changed source image invalidates the old face descriptor index.
+          faceDescriptors: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
+            ? existing.faceDescriptors
+            : [],
+          faceIndexedAt: existing && existing.driveModifiedTime === file.modifiedTime && existing.size === file.size
+            ? existing.faceIndexedAt
+            : undefined,
+          driveFileId: file.id,
+          driveOriginalPath: file.webViewLink ?? ('https://drive.google.com/file/d/' + file.id + '/view'),
+          driveModifiedTime: file.modifiedTime,
+          blob: localFile,
+        };
+      });
+      // Put new and changed files into the same IndexedDB media ID, preserving
+      // favourites, face index and client selection metadata on an update.
+      await saveMediaBatch(assets);
+      const ownerId = authSession?.user?.id;
+      let metadataFailed = 0;
+      if (supabase && ownerId) {
+        for (const asset of assets) {
+          try {
+            // Persist Drive file references and searchable metadata only. Media bytes stay in Google Drive.
+            await saveDriveOriginalReference(ownerId, asset);
+          } catch (error) {
+            metadataFailed += 1;
+            console.error('FRAMVIX Lens Drive metadata sync failed:', error);
+          }
+        }
+      }
+      await refresh();
+      notify(
+        assets.length + ' Drive file(s) imported into this browser. Originals remain in Google Drive.' +
+        (ownerId ? ' Event/media details only are synced to Supabase.' : '') +
+        (metadataFailed ? ' ' + metadataFailed + ' Drive metadata record(s) could not sync.' : ''),
+        metadataFailed ? 'info' : 'success',
+      );
+      return assets;
+    } finally {
+      setUploading(false);
+    }
+  }, [authSession?.user?.id, notify, refresh, snapshot.events, snapshot.media]);
+
+  const handleDriveSyncComplete = useCallback(async (eventId: string) => {
+    if (!authUserId || !supabase) return;
+    await cleanupDriveBackedPreviewsForEvent(authUserId, eventId);
+  }, [authUserId]);
+
+  const handleMarkDriveUploaded = useCallback(async (asset: MediaAsset, remoteFile: GoogleDriveFile) => {
+    const nextAsset: MediaAsset = {
+      ...asset,
+      driveFileId: remoteFile.id,
+      driveOriginalPath: remoteFile.webViewLink ?? ('https://drive.google.com/file/d/' + remoteFile.id + '/view'),
+      driveModifiedTime: remoteFile.modifiedTime,
+    };
+    // Persist locally first: a transient cloud metadata error must not cause
+    // the next upload attempt to create a duplicate object in Google Drive.
+    await saveMedia(nextAsset);
+    let cloudSaved = true;
+    if (authUserId && supabase) {
+      try {
+        await saveDriveOriginalReference(authUserId, nextAsset);
+        await updateCloudMediaMetadata(authUserId, nextAsset);
+      } catch (error) {
+        cloudSaved = false;
+        console.error('FRAMVIX Lens Drive reference cloud sync failed:', error);
+      }
+    }
+    await refresh();
+    notify(
+      cloudSaved
+        ? 'Original backed up to Google Drive: ' + nextAsset.name
+        : 'Original uploaded and saved locally; its Drive reference could not sync to cloud yet: ' + nextAsset.name,
+      cloudSaved ? 'success' : 'info',
+    );
+  }, [authUserId, notify, refresh]);
+
+  const handleFavorite = useCallback(async (asset: MediaAsset) => {
+    await updateMediaFavorite(asset.id, !asset.favorite);
+    await refresh();
+    if (selectedPhoto?.id === asset.id) {
+      setSelectedPhoto({ ...asset, favorite: !asset.favorite });
+    }
+  }, [refresh, selectedPhoto]);
+
+  const handleClientSelection = useCallback(async (asset: MediaAsset) => {
+    const event = snapshot.events.find((item) => item.id === asset.eventId);
+    const settings = { ...DEFAULT_EVENT_SETTINGS, ...event?.settings };
+    if (!asset.clientSelected && settings.selectionPhase === 'locked') {
+      notify('Final selections are locked by the studio.', 'error');
+      return;
+    }
+    const selectedCount = snapshot.media.filter((item) => item.eventId === asset.eventId && item.clientSelected).length;
+    if (!asset.clientSelected && settings.maxPhotoSelection > 0 && selectedCount >= settings.maxPhotoSelection) {
+      notify('The final selection limit of ' + settings.maxPhotoSelection + ' photos has been reached.', 'error');
+      return;
+    }
+    if (settings.selectionDeadline && new Date(settings.selectionDeadline + 'T23:59:59').getTime() < Date.now()) {
+      notify('The photo selection deadline has passed.', 'error');
+      return;
+    }
+    await updateMediaClientSelection(asset.id, !asset.clientSelected);
+    await refresh();
+    notify(asset.clientSelected ? 'Removed from client selection.' : 'Added to client selection.');
+  }, [notify, refresh, snapshot.events, snapshot.media]);
+
+  const handleClientFavorite = useCallback(async (asset: MediaAsset) => {
+    await updateMediaClientFavorite(asset.id, !asset.clientFavourited);
+    await refresh();
+    notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
+  }, [notify, refresh]);
+
+  const handleRegisterGuest = useCallback(async (eventId: string, guest: EventGuest) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) throw new Error('Event is no longer available.');
+    const guests = event.guests ?? [];
+    const duplicate = guests.some((item) => (guest.mobile && item.mobile === guest.mobile) || (guest.email && item.email.toLowerCase() === guest.email.toLowerCase()));
+    if (duplicate) throw new Error('This guest is already registered for the event.');
+    await saveEvent({ ...event, guests: [...guests, guest], updatedAt: new Date().toISOString() });
+    await refresh();
+    notify('Guest registered in this local preview.', 'info');
+  }, [notify, refresh, snapshot.events]);
+
+  const handleGalleryView = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, galleryViews: (event.galleryViews ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
+  const handleGuestSearchCount = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, guestSearches: (event.guestSearches ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
+  const handleGalleryDownload = useCallback(async (eventId: string) => {
+    const event = snapshot.events.find((item) => item.id === eventId);
+    if (!event) return;
+    await saveEvent({ ...event, downloadCount: (event.downloadCount ?? 0) + 1, updatedAt: new Date().toISOString() });
+    await refresh();
+  }, [refresh, snapshot.events]);
+
+  const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
+    await saveEvent(event);
+    if (authSession?.user?.id) {
+      try {
+        const result = await saveEventToCloud(authSession.user.id, event);
+        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+      } catch (error) {
+        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
+    await refresh();
+    notify(action + ' saved.');
+  }, [authSession?.user?.id, notify, refresh]);
+
+  const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
+    await saveMedia(asset);
+    if (authUserId && supabase) {
+      try {
+        await updateCloudMediaMetadata(authUserId, asset);
+      } catch (error) {
+        notify('Saved locally, but cloud media settings did not sync: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+      }
+    }
+    await refresh();
+  }, [authUserId, notify, refresh]);
+
+  const handleOpenCatEye = useCallback((eventId: string) => {
+    navigate('/cateye?event=' + encodeURIComponent(eventId));
+  }, [navigate]);
+
+  const handleSignOut = useCallback(async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) notify('Could not sign out: ' + error.message, 'error');
+    else notify('Signed out of FRAMVIX Lens.', 'info');
+  }, [notify]);
+
+  const handleDeletePhoto = useCallback(async (asset: MediaAsset) => {
+    if (!window.confirm('Remove "' + asset.name + '" from this Lens workspace? Its original file in Google Drive will not be deleted.')) return;
+    if (authSession?.user?.id && supabase) {
+      try {
+        await deleteMediaFromCloud(authSession.user.id, asset.id);
+      } catch (error) {
+        notify('Could not remove the cloud media metadata: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        return;
+      }
+    }
+    await deleteMedia(asset.id);
+    setSelectedPhoto(null);
+    await refresh();
+    notify('Removed from this Lens workspace. Any Google Drive original remains untouched.', 'info');
+  }, [authSession?.user?.id, notify, refresh]);
+
+  const handleEventExport = useCallback(async (event: LensEvent) => {
+    try {
+      const assets = snapshot.media.filter((asset) => asset.eventId === event.id);
+      if (assets.length === 0) {
+        notify('This event has no media to export yet.', 'info');
+        return;
+      }
+      const archive = await buildEventArchive(event, assets);
+      downloadBlob(archive, 'FRAMVIX-' + event.name.replace(/[^a-z0-9-_]+/gi, '-') + '.zip');
+      notify('Event archive prepared for download.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not prepare event archive.', 'error');
+    }
+  }, [notify, snapshot.media]);
+
+  const handleRefresh = useCallback(async () => {
+    await refresh();
+    notify('Workspace refreshed.', 'info');
+  }, [notify, refresh]);
+
+  const routeEvent = location.pathname.startsWith('/events/')
+    ? snapshot.events.find((item) => item.id === location.pathname.split('/').pop())
+    : undefined;
+
+  const pageTitle = location.pathname.startsWith('/events/')
+    ? 'Event workspace'
+    : location.pathname.startsWith('/galleries/')
+      ? 'Gallery'
+      : ({
+          '/': 'Main Dashboard',
+          '/events': 'Events & QR',
+          '/galleries': 'Client Galleries',
+          '/cateye': 'CatEye AI',
+          '/settings': 'Studio Settings',
+        } as Record<string, string>)[location.pathname] ?? 'Workspace';
+
+  if (!ready || !authReady) {
+    return <div className="boot-screen"><div className="boot-mark"><Aperture size={28} /></div><div className="boot-wordmark">FRAMVIX <span>LENS</span></div><div className="boot-loader" /><p>Opening your studio workspace…</p></div>;
+  }
+
+  if (location.pathname.startsWith('/g/') || location.pathname.startsWith('/guest/')) {
+    return (
+      <Routes>
+        <Route path="/g/:slug/:token" element={<ClientGalleryPage events={snapshot.events} media={snapshot.media} onFavorite={handleClientFavorite} onSelect={handleClientSelection} onView={handleGalleryView} onDownload={handleGalleryDownload} />} />
+        <Route path="/guest/:slug/:token" element={<GuestGalleryPage events={snapshot.events} media={snapshot.media} onRegister={handleRegisterGuest} onSearch={handleGuestSearchCount} onDownload={handleGalleryDownload} />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    );
+  }
+
+  if (isSupabaseConfigured && !authSession) return <AuthScreen />;
+
+  return (
+    <div className="lens-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+          <span className="brand-product">LENS <i /> STUDIO WORKSPACE</span>
+        </div>
+
+        <div className="nav-label">WORKSPACE</div>
+        <nav className="side-nav" aria-label="Main navigation">
+          {primaryLinks.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <item.icon size={18} strokeWidth={1.8} />
+              <span>{item.label}</span>
+              {item.to === '/cateye' && <span className="nav-new">AI</span>}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="nav-label nav-label-spaced">STUDIO</div>
+        <button className="side-link side-link-muted" type="button" disabled title="Live Connect is planned for a later milestone.">
+          <Wifi size={18} strokeWidth={1.8} />
+          <span>Live Connect</span>
+          <span className="nav-later">LATER</span>
+        </button>
+        <NavLink to="/settings" className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}>
+          <Settings2 size={18} strokeWidth={1.8} />
+          <span>Studio Settings</span>
+        </NavLink>
+
+        <div className="sidebar-bottom">
+          <div className="local-status-card">
+            <div className="local-status-icon"><HardDrive size={16} /></div>
+            <div><strong>{authSession ? 'Cloud studio account' : 'Local workspace'}</strong><span>{authSession ? 'Events + media metadata in cloud' : 'Saved on this device'}</span></div>
+            <span className="local-status-dot" />
+          </div>
+          <div className="studio-profile">
+            <div className="studio-avatar">F</div>
+            <div><strong>FRAMVIX Studio</strong><span>Photography · Films</span></div>
+            <MoreHorizontal size={17} />
+          </div>
+        </div>
+      </aside>
+
+      {mobileMenuOpen && (
+        <div className="mobile-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
+          <div className="mobile-drawer" onClick={(event) => event.stopPropagation()}>
+            <div className="mobile-drawer-head"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><button className="icon-btn" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu"><X size={19} /></button></div>
+            <nav className="side-nav">
+              {primaryLinks.map((item) => (
+                <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}>
+                  <item.icon size={18} /><span>{item.label}</span>
+                </NavLink>
+              ))}
+              <NavLink to="/settings" onClick={() => setMobileMenuOpen(false)} className={({ isActive }) => 'side-link' + (isActive ? ' is-active' : '')}><Settings2 size={18} /><span>Studio Settings</span></NavLink>
+            </nav>
+          </div>
+        </div>
+      )}
+
+      <div className="main-area">
+        <div className="plan-banner">
+          <div className="plan-banner-brand"><span>F</span><strong>FRAMVIX STUDIO</strong></div>
+          <div className="plan-banner-message"><strong>{authSession ? 'FRAMVIX Drive-first studio' : 'Studio workspace preview'}</strong><span>{authSession ? 'Events + metadata sync · originals in Google Drive · local working copy' : 'Local mode · Your event files stay on this browser'}</span></div>
+          <button onClick={() => navigate('/settings')}>Backup workspace <ArrowUpRight size={13} /></button>
+        </div>
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-btn mobile-menu-btn" onClick={() => setMobileMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
+            <div className="topbar-crumb"><span>STUDIO OVERVIEW</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div>
+          </div>
+          <div className="topbar-right">
+            <button className="top-tool-button" onClick={() => navigate('/cateye')}><ScanFace size={15} /> CatEye AI</button>
+            <button className="icon-btn top-refresh" onClick={handleRefresh} title="Refresh workspace" aria-label="Refresh workspace"><RefreshCw size={16} /></button>
+            <button className="top-tool-button top-settings-button" onClick={() => navigate('/settings')}><Settings2 size={15} /> Studio Settings</button>
+            {authSession && <button className="top-tool-button top-signout-button" onClick={() => void handleSignOut()}><LogOut size={15} /> Sign out</button>}
+            <div className="top-avatar" title={authSession?.user.email ?? 'FRAMVIX Studio'}>{authSession?.user.email?.slice(0, 1).toUpperCase() || 'F'}</div>
+          </div>
+        </header>
+
+        <main className="page-wrap">
+          <Routes>
+            <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
+            <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
+            <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
+            <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
+            <Route path="/settings" element={<SettingsPage events={snapshot.events} media={snapshot.media} onRefresh={refresh} notify={notify} onReplace={async (data) => { await replaceWorkspace(data); await refresh(); }} />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </main>
+      </div>
+
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        {primaryLinks.map((item) => (
+          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={({ isActive }) => 'mobile-tab' + (isActive ? ' is-active' : '')}>
+            <item.icon size={19} /><span>{item.label === 'Overview' ? 'Home' : item.label === 'Smart Galleries' ? 'Galleries' : item.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {eventDialog && (
+        <EventDialog
+          key={eventDialog === 'new' ? 'new' : eventDialog.id}
+          event={eventDialog === 'new' ? undefined : eventDialog}
+          onClose={() => setEventDialog(null)}
+          onSave={handleSaveEvent}
+        />
+      )}
+
+      {selectedPhoto && (
+        <PhotoViewer
+          asset={snapshot.media.find((item) => item.id === selectedPhoto.id) ?? selectedPhoto}
+          onClose={() => setSelectedPhoto(null)}
+          onFavorite={handleFavorite}
+          onDelete={handleDeletePhoto}
+          watermark={snapshot.events.find((item) => item.id === selectedPhoto.eventId)?.watermark}
+        />
+      )}
+
+      {toast && <div className={'toast toast-' + toast.tone}><span className="toast-icon">{toast.tone === 'success' ? <CheckCircle2 size={16} /> : toast.tone === 'error' ? <CircleAlert size={16} /> : <Info size={16} />}</span>{toast.message}</div>}
+    </div>
+  );
+}
+
+function PageHeading({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="page-heading">
+      <div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>
+      {action && <div className="page-heading-action">{action}</div>}
+    </div>
+  );
+}
+
+function PrimaryButton({ children, onClick, type = 'button', disabled = false }: { children: ReactNode; onClick?: () => void; type?: 'button' | 'submit'; disabled?: boolean }) {
+  return <button className="btn-primary" type={type} onClick={onClick} disabled={disabled}>{children}</button>;
+}
+
+function StatusBadge({ status }: { status: EventStatus }) {
+  const labels: Record<EventStatus, string> = {
+    upcoming: 'Upcoming',
+    live: 'Live',
+    processing: 'Processing',
+    delivered: 'Delivered',
+    archived: 'Archived',
+  };
+  return <span className={'status-badge status-' + status}><i />{labels[status]}</span>;
+}
+
+function DashboardPage({
+  events,
+  media,
+  onNew,
+  onOpenPhoto,
+}: {
+  events: LensEvent[];
+  media: MediaAsset[];
+  onNew: () => void;
+  onOpenPhoto: (asset: MediaAsset) => void;
+}) {
+  const navigate = useNavigate();
+  const totalPhotos = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
+  const activeEvents = events.filter((event) => event.status !== 'archived').length;
+  const activeGalleries = events.filter((event) => media.some((asset) => asset.eventId === event.id) || event.galleryEnabled).length;
+  const indexedPhotos = media.filter((asset) => Boolean(asset.faceIndexedAt)).length;
+  const favourites = media.filter((asset) => asset.favorite).length;
+  const totalBytes = media.reduce((sum, asset) => sum + asset.size, 0);
+  const upcoming = events.filter((event) => new Date(event.date + 'T23:59:59').getTime() >= Date.now() && event.status !== 'archived').length;
+  const awaitingAI = media.filter((asset) => asset.mimeType.startsWith('image/') && !asset.faceIndexedAt).length;
+  const recentEvents = [...events].filter((event) => event.status !== 'archived').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const recentMedia = [...media].slice(0, 5);
+
+  return (
+    <>
+      <section className="dashboard-welcome">
+        <div>
+          <div className="eyebrow"><Aperture size={13} /> YOUR STUDIO AT A GLANCE</div>
+          <h1>Studio Overview</h1>
+          <p>Welcome back to FRAMVIX Studio. Here's what's happening across your events and galleries.</p>
+        </div>
+        <div className="welcome-actions">
+          <button className="btn-outline" onClick={() => navigate('/cateye')}><ScanFace size={15} /> Start AI discovery</button>
+          <PrimaryButton onClick={onNew}><Plus size={16} /> Create new event</PrimaryButton>
+        </div>
+      </section>
+
+      <div className="stats-grid stats-grid-main">
+        <MetricCard icon={CalendarDays} label="Total Events" value={String(events.length)} helper={activeEvents + ' active in workspace'} tone="copper" />
+        <MetricCard icon={Images} label="Total Photos" value={totalPhotos.toLocaleString('en-IN')} helper={media.length.toLocaleString('en-IN') + ' photos & videos'} tone="ivory" />
+        <MetricCard icon={FolderOpen} label="Client Galleries" value={String(activeGalleries)} helper="Event collections created" tone="violet" />
+        <MetricCard icon={ScanFace} label="AI Indexed Photos" value={indexedPhotos.toLocaleString('en-IN')} helper="CatEye event index" tone="blue" />
+      </div>
+
+      <section className="dashboard-section">
+        <div className="section-title-row">
+          <div><div className="eyebrow">STUDIO OPERATIONS</div><h2>Media & activity</h2></div>
+          <button className="text-action" onClick={() => navigate('/settings')}>Storage details <ArrowUpRight size={14} /></button>
+        </div>
+        <div className="operations-grid">
+          <div className="operation-card operation-upcoming">
+            <div className="operation-card-top"><span className="operation-label">UPCOMING EVENTS</span><CalendarDays size={16} /></div>
+            <div className="operation-value">{upcoming}</div>
+            <div className="operation-foot"><span>Scheduled shoots in your workspace</span><span className="operation-spark">↗</span></div>
+          </div>
+          <div className="operation-card operation-ai">
+            <div className="operation-card-top"><span className="operation-label">PHOTOS TO INDEX</span><ScanFace size={16} /></div>
+            <div className="operation-value">{awaitingAI.toLocaleString('en-IN')}</div>
+            <div className="operation-foot"><span>Images waiting for CatEye AI</span><button onClick={() => navigate('/cateye')}>Open AI <ArrowUpRight size={12} /></button></div>
+          </div>
+          <div className="operation-card operation-favourites">
+            <div className="operation-card-top"><span className="operation-label">FAVOURITE FRAMES</span><Heart size={16} /></div>
+            <div className="operation-value">{favourites.toLocaleString('en-IN')}</div>
+            <div className="operation-foot"><span>{formatBytes(totalBytes)} media stored locally</span><button onClick={() => navigate('/galleries')}>View galleries <ArrowUpRight size={12} /></button></div>
+          </div>
+        </div>
+      </section>
+
+      <div className="dashboard-grid dashboard-grid-gallery">
+        <section className="panel events-panel">
+          <PanelHeader eyebrow="EVENT MANAGEMENT" title="Recent Events" action={<button className="text-action" onClick={() => navigate('/events')}>View all <ArrowUpRight size={14} /></button>} />
+          {recentEvents.length === 0 ? (
+            <EmptyState icon={CalendarDays} title="No events created yet" text="Create your first wedding, engagement or studio event. Your event workspace will appear here." action={<PrimaryButton onClick={onNew}><Plus size={15} /> Create event</PrimaryButton>} />
+          ) : (
+            <div className="recent-event-list">
+              {recentEvents.map((event) => {
+                const count = media.filter((asset) => asset.eventId === event.id).length;
+                return (
+                  <button className="recent-event-row" key={event.id} onClick={() => navigate('/events/' + event.id)}>
+                    <div className="date-tile"><strong>{new Date(event.date + 'T12:00:00').toLocaleDateString('en-IN', { day: '2-digit' })}</strong><span>{new Date(event.date + 'T12:00:00').toLocaleDateString('en-IN', { month: 'short' })}</span></div>
+                    <div className="recent-event-copy"><strong>{event.name}</strong><span>{event.type} <i /> {event.venue || 'Venue not added'}</span></div>
+                    <div className="recent-event-meta"><StatusBadge status={event.status} /><small>{count} files</small></div>
+                    <ChevronRight size={17} className="muted-chevron" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="panel quick-panel">
+          <PanelHeader eyebrow="STUDIO SHORTCUTS" title="Quick Tools" />
+          <QuickAction icon={CalendarDays} title="Events & QR" text="Organise shoots and event details." onClick={() => navigate('/events')} tone="copper" />
+          <QuickAction icon={Images} title="Client Galleries" text="Browse and prepare media collections." onClick={() => navigate('/galleries')} tone="ivory" />
+          <QuickAction icon={ScanFace} title="CatEye AI" text="Find event photographs by selfie." onClick={() => navigate('/cateye')} tone="violet" />
+          <div className="privacy-footnote"><ShieldCheck size={14} /> Private local workspace · No cloud sync active.</div>
+        </section>
+      </div>
+
+      <section className="panel recent-media-panel">
+        <PanelHeader eyebrow="LATEST ADDED" title="Recent Media" action={<button className="text-action" onClick={() => navigate('/galleries')}>Open galleries <ArrowUpRight size={14} /></button>} />
+        {recentMedia.length === 0 ? (
+          <div className="media-empty"><div className="media-empty-icon"><FileImage size={23} /></div><strong>Your photo library starts here</strong><span>Open an event and upload your first photographs.</span></div>
+        ) : (
+          <div className="recent-media-strip">
+            {recentMedia.map((asset) => <MediaThumb key={asset.id} asset={asset} onClick={() => onOpenPhoto(asset)} compact />)}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function MetricCard({ icon: Icon, label, value, helper, tone }: { icon: typeof Activity; label: string; value: string; helper: string; tone: 'copper' | 'ivory' | 'violet' | 'blue' }) {
+  return <div className="metric-card"><div className={'metric-icon metric-' + tone}><Icon size={18} strokeWidth={1.8} /></div><div className="metric-label">{label}</div><div className="metric-value">{value}</div><div className="metric-helper">{helper}</div></div>;
+}
+
+function PanelHeader({ eyebrow, title, action }: { eyebrow: string; title: string; action?: ReactNode }) {
+  return <div className="panel-heading"><div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2></div>{action}</div>;
+}
+
+function QuickAction({ icon: Icon, title, text, onClick, tone }: { icon: typeof Activity; title: string; text: string; onClick: () => void; tone: string }) {
+  return <button className="quick-action" onClick={onClick}><span className={'quick-action-icon quick-' + tone}><Icon size={18} /></span><span className="quick-action-copy"><strong>{title}</strong><small>{text}</small></span><ArrowUpRight size={15} /></button>;
+}
+
+function EmptyState({ icon: Icon, title, text, action }: { icon: typeof Activity; title: string; text: string; action?: ReactNode }) {
+  return <div className="empty-state"><div className="empty-icon"><Icon size={22} /></div><strong>{title}</strong><p>{text}</p>{action}</div>;
+}
+
+function EventsPage({
+  events,
+  media,
+  onNew,
+  onEdit,
+  onDelete,
+  onUpdate,
+}: {
+  events: LensEvent[];
+  media: MediaAsset[];
+  onNew: () => void;
+  onEdit: (event: LensEvent) => void;
+  onDelete: (event: LensEvent) => void;
+  onUpdate: (event: LensEvent, action?: string) => Promise<void>;
+}) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'ready' | 'completed' | 'uploading' | 'selection'>('all');
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
+  const [sortBy, setSortBy] = useState<'event' | 'created'>('event');
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const navigate = useNavigate();
+
+  const photosCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
+  const activeCount = events.filter((event) => !['delivered', 'archived'].includes(event.status)).length;
+  const readyCount = events.filter((event) => Boolean(event.settings?.published) && !['delivered', 'archived'].includes(event.status)).length;
+  const completedCount = events.filter((event) => event.status === 'delivered').length;
+  const uploadingCount = events.filter((event) => event.status === 'processing').length;
+  const selectionCount = events.filter((event) => event.settings?.selectionPhase === 'final').length;
+
+  const filtered = useMemo(() => {
+    const value = query.toLowerCase().trim();
+    return events
+      .filter((event) => {
+        if (filter === 'ready') return Boolean(event.settings?.published) && !['delivered', 'archived'].includes(event.status);
+        if (filter === 'completed') return event.status === 'delivered';
+        if (filter === 'uploading') return event.status === 'processing';
+        if (filter === 'selection') return event.settings?.selectionPhase === 'final';
+        return true;
+      })
+      .filter((event) => !value || [
+        event.name,
+        event.type,
+        event.venue,
+        event.clientName,
+        event.id,
+        event.date,
+      ].some((field) => field.toLowerCase().includes(value)))
+      .sort((first, second) => {
+        const firstValue = sortBy === 'created' ? first.createdAt : first.date;
+        const secondValue = sortBy === 'created' ? second.createdAt : second.date;
+        return sort === 'newest' ? secondValue.localeCompare(firstValue) : firstValue.localeCompare(secondValue);
+      });
+  }, [events, filter, query, sort, sortBy]);
+
+  const openShare = (event: LensEvent) => navigate('/events/' + event.id + '?tab=sharing');
+  const statusChange = (event: LensEvent, status: EventStatus) => {
+    void onUpdate({ ...event, status, updatedAt: new Date().toISOString() }, 'Gallery status updated');
+  };
+
+  return (
+    <>
+      <PageHeading eyebrow="EVENT & GALLERY MANAGEMENT" title="All Galleries" description="Manage event collections, review photo selections, control gallery access and share private galleries with clients." action={<PrimaryButton onClick={onNew}><Plus size={16} /> Add Gallery</PrimaryButton>} />
+      <div className="gallery-admin-stats">
+        <div><span>Total Galleries</span><strong>{events.length}</strong><i><Images size={19} /></i></div>
+        <div><span>Total Photos</span><strong>{photosCount.toLocaleString('en-IN')}</strong><i className="stat-orange"><FileImage size={19} /></i></div>
+        <div><span>Active Projects</span><strong>{activeCount}</strong><i className="stat-green"><Activity size={19} /></i></div>
+      </div>
+
+      <div className="gallery-status-tabs">
+        {([
+          ['all', 'All', events.length],
+          ['ready', 'Ready', readyCount],
+          ['completed', 'Completed', completedCount],
+          ['uploading', 'Uploading', uploadingCount],
+          ['selection', 'In Selection', selectionCount],
+        ] as Array<[typeof filter, string, number]>).map(([value, label, count]) => (
+          <button key={value} className={filter === value ? 'is-active' : ''} onClick={() => setFilter(value)}>
+            {filter === value && <i />} {label} <span>({count})</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="gallery-admin-toolbar">
+        <label className="search-box"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search by Name, ID or Date" /></label>
+        <div className="toolbar-select"><select value={sortBy} onChange={(change) => setSortBy(change.target.value as 'event' | 'created')}><option value="created">Created Date</option><option value="event">Event Date</option></select><ChevronDown size={13} /></div>
+        <div className="toolbar-select"><select value={sort} onChange={(change) => setSort(change.target.value as 'newest' | 'oldest')}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><ChevronDown size={13} /></div>
+        <div className="gallery-admin-toolbar-actions">
+          <PrimaryButton onClick={onNew}><Plus size={14} /> Add Gallery</PrimaryButton>
+          <div className="gallery-view-toggle"><button className={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')} title="List view"><List size={15} /></button><button className={view === 'grid' ? 'is-active' : ''} onClick={() => setView('grid')} title="Grid view"><Grid2X2 size={15} /></button></div>
+        </div>
+        <span className="toolbar-count">{filtered.length} / {events.length}</span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="panel empty-events-panel"><EmptyState icon={query ? Search : CalendarDays} title={events.length === 0 ? 'No galleries created yet' : 'No galleries match this view'} text={events.length === 0 ? 'Create your first wedding, engagement or studio event. Each one receives its own gallery workspace.' : 'Try another search or status filter.'} action={events.length === 0 ? <PrimaryButton onClick={onNew}><Plus size={15} /> Create first gallery</PrimaryButton> : undefined} /></div>
+      ) : view === 'list' ? (
+        <div className="gallery-table-wrap">
+          <table className="gallery-admin-table">
+            <thead><tr><th>SR</th><th>IMAGE</th><th>EVENT ID</th><th>EVENT DATE</th><th>EVENT / COUPLE NAME</th><th>STATUS</th><th>CREATED DATE</th><th>TOTAL PHOTOS</th><th>GUESTS</th><th>ACTION</th></tr></thead>
+            <tbody>
+              {filtered.map((event, index) => {
+                const eventAssets = media.filter((asset) => asset.eventId === event.id);
+                const photoCount = eventAssets.filter((asset) => asset.mimeType.startsWith('image/')).length;
+                const cover = eventAssets.find((asset) => asset.id === event.coverMediaId) ?? eventAssets.find((asset) => asset.mimeType.startsWith('image/'));
+                return (
+                  <tr key={event.id}>
+                    <td>{index + 1}</td>
+                    <td><button className="gallery-table-thumb" onClick={() => navigate('/events/' + event.id)}>{cover ? <TableMediaPreview asset={cover} /> : <Aperture size={19} />}</button></td>
+                    <td><span className="gallery-id">{event.id.slice(-5).toUpperCase()}</span></td>
+                    <td>{formatDate(event.date)}</td>
+                    <td><button className="gallery-table-name" onClick={() => navigate('/events/' + event.id)}>{event.name}</button><small>{event.type}{event.venue ? ' · ' + event.venue : ''}</small></td>
+                    <td><select className={'gallery-status-select status-' + event.status} value={event.status} onChange={(change) => statusChange(event, change.target.value as EventStatus)}><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="processing">Processing</option><option value="delivered">Completed</option><option value="archived">Archived</option></select></td>
+                    <td>{new Date(event.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                    <td>{photoCount.toLocaleString('en-IN')}</td>
+                    <td>{(event.guests ?? []).length}</td>
+                    <td><div className="gallery-table-actions"><button className="gallery-share-button" onClick={() => openShare(event)}><QrCode size={13} /> Share</button><button className="mini-icon-btn" title="Open event workspace" onClick={() => navigate('/events/' + event.id)}><MoreHorizontal size={15} /></button></div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="event-card-grid">
+          {filtered.map((event) => {
+            const eventAssets = media.filter((asset) => asset.eventId === event.id);
+            const cover = eventAssets.find((asset) => asset.id === event.coverMediaId) ?? eventAssets.find((asset) => asset.mimeType.startsWith('image/'));
+            return (
+              <article className="event-card" key={event.id}>
+                <button className="event-cover" onClick={() => navigate('/events/' + event.id)}>
+                  {cover ? <MediaThumb asset={cover} onClick={() => navigate('/events/' + event.id)} compact /> : <div className="event-cover-empty"><Aperture size={29} /><span>FRAMVIX / EVENT</span></div>}
+                  <span className="event-cover-count"><Images size={12} /> {eventAssets.length} files</span>
+                </button>
+                <div className="event-card-body">
+                  <div className="event-card-overline"><span>{event.type}</span><StatusBadge status={event.status} /></div>
+                  <button className="event-card-title" onClick={() => navigate('/events/' + event.id)}>{event.name}</button>
+                  <div className="event-meta-row"><CalendarDays size={13} />{formatDate(event.date)}</div>
+                  <div className="event-meta-row"><UserRound size={13} />{event.clientName || 'Client not added'}</div>
+                  <div className="event-card-footer">
+                    <button className="event-open-link" onClick={() => navigate('/events/' + event.id)}>Open workspace <ArrowRight size={14} /></button>
+                    <div className="event-card-tools"><button className="mini-icon-btn" title="Share gallery" onClick={() => openShare(event)}><QrCode size={13} /></button><button className="mini-icon-btn" title="Edit event" onClick={() => onEdit(event)}><Pencil size={14} /></button><button className="mini-icon-btn mini-danger" title="Delete event" onClick={() => onDelete(event)}><Trash2 size={14} /></button></div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function TableMediaPreview({ asset }: { asset: MediaAsset }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  return url ? <img src={url} alt={asset.name} /> : null;
+}
+
+function GalleryListPage({ events, media }: { events: LensEvent[]; media: MediaAsset[] }) {
+  const navigate = useNavigate();
+  const items = events.map((event) => {
+    const assets = media.filter((asset) => asset.eventId === event.id);
+    return { event, assets, cover: assets.find((asset) => asset.mimeType.startsWith('image/')) };
+  }).filter((item) => item.assets.length > 0 || item.event.galleryEnabled);
+
+  return (
+    <>
+      <PageHeading eyebrow="PHOTO COLLECTIONS" title="Smart galleries." description="Browse every event collection, preview photographs, save favourites and prepare delivery archives." />
+      {items.length === 0 ? (
+        <div className="panel gallery-empty"><EmptyState icon={Images} title="Your galleries are waiting" text="Create an event and upload photographs. Each event automatically gets its own private gallery in this browser." action={<PrimaryButton onClick={() => navigate('/events')}>Go to events <ArrowRight size={14} /></PrimaryButton>} /></div>
+      ) : (
+        <div className="gallery-collection-grid">
+          {items.map(({ event, assets, cover }) => (
+            <button className="gallery-collection-card" key={event.id} onClick={() => navigate('/galleries/' + event.id)}>
+              <div className="gallery-collection-cover">
+                {cover ? <MediaThumb asset={cover} onClick={() => navigate('/galleries/' + event.id)} compact /> : <div className="gallery-cover-placeholder"><Images size={30} /><span>NO COVER YET</span></div>}
+                <span className="gallery-collection-count">{assets.length} FILES</span>
+              </div>
+              <div className="gallery-collection-copy"><div className="event-card-overline"><span>{event.type}</span><span>{formatDate(event.date)}</span></div><h3>{event.name}</h3><div className="gallery-collection-footer"><span><Heart size={13} /> {assets.filter((asset) => asset.favorite).length} favourites</span><span>Open gallery <ArrowRight size={14} /></span></div></div>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="gallery-local-note"><Info size={14} /> These are local studio galleries, not public guest links. Online client delivery will be connected with a separate Lens backend later.</div>
+    </>
+  );
+}
+
+function GalleryDetailPage({
+  events,
+  media,
+  onOpenPhoto,
+  onFavorite,
+  onUpload,
+  uploading,
+  onExport,
+}: {
+  events: LensEvent[];
+  media: MediaAsset[];
+  onOpenPhoto: (asset: MediaAsset) => void;
+  onFavorite: (asset: MediaAsset) => void;
+  onUpload: (eventId: string, files: FileList | File[]) => void;
+  uploading: boolean;
+  onExport: (event: LensEvent) => void;
+}) {
+  const { eventId = '' } = useParams();
+  const event = events.find((item) => item.id === eventId);
+  const assets = media.filter((asset) => asset.eventId === eventId);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'favorites' | 'photos' | 'videos'>('all');
+  const filtered = assets.filter((asset) => {
+    const matchesQuery = asset.name.toLowerCase().includes(query.toLowerCase());
+    const matchesFilter = filter === 'all'
+      || (filter === 'favorites' && asset.favorite)
+      || (filter === 'photos' && asset.mimeType.startsWith('image/'))
+      || (filter === 'videos' && asset.mimeType.startsWith('video/'));
+    return matchesQuery && matchesFilter;
+  });
+  const navigate = useNavigate();
+
+  if (!event) return <div className="panel"><EmptyState icon={Images} title="Gallery not found" text="Return to your gallery collections." action={<PrimaryButton onClick={() => navigate('/galleries')}>All galleries</PrimaryButton>} /></div>;
+
+  const handleUpload = (change: ChangeEvent<HTMLInputElement>) => {
+    if (change.target.files) onUpload(eventId, change.target.files);
+    change.target.value = '';
+  };
+
+  return (
+    <>
+      <button className="back-link" onClick={() => navigate('/galleries')}><ArrowLeft size={14} /> All galleries</button>
+      <PageHeading eyebrow={event.type.toUpperCase() + ' / EVENT GALLERY'} title={event.name} description={formatDate(event.date) + ' · ' + (event.venue || 'Venue not added')} action={<div className="page-heading-buttons"><button className="btn-outline" onClick={() => onExport(event)} disabled={!assets.length}><Download size={14} /> Export ZIP</button><label className="btn-primary upload-label" htmlFor="gallery-upload"><Upload size={14} />{uploading ? 'Adding…' : 'Add media'}<input id="gallery-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" disabled={uploading} onChange={handleUpload} /></label></div>} />
+      <div className="gallery-toolbar">
+        <label className="search-box"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search file names" /></label>
+        <div className="gallery-filter-group">
+          {(['all', 'photos', 'videos', 'favorites'] as const).map((item) => <button key={item} className={filter === item ? 'is-selected' : ''} onClick={() => setFilter(item)}>{item === 'all' ? 'All files' : item === 'favorites' ? 'Favourites' : item === 'photos' ? 'Photos' : 'Videos'}</button>)}
+        </div>
+        <span className="toolbar-count">{filtered.length} files</span>
+      </div>
+      {filtered.length === 0 ? <div className="panel gallery-empty"><EmptyState icon={Images} title={assets.length === 0 ? 'No media in this gallery' : 'No matching files'} text={assets.length === 0 ? 'Upload your selected event photographs and videos to build this gallery.' : 'Try another search or filter.'} /></div> : <MediaGrid assets={filtered} onOpen={onOpenPhoto} onFavorite={onFavorite} />}
+      <div className="gallery-local-note"><ShieldCheck size={14} /> Guest access and public share links are intentionally unavailable in local-first mode.</div>
+    </>
+  );
+}
+
+function MediaGrid({ assets, onOpen, onFavorite }: { assets: MediaAsset[]; onOpen: (asset: MediaAsset) => void; onFavorite?: (asset: MediaAsset) => void }) {
+  return <div className="media-grid">{assets.map((asset) => <MediaThumb key={asset.id} asset={asset} onClick={() => onOpen(asset)} onFavorite={onFavorite ? () => onFavorite(asset) : undefined} />)}</div>;
+}
+
+function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: MediaAsset; onClick: () => void; onFavorite?: () => void; compact?: boolean }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [asset.blob]);
+  const isVideo = asset.mimeType.startsWith('video/');
+  return (
+    <article className={'media-card' + (compact ? ' media-compact' : '')}>
+      <button className="media-preview" onClick={onClick} title={asset.name}>
+        {url && (isVideo ? <video src={url} muted preload="metadata" /> : <img src={url} alt={asset.name} loading="lazy" />)}
+        {isVideo && <span className="video-kind"><FileVideo size={18} /> VIDEO</span>}
+        <span className="media-view"><Eye size={15} /> View</span>
+      </button>
+      {!compact && <div className="media-card-info"><div className="media-file-copy"><strong title={asset.name}>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div>{onFavorite && <button className={'favorite-btn' + (asset.favorite ? ' is-favorite' : '')} onClick={onFavorite} title={asset.favorite ? 'Remove favourite' : 'Add favourite'}><Heart size={16} fill={asset.favorite ? 'currentColor' : 'none'} /></button>}</div>}
+    </article>
+  );
+}
+
+function PhotoViewer({ asset, onClose, onFavorite, onDelete, watermark }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; watermark?: Partial<WatermarkSettings> }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(asset.blob);
+    setUrl(objectUrl);
+    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', handleKey);
+    return () => { URL.revokeObjectURL(objectUrl); window.removeEventListener('keydown', handleKey); };
+  }, [asset.blob, onClose]);
+  const isVideo = asset.mimeType.startsWith('video/');
+  return (
+    <div className="viewer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
+        <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
+        <div className="viewer-stage">{url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}</div>
+        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> Stored locally</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...watermark }).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
+      </section>
+    </div>
+  );
+}
+
+function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: () => void; onSave: (draft: EventDraft, existing?: LensEvent) => void }) {
+  const [name, setName] = useState(event?.name ?? '');
+  const [type, setType] = useState(event?.type ?? 'Wedding');
+  const [date, setDate] = useState(event?.date ?? new Date().toISOString().slice(0, 10));
+  const [venue, setVenue] = useState(event?.venue ?? '');
+  const [clientName, setClientName] = useState(event?.clientName ?? '');
+  const [clientPhone, setClientPhone] = useState(event?.clientPhone ?? '');
+  const [notes, setNotes] = useState(event?.notes ?? '');
+  const [galleryWelcome, setGalleryWelcome] = useState(event?.galleryWelcome ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
+  const [status, setStatus] = useState<EventStatus>(event?.status ?? 'upcoming');
+
+  const submit = (formEvent: FormEvent<HTMLFormElement>) => {
+    formEvent.preventDefault();
+    if (!name.trim() || !date) return;
+    const draft: EventDraft = {
+      name: name.trim(),
+      type,
+      date,
+      venue: venue.trim(),
+      clientName: clientName.trim(),
+      clientPhone: clientPhone.trim(),
+      notes: notes.trim(),
+      galleryWelcome: galleryWelcome.trim(),
+    };
+    if (event) onSave({ ...draft, status } as EventDraft, { ...event, status });
+    else onSave(draft);
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(eventMouse) => { if (eventMouse.target === eventMouse.currentTarget) onClose(); }}>
+      <section className="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-heading">
+        <div className="modal-heading"><div><div className="eyebrow">{event ? 'UPDATE STUDIO RECORD' : 'NEW STUDIO RECORD'}</div><h2 id="event-modal-heading">{event ? 'Edit event.' : 'Create an event.'}</h2><p>Keep all the essential event details in one place.</p></div><button className="icon-btn" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <form onSubmit={submit}>
+          <div className="form-grid">
+            <div className="form-field form-field-wide"><label htmlFor="event-name">Event name <b>*</b></label><input id="event-name" value={name} onChange={(change) => setName(change.target.value)} required placeholder="e.g. Aditi & Rohan Wedding" autoFocus /></div>
+            <div className="form-field"><label htmlFor="event-type">Event type</label><select id="event-type" value={type} onChange={(change) => setType(change.target.value)}><option>Wedding</option><option>Engagement</option><option>Reception</option><option>Mehendi</option><option>Haldi</option><option>Pre-wedding</option><option>Birthday</option><option>Corporate</option><option>Other</option></select></div>
+            <div className="form-field"><label htmlFor="event-date">Event date <b>*</b></label><input id="event-date" type="date" value={date} onChange={(change) => setDate(change.target.value)} required /></div>
+            <div className="form-field"><label htmlFor="event-client">Client name</label><input id="event-client" value={clientName} onChange={(change) => setClientName(change.target.value)} placeholder="Client or couple name" /></div>
+            <div className="form-field"><label htmlFor="event-phone">Client phone</label><input id="event-phone" value={clientPhone} onChange={(change) => setClientPhone(change.target.value)} placeholder="Optional contact number" /></div>
+            <div className="form-field form-field-wide"><label htmlFor="event-venue">Venue / location</label><input id="event-venue" value={venue} onChange={(change) => setVenue(change.target.value)} placeholder="Venue, city or address" /></div>
+            {event && <div className="form-field"><label htmlFor="event-status">Event status</label><select id="event-status" value={status} onChange={(change) => setStatus(change.target.value as EventStatus)}><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="processing">Processing</option><option value="delivered">Delivered</option><option value="archived">Archived</option></select></div>}
+            <div className="form-field form-field-wide"><label htmlFor="event-notes">Studio notes</label><textarea id="event-notes" value={notes} onChange={(change) => setNotes(change.target.value)} rows={3} placeholder="Shoot brief, deliverables, schedule or reminders…" /></div>
+            <div className="form-field form-field-wide"><label htmlFor="event-gallery-welcome">Client gallery welcome message</label><textarea id="event-gallery-welcome" value={galleryWelcome} onChange={(change) => setGalleryWelcome(change.target.value)} rows={2} placeholder="A personal note for the couple and their family…" /></div>
+          </div>
+          <div className="modal-footer"><span><ShieldCheck size={14} /> Saved to this browser</span><div><button type="button" className="btn-outline" onClick={onClose}>Cancel</button><PrimaryButton type="submit"><Check size={15} /> {event ? 'Save changes' : 'Create event'}</PrimaryButton></div></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function CatEyePage({
+  events,
+  media,
+  onRefresh,
+  onOpenPhoto,
+  notify,
+}: {
+  events: LensEvent[];
+  media: MediaAsset[];
+  onRefresh: () => Promise<WorkspaceSnapshot>;
+  onOpenPhoto: (asset: MediaAsset) => void;
+  notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+}) {
+  const currentLocation = useLocation();
+  const requestedEventId = new URLSearchParams(currentLocation.search).get('event') ?? '';
+  const [selectedEvent, setSelectedEvent] = useState(requestedEventId || events[0]?.id || '');
+  const [indexConsent, setIndexConsent] = useState(false);
+  const [guestConsent, setGuestConsent] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
+  const [engineLoading, setEngineLoading] = useState(false);
+  const [engineMessage, setEngineMessage] = useState('AI models have not been loaded on this device yet.');
+  const [indexing, setIndexing] = useState(false);
+  const [indexProgress, setIndexProgress] = useState({ done: 0, total: 0 });
+  const [selfie, setSelfie] = useState<File | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<Array<{ media: MediaAsset; distance: number }>>([]);
+  const [threshold, setThreshold] = useState(0.55);
+  const [error, setError] = useState('');
+  const event = events.find((item) => item.id === selectedEvent);
+  const eventMedia = media.filter((item) => item.eventId === selectedEvent);
+  const images = eventMedia.filter((item) => item.mimeType.startsWith('image/'));
+  const indexedImages = images.filter((item) => item.faceIndexedAt);
+  const detectedFaces = indexedImages.reduce((total, item) => total + item.faceDescriptors.length, 0);
+
+  useEffect(() => {
+    if (requestedEventId && events.some((eventItem) => eventItem.id === requestedEventId)) {
+      setSelectedEvent(requestedEventId);
+      return;
+    }
+    if (events.length && !events.some((eventItem) => eventItem.id === selectedEvent)) setSelectedEvent(events[0].id);
+  }, [events, requestedEventId, selectedEvent]);
+
+  const handleLoadEngine = async () => {
+    setEngineLoading(true);
+    setError('');
+    try {
+      await loadFaceModels(setEngineMessage);
+      setEngineReady(true);
+      notify('CatEye AI models are ready on this device.');
+    } catch (loadError) {
+      const message = loadError instanceof Error ? loadError.message : 'Could not load CatEye AI models.';
+      setError(message);
+      notify(message, 'error');
+    } finally {
+      setEngineLoading(false);
+    }
+  };
+
+  const handleIndex = async () => {
+    if (!selectedEvent || !indexConsent) return;
+    setIndexing(true);
+    setError('');
+    try {
+      if (!engineReady) {
+        await loadFaceModels(setEngineMessage);
+        setEngineReady(true);
+      }
+      const targets = images.filter((asset) => !asset.faceIndexedAt);
+      setIndexProgress({ done: 0, total: targets.length });
+      for (let index = 0; index < targets.length; index += 1) {
+        const asset = targets[index];
+        try {
+          const scan = await extractFaceDescriptors(asset.blob);
+          await saveMedia({ ...asset, faceDescriptors: scan.descriptors, faceIndexedAt: new Date().toISOString() });
+        } catch {
+          await saveMedia({ ...asset, faceDescriptors: [], faceIndexedAt: new Date().toISOString() });
+        }
+        setIndexProgress({ done: index + 1, total: targets.length });
+      }
+      await onRefresh();
+      setIndexConsent(false);
+      setEngineMessage('Event indexing complete. All matching stays on this device.');
+      notify(targets.length ? 'Event indexing completed.' : 'This event is already indexed.', 'success');
+    } catch (indexError) {
+      const message = indexError instanceof Error ? indexError.message : 'Could not index event photographs.';
+      setError(message);
+      notify(message, 'error');
+    } finally {
+      setIndexing(false);
+    }
+  };
+
+  const handleClearIndex = async () => {
+    if (!selectedEvent) return;
+    if (!window.confirm('Delete all stored face embeddings for this event? The original photographs will remain.')) return;
+    const count = await clearFaceIndex(selectedEvent);
+    await onRefresh();
+    setResults([]);
+    notify('Face index cleared for ' + count + ' media file(s).', 'info');
+  };
+
+  const handleSelfieChange = (change: ChangeEvent<HTMLInputElement>) => {
+    setSelfie(change.target.files?.[0] ?? null);
+    setResults([]);
+    setError('');
+    change.target.value = '';
+  };
+
+  const handleSearch = async () => {
+    if (!selfie || !guestConsent || indexedImages.length === 0) return;
+    setSearching(true);
+    setError('');
+    try {
+      if (!engineReady) {
+        await loadFaceModels(setEngineMessage);
+        setEngineReady(true);
+      }
+      const indexed = indexedImages
+        .filter((asset) => asset.faceDescriptors.length > 0)
+        .map((asset) => ({ mediaId: asset.id, descriptors: asset.faceDescriptors }));
+      const matches = await findFaceMatches(selfie, indexed, threshold);
+      const mediaById = new Map(eventMedia.map((asset) => [asset.id, asset]));
+      setResults(matches.flatMap((match) => {
+        const asset = mediaById.get(match.mediaId);
+        return asset ? [{ media: asset, distance: match.distance }] : [];
+      }));
+      setSelfie(null);
+      setGuestConsent(false);
+      notify(matches.length ? matches.length + ' possible photo match(es) found.' : 'No close matches found. Try another clear selfie.', 'info');
+    } catch (searchError) {
+      const message = searchError instanceof Error ? searchError.message : 'Could not complete the selfie search.';
+      setError(message);
+      notify(message, 'error');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeading eyebrow="ON-DEVICE PHOTO DISCOVERY" title="CatEye AI." description="Find a guest's moments by comparing an opted-in selfie against one event's indexed photographs." action={<span className={'engine-pill' + (engineReady ? ' engine-ready' : '')}><span />{engineReady ? 'ENGINE READY' : 'LOCAL ENGINE'}</span>} />
+      <div className="cateye-intro">
+        <div className="cateye-intro-mark"><ScanFace size={30} /></div>
+        <div><div className="eyebrow">CAT EYE / FACE DISCOVERY</div><h2>One selfie. One event.<br /><em>All their moments.</em></h2><p>Face detection and matching happen inside this browser. Guest selfies are processed in memory and are not saved to your workspace.</p></div>
+        <div className="cateye-intro-meta"><span>01 — SELECT</span><span>02 — INDEX</span><span>03 — DISCOVER</span></div>
+      </div>
+
+      <div className="ai-workspace-grid">
+        <section className="panel ai-panel">
+          <PanelHeader eyebrow="01 / EVENT SCOPE" title="Choose an event" />
+          <div className="ai-panel-body">
+            <div className="form-field"><label htmlFor="ai-event">Event gallery</label><div className="select-wrap"><select id="ai-event" value={selectedEvent} onChange={(change) => { setSelectedEvent(change.target.value); setResults([]); }}><option value="">Select an event</option>{events.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={15} /></div></div>
+            {event ? (
+              <div className="ai-event-stats"><div><span>PHOTOS</span><strong>{images.length}</strong></div><div><span>INDEXED</span><strong>{indexedImages.length}</strong></div><div><span>FACES</span><strong>{detectedFaces}</strong></div></div>
+            ) : <div className="ai-empty-event">Create an event and upload photos before starting CatEye AI.</div>}
+            <div className="ai-consent-box"><label className="checkbox-row"><input type="checkbox" checked={indexConsent} onChange={(change) => setIndexConsent(change.target.checked)} /><span><strong>I confirm that the people in these event photographs have received clear notice and agreed to face indexing.</strong><small>Do not index photos without appropriate consent. The resulting face embeddings remain in this browser database.</small></span></label></div>
+            <button className="btn-primary btn-block" onClick={handleIndex} disabled={!event || !images.length || !indexConsent || indexing || engineLoading}>
+              {indexing ? <><RefreshCw size={15} className="spin" /> Indexing {indexProgress.done}/{indexProgress.total}</> : <><ScanFace size={15} /> {indexedImages.length ? 'Index new photographs' : 'Index event photographs'}</>}
+            </button>
+            {indexing && <div className="progress-track"><span style={{ width: (indexProgress.total ? indexProgress.done / indexProgress.total * 100 : 0) + '%' }} /></div>}
+            {indexedImages.length > 0 && <button className="btn-text-danger" onClick={handleClearIndex} disabled={indexing}><Trash2 size={13} /> Clear this event's face index</button>}
+          </div>
+        </section>
+
+        <section className="panel ai-panel">
+          <PanelHeader eyebrow="02 / GUEST SELFIE" title="Find their photographs" />
+          <div className="ai-panel-body">
+            <div className="engine-status-row"><span className={'engine-dot' + (engineReady ? ' ready' : '')} /><div><strong>{engineReady ? 'CatEye is ready' : 'On-device AI engine'}</strong><small>{engineMessage}</small></div><button className="icon-btn" onClick={handleLoadEngine} disabled={engineLoading} title="Load AI models">{engineLoading ? <RefreshCw size={15} className="spin" /> : <ArrowDownToLine size={15} />}</button></div>
+            <label className="selfie-upload" htmlFor="guest-selfie">
+              <input id="guest-selfie" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleSelfieChange} />
+              <span className="selfie-upload-icon"><UserRound size={25} /></span>
+              <strong>{selfie ? selfie.name : 'Choose a guest selfie'}</strong>
+              <small>{selfie ? formatBytes(selfie.size) + ' · Ready to scan' : 'Use a clear, front-facing photo with one person'}</small>
+              <span className="selfie-browse">{selfie ? 'Choose another' : 'Browse photo'} <ArrowUpRight size={13} /></span>
+            </label>
+            <label className="checkbox-row guest-consent-row"><input type="checkbox" checked={guestConsent} onChange={(change) => setGuestConsent(change.target.checked)} /><span><strong>The guest has actively opted in to this selfie search.</strong><small>The selfie is used only for this search and is not saved.</small></span></label>
+            <div className="threshold-row"><label htmlFor="face-threshold">Match sensitivity</label><select id="face-threshold" value={threshold} onChange={(change) => setThreshold(Number(change.target.value))}><option value="0.48">Strict</option><option value="0.55">Balanced</option><option value="0.62">Broad</option></select></div>
+            <button className="btn-primary btn-block" onClick={handleSearch} disabled={!selfie || !guestConsent || !indexedImages.length || searching || indexing}>
+              {searching ? <><RefreshCw size={15} className="spin" /> Searching event…</> : <><Sparkles size={15} /> Find guest photos</>}
+            </button>
+            <p className="ai-inline-note"><ShieldCheck size={13} /> Search is restricted to the selected event.</p>
+          </div>
+        </section>
+      </div>
+
+      {error && <div className="inline-error"><CircleAlert size={15} />{error}</div>}
+      {results.length > 0 && (
+        <section className="panel ai-results-panel">
+          <PanelHeader eyebrow="03 / POSSIBLE MATCHES" title={results.length + ' photographs found'} action={<span className="results-review-label">Review each match</span>} />
+          <div className="ai-results-grid">{results.map(({ media: asset, distance }) => <div className="ai-result-card" key={asset.id}><MediaThumb asset={asset} onClick={() => onOpenPhoto(asset)} /><div><strong>{asset.name}</strong><span>Face distance {distance.toFixed(3)} · Review before delivery</span></div><button className="result-open" onClick={() => onOpenPhoto(asset)}><Eye size={14} /></button></div>)}</div>
+        </section>
+      )}
+      {error === '' && results.length === 0 && indexedImages.length > 0 && <div className="ai-discovery-note"><Info size={15} /> Face matches are suggestions, not identity verification. Review results manually before sharing.</div>}
+      {error === '' && indexedImages.length === 0 && <div className="ai-discovery-note"><Info size={15} /> Start by selecting an event, confirming guest notice/consent and indexing its photographs.</div>}
+      <div className="privacy-strip"><ShieldCheck size={19} /><div><strong>Privacy is built into the workflow.</strong><span>Event-scoped matching · explicit guest opt-in · selfie not retained · clearable face index · local processing.</span></div></div>
+    </>
+  );
+}
+
+function SettingsPage({
+  events,
+  media,
+  onRefresh,
+  notify,
+  onReplace,
+}: {
+  events: LensEvent[];
+  media: MediaAsset[];
+  onRefresh: () => Promise<WorkspaceSnapshot>;
+  notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  onReplace: (snapshot: WorkspaceSnapshot) => Promise<void>;
+}) {
+  const [storage, setStorage] = useState<{ usage?: number; quota?: number }>({});
+  const [busy, setBusy] = useState(false);
+  const mediaBytes = media.reduce((sum, asset) => sum + asset.size, 0);
+
+  useEffect(() => {
+    if ('storage' in navigator && navigator.storage?.estimate) {
+      navigator.storage.estimate().then((estimate) => setStorage({ usage: estimate.usage, quota: estimate.quota })).catch(() => undefined);
+    }
+  }, [media.length]);
+
+  const handleBackup = async () => {
+    setBusy(true);
+    try {
+      const snapshot = await getWorkspaceSnapshot();
+      const archive = await buildWorkspaceArchive(snapshot);
+      downloadBlob(archive, 'FRAMVIX-Lens-Workspace-Backup-' + new Date().toISOString().slice(0, 10) + '.zip');
+      notify('Workspace backup prepared. Keep this ZIP somewhere safe.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not create workspace backup.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestore = async (change: ChangeEvent<HTMLInputElement>) => {
+    const file = change.target.files?.[0];
+    change.target.value = '';
+    if (!file) return;
+    if (!window.confirm('Restore this backup and replace the current local workspace? Export your current data first if you need it.')) return;
+    setBusy(true);
+    try {
+      const restored = await restoreWorkspaceArchive(file);
+      await onReplace(restored);
+      notify('Workspace restored from backup. Face indexes need to be rebuilt.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not restore this backup.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClear = async () => {
+    if (!window.confirm('Permanently clear all events, uploaded media and face indexes from this browser workspace?')) return;
+    if (!window.confirm('Final confirmation: this action cannot be undone. Continue?')) return;
+    setBusy(true);
+    try {
+      await replaceWorkspace({ events: [], media: [] });
+      await onRefresh();
+      notify('This browser workspace has been cleared.', 'info');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not clear the workspace.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const usedPercent = storage.usage && storage.quota ? Math.min(100, (storage.usage / storage.quota) * 100) : 0;
+
+  return (
+    <>
+      <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>New photos and videos upload directly to each event's Google Drive folder. Supabase syncs event settings and media references only; it does not receive photo or video files.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
+      <div className="settings-metrics">
+        <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
+        <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
+        <div className="settings-stat"><span>LOCAL MEDIA SIZE</span><strong>{formatBytes(mediaBytes)}</strong></div>
+        <div className="settings-stat"><span>BROWSER STORAGE USED</span><strong>{storage.usage ? formatBytes(storage.usage) : '—'}</strong></div>
+      </div>
+      <section className="panel settings-panel">
+        <PanelHeader eyebrow="DATA SAFETY" title="Backup & restore" />
+        <div className="settings-action-row"><div className="settings-action-icon"><Download size={18} /></div><div className="settings-action-copy"><strong>Download workspace backup</strong><span>Exports event records and uploaded media into one ZIP file. Face embeddings are excluded and can be rebuilt later.</span></div><PrimaryButton onClick={handleBackup} disabled={busy}><Download size={14} /> {busy ? 'Preparing…' : 'Download backup'}</PrimaryButton></div>
+        <div className="settings-action-row"><div className="settings-action-icon"><RefreshCw size={18} /></div><div className="settings-action-copy"><strong>Restore from backup</strong><span>Replace this browser workspace with a previously exported FRAMVIX Lens ZIP.</span></div><label className={'btn-outline upload-label' + (busy ? ' is-disabled' : '')}>Choose backup<input type="file" accept=".zip,application/zip" onChange={handleRestore} disabled={busy} /></label></div>
+        <div className="settings-action-row settings-danger-row"><div className="settings-action-icon"><Trash2 size={18} /></div><div className="settings-action-copy"><strong>Clear local workspace</strong><span>Delete all events, media and face indexes from this browser.</span></div><button className="btn-outline btn-danger-outline" onClick={handleClear} disabled={busy}>Clear workspace</button></div>
+        {storage.quota && <div className="quota-wrap"><div><span>Browser storage quota</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>Browser storage limits vary by browser and device. Keep regular ZIP backups.</small></div>}
+      </section>
+      <section className="panel settings-panel integration-panel">
+        <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
+        <IntegrationRow icon={ShieldCheck} title="Supabase Auth + Postgres" text="Studio sign-in, event settings, guest access and media metadata only. No new photo/video bytes are uploaded." status="Connected" tone="available" />
+        <IntegrationRow icon={ScanFace} title="CatEye AI" text="Local face detection and event-specific search on this device." status="Available in preview" tone="available" />
+        <IntegrationRow icon={HardDrive} title="Google Drive Originals" text="Original photos/videos in event-specific folders, with direct uploads and manual source sync." status="Per-event connection" />
+        <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
+        <IntegrationRow icon={Users} title="Client delivery" text="Secure guest links, private cloud galleries and client access." status="Planned" />
+      </section>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the media archive</strong><span>Original photos/videos are stored in the event's Google Drive folder. IndexedDB keeps a working copy in this browser. Supabase stores event/media metadata only. Keep regular ZIP backups while the client/guest delivery and restore workflows are still being completed.</span></div></div>
+    </>
+  );
+}
+
+function IntegrationRow({ icon: Icon, title, text, status, tone }: { icon: typeof Activity; title: string; text: string; status: string; tone?: string }) {
+  return <div className="integration-row"><span className="integration-icon"><Icon size={18} /></span><div className="integration-copy"><strong>{title}</strong><small>{text}</small></div><span className={'integration-status' + (tone ? ' integration-' + tone : '')}>{status}</span></div>;
+}
+
+function NotFoundPage() {
+  const navigate = useNavigate();
+  return <div className="panel not-found-panel"><EmptyState icon={Search} title="This page isn't in the workspace" text="Head back to your studio overview." action={<PrimaryButton onClick={() => navigate('/')}>Go to overview</PrimaryButton>} /></div>;
+}
+
+export default App;

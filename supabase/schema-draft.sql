@@ -1,0 +1,20 @@
+-- FRAMVIX Lens schema reference
+-- The current active initial schema is maintained as a Supabase CLI migration:
+-- supabase/migrations/20261216000100_initial_lens_schema.sql
+--
+-- Review docs/DATABASE-SETUP.md before applying it. It covers:
+--   * studio owners and team roles
+--   * events, settings and gallery design
+--   * folders, photos/videos and processing jobs
+--   * guest profiles and per-event permissions
+--   * client selections and guest favourites
+--   * private hashed share tokens
+--   * private guest-search consents and face embeddings
+--   * owner/team RLS policies and private preview Storage
+--
+-- IMPORTANT:
+--   * This schema is for a NEW FRAMVIX Lens Supabase project only.
+--   * Never apply it to the FRAMVIX website project "framvix-production".
+--   * Full-resolution originals are intended for the FRAMVIX-owned Google Drive.
+--   * Supabase Storage holds private previews/thumbnails, not public originals.
+--   * The migration has not yet been applied to a live Supabase project.

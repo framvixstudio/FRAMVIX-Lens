@@ -4,30 +4,92 @@
 - [x] Establish product identity and boundaries
 - [x] Document architecture and camera targets
 - [x] Establish security/privacy baseline
-- [ ] Bootstrap web application
-- [ ] Add baseline lint/build checks
+- [x] Bootstrap web application
+- [x] Add lint, typecheck and production build checks
 
-## Milestone 1 — Mobile-first studio shell
-- [ ] Responsive navigation and dashboard
-- [ ] Event list and event workspace
-- [ ] Live Connect status/queue UI
-- [ ] CatEye AI overview and guest-search preview
-- [ ] Loading, empty, error and offline states
+## Milestone 1 — Studio workspace
+- [x] FRAMVIX brand system and Gallero-inspired admin layout
+- [x] Dashboard overview and All Galleries table/grid
+- [x] Status filters, search, sort, event counts and inline status updates
+- [x] Event create/edit/search/status/delete
+- [x] Multi-tab Event Studio workspace
+- [x] Basic settings: publishing, selection limits/deadline/lock, downloads and guest registration policy
+- [x] Photos & Folders: local upload, folders, filters, multi-select and bulk actions
+- [x] Access Details: guest registry, roles and individual permission controls
+- [x] Cover Page & Themes: presets, cover image, copy, logo, colours and preview
+- [x] Videos manager
+- [x] Shortlist/final selection workflow and lock/reopen controls
+- [x] Event activity and analytics preview
+- [x] Local face indexing and event-scoped CatEye AI preview
+- [x] Local IndexedDB backup/restore, event ZIP export
+- [x] Live Connect marked as deferred
 
-## Milestone 2 — Authentication and data model
-- [ ] Separate Supabase project for Lens
-- [ ] Owner-only authentication initially
-- [ ] Events, media assets, upload jobs and audit events
-- [ ] RLS tests and backup/export workflow
+## Milestone 2 — Client and guest portal preview
+- [x] Client wedding gallery with event cover design and folder filters
+- [x] Guest discovery page with registration preview and selfie opt-in
+- [x] Client favourites and final photo selection (local preview)
+- [x] Selection limit, deadline and locked state enforcement in local preview
+- [x] Download and screenshot-watermark display settings
+- [x] Per-event delivery watermark controls (text, position, opacity, size and colour)
+- [x] Permanent image watermark for client/guest downloads and event ZIP exports (originals untouched)
+- [x] Event-specific client and guest link previews with QR
+- [x] Local activity counts for gallery views, downloads and searches
+- [ ] Validate event links in a second browser after token APIs and cloud media are connected
 
-## Milestone 3 — Google Drive storage
-- [ ] Least-privilege OAuth flow
-- [ ] Server-side credential vault
-- [ ] Event folder creation
-- [ ] Resumable upload and checksum verification
-- [ ] Private preview delivery
+## Milestone 3 — Separate Lens backend
+- [x] Create the dedicated FRAMVIX Lens Supabase project in Mumbai
+- [x] Apply initial schema migration (events, folders, media, guests, permissions and activity)
+- [x] Apply RLS hardening migration and private preview bucket policy
+- [x] Verify RLS enabled on all 13 application tables
+- [x] Run Supabase advisor checks (no warning-level findings at last check)
+- [x] Add Supabase Auth email/password owner sign-in and sign-up UI
+- [x] Initialize owner studio profile after authentication
+- [x] Add generated Supabase TypeScript database types
+- [x] Add cloud persistence for event metadata/settings, folders, guest access records and activity
+- [ ] Test owner/editor/viewer permissions with separate Auth users
+- [ ] Deploy create/resolve/revoke gallery-link Edge Functions
+- [ ] Deploy guest registration and per-guest permission functions
+- [ ] Deploy client selection/favourite functions
+- [ ] Move client/guest selections, favourites and activity to verified token APIs
+- [ ] Cross-device event/gallery synchronization
 
-## Milestone 4 — Live Connect
+## Milestone 4 — Private media storage
+- [x] Private photo preview (1920px JPEG) and thumbnail upload to Supabase Storage
+- [x] Event-scoped media metadata and authenticated cross-device preview hydration
+- [x] Private preview deletion and media metadata cleanup
+- [x] Google OAuth read-only connection to a pasted event folder link
+- [x] On-demand recursive Drive folder import for supported photos/videos
+- [x] Persist Drive source folder, destination folder and imported file manifest with event metadata
+- [x] Detect new/changed/missing source files without deleting local copies
+- [x] Google Picker destination selection with least-privilege `drive.file` OAuth scope
+- [x] Resumable 8 MiB chunk upload of local original media to a selected Drive folder
+- [x] Store Drive file IDs/original links with media metadata, including video references
+- [ ] Background Drive watching and server-side credential vault for unattended sync
+- [ ] Move imported source originals out of browser storage after a resumable transfer is verified
+- [ ] Video preview generation and upload
+- [ ] Signed URL delivery for public client/guest galleries and access expiry
+- [ ] Server-managed resumable upload jobs, checksum verification, background retry and retention workflow
+- [ ] Replace/update remote Drive originals when local files change
+- [ ] Migrate local media metadata and blobs safely
+
+## Milestone 5 — CatEye AI production pathway
+- [x] Local browser model preview
+- [x] Event-scoped local indexing and selfie search
+- [x] Guest opt-in gate in the local portal preview
+- [ ] Select/validate final model, license and thresholds
+- [ ] Server-side consent, opt-out and deletion workflow
+- [ ] Production event-scoped face search with rate limits
+- [ ] Match-review and low-confidence workflow
+
+## Milestone 6 — Future studio modules
+- [ ] Team invitations and fine-grained role management
+- [ ] Guest upload and moderation
+- [ ] WhatsApp notifications
+- [ ] Payment-enabled photo selling
+- [ ] Reels and personalized video delivery
+- [ ] CRM, enquiries, quotations and invoices
+
+## Milestone 7 — Live Connect (deferred)
 - [ ] Nikon Z5II FTP prototype
 - [ ] Android companion / native upload service
 - [ ] Durable queue and retry
@@ -35,25 +97,10 @@
 - [ ] Z50, LUMIX S5 and D7200 adapters
 - [ ] Real-device compatibility test matrix
 
-## Milestone 5 — CatEye AI
-- [ ] Face detection pipeline
-- [ ] Recognition embedding model evaluation
-- [ ] Event-scoped vector search
-- [ ] Guest opt-in and selfie lifecycle
-- [ ] Accuracy threshold evaluation and manual fallback
-- [ ] Deletion/retention controls
-
-## Milestone 6 — Gallery and client workflow
-- [ ] Private QR/share links
-- [ ] Gallery grid and full-screen viewer
-- [ ] Favourites and selections
-- [ ] Authorized download
-- [ ] Video delivery
-- [ ] WhatsApp share handoff
-
-## Milestone 7 — Production readiness
-- [ ] Security review
+## Milestone 8 — Production readiness
+- [ ] Security and privacy review
 - [ ] Mobile browser and Android QA
-- [ ] Camera event rehearsal
-- [ ] Restore test
+- [ ] Face-model accuracy review and threshold calibration
+- [ ] Backup and restore rehearsal
+- [ ] Event delivery rehearsal
 - [ ] Manual production deployment

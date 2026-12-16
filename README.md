@@ -2,76 +2,128 @@
 
 **Every frame. Found in seconds.**
 
-FRAMVIX Lens is a private, mobile-first photography workflow product for FRAMVIX Studio. It is maintained separately from the FRAMVIX public portfolio website.
+FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It is separate from the FRAMVIX public portfolio website and does not reuse that website's database or deployment.
 
-## Product scope
+## Current application
 
-- **CatEye AI** — consent-aware selfie-based face recognition and event photo discovery.
-- **Live Connect** — camera-to-gallery ingestion over validated Wi-Fi/FTP and USB/OTG workflows.
-- **Smart Galleries** — private event galleries, optimized previews, guest access and client photo selection.
-- **Google Drive storage** — the FRAMVIX-owned Drive account as the primary location for original media.
-- **Studio workspace** — event setup, upload monitoring, gallery operations and delivery status.
+### Studio dashboard and event management
+- Gallero-inspired All Galleries dashboard with totals, Ready/Completed/Uploading/In Selection filters, search, sorting, table and grid views.
+- Event create/edit/search/status/update/delete.
+- Multi-tab Event Studio: Basic Settings, Photos & Folders, Access Details, Cover Page & Themes, Face Search, Videos, Selections, Share QR & Links, Activity & Analytics, Watermark and Google Drive.
+- Settings for publishing, selection maximum/deadline/lock, archive retention, download modes and guest registration policy.
+- Guest registry with per-event roles and individual access flags.
 
-This is a single-studio product for FRAMVIX Studio, not a multi-tenant SaaS platform.
+### Client and guest gallery preview
+- Client page at /g/:event-slug/:token with cover design, folders, photos/films, favourites, final selection and download controls.
+- Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
+- Separate client/guest share links, QR, pause/regenerate and preview controls.
+- CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
+- Event-level delivery watermark editor with text, position, opacity, size and colour controls.
+- Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
+- Google Picker parent-folder selection with automatic event-specific subfolder creation; new original photos/videos upload directly to Google Drive using `drive.file` and resumable chunks.
 
-## Build principles
+### Supabase connection
+- Supabase Auth email/password sign-in and first studio account creation.
+- Owner profile initialization on sign-in.
+- Cloud persistence for event details/settings, event folders, guest permission records and event activity.
+- Supabase stores event/settings and media metadata/Drive file references only. New photo/video bytes are not uploaded to Supabase Storage.
+- Generated Supabase Database types in src/lib/database.types.ts.
+- RLS-protected studio data and a private lens-previews Storage bucket.
 
-1. Mobile-first UX; desktop is a companion workspace.
-2. Keep original media in the studio's Google Drive account. Store file references and metadata in the application database.
-3. Never expose Google Drive refresh tokens, service credentials or database service-role keys in browser code.
-4. Keep galleries and source media private. Use the application as the authorization boundary.
-5. Face matching is scoped to the active event and requires guest notice, consent, opt-out and deletion controls.
-6. Treat face matches as possible matches, not guaranteed identity.
-7. Keep camera adapters explicit and validate compatibility against real camera bodies before claiming support.
-8. No paid API or paid infrastructure dependency in the initial build. Free-tier limits and local-computer availability must be documented.
-9. No automatic production deployment on every Git push.
+### Still local-only
+- Original photos/videos are stored in the event-specific Google Drive folder. IndexedDB keeps a local working copy/cache for previews and editing. Supabase stores metadata and Drive references only; it does not receive photo/video bytes.
+- Client favourites and final selections remain local until token-validating Edge Functions are deployed.
+- Cover-image references and some gallery metadata still have local-only fields pending full cloud media ID mapping.
+- Client and guest links still resolve against same-browser local data; they are not yet cross-device production galleries.
+- Google Drive source imports are read-only and on-demand; they detect changed/missing source files without deleting local copies. New media uploads go directly to an event-specific Drive folder. To restore media in another browser, connect the same parent source folder and run a manual sync. OAuth tokens and upload session URLs stay in memory. No background watcher, scheduled sync or server-side refresh-token vault exists yet.
+- Public signed URL delivery, gallery-token validation Edge Functions, background retry workers and video preview upload are not deployed.
+- Live Connect (Wi-Fi/FTP, USB/OTG and Android companion) is deferred.
 
-## Camera compatibility targets
+## Database project
 
-- Nikon Z5II
-- Nikon Z50
-- Panasonic LUMIX S5
-- Nikon D7200
+Dedicated Supabase project:
+- Organization: framvix-lens
+- Project: FRAMVIX Lens
+- Project ref: phxlwsiapmyyotvgnvrb
+- Region: Mumbai / ap-south-1
+- URL: https://phxlwsiapmyyotvgnvrb.supabase.co
 
-Preferred connections: Wi-Fi/FTP and USB/OTG. Each body may have a different capability profile; do not assume one universal protocol.
+Do not use the FRAMVIX website's framvix-production project.
 
-## Planned architecture
+Applied migrations:
+- supabase/migrations/20261215213152_initial_lens_schema.sql
+- supabase/migrations/20261215213351_harden_rls_and_api.sql
 
-- Web workspace: React, Vite, TypeScript, Tailwind CSS.
-- Mobile camera companion: Android / Kotlin.
-- Backend: Supabase Auth + PostgreSQL + RLS.
-- Media originals: Google Drive API.
-- Face worker: local Python worker for detection, embeddings and event-scoped similarity search.
-- Face vector storage: PostgreSQL with pgvector, subject to availability and validation.
-- Hosting: evaluate free-tier static hosting and lightweight server functions before launch.
-
-## Repository structure
-
-```text
-apps/
-  studio-web/       # Mobile-first FRAMVIX Lens web workspace
-  live-connect/     # Android companion app (later milestone)
-services/
-  face-worker/      # Local CatEye AI worker
-  drive-sync/       # Secure Drive integration contracts and worker
-supabase/
-  migrations/       # Versioned database schema and RLS
-docs/
-  PRODUCT.md
-  ARCHITECTURE.md
-  CAMERA-COMPATIBILITY.md
-  SECURITY-PRIVACY.md
-  ROADMAP.md
-```
-
-## Development status
-
-Repository initialized with product and technical planning documents. The first implementation milestone is the mobile-first web shell. Google Drive, CatEye AI and camera integrations will be implemented in deliberate, testable milestones.
+Both migration versions are recorded in the new Lens database. All 14 application tables have RLS enabled. The latest Supabase warning-level advisor check returned no findings.
 
 ## Local development
 
-The web app will be run from `apps/studio-web`. Setup instructions will be added once the app scaffold is committed.
+Requirements: Node.js 22+ and npm.
 
-## Security
+~~~bash
+git clone -b feature/studio-web-shell --single-branch https://github.com/framvixstudio/FRAMVIX-Lens.git
+cd FRAMVIX-Lens
+npm install
+~~~
 
-Do not commit production environment files, private keys, Google OAuth client secrets, refresh tokens, Supabase service-role keys, guest selfies, face embeddings or original client photographs.
+Create a local environment file from the template:
+
+~~~powershell
+Copy-Item .env.example .env.local
+~~~
+
+Set the following in .env.local:
+
+~~~env
+VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+VITE_GOOGLE_API_KEY=your-restricted-google-api-key
+VITE_GOOGLE_APP_ID=123456789012
+~~~
+
+Get the project's publishable key from Supabase Dashboard > Project Settings > API Keys. Do not use a service-role/secret key or put any secret in a VITE_* variable. The Google OAuth Client ID and restricted Picker API key are public browser identifiers; never add a Google client secret. `VITE_GOOGLE_APP_ID` is the numeric Google Cloud project number. Follow [Google Drive setup](docs/GOOGLE-DRIVE.md) to enable Drive API + Picker API, restrict the API key and configure the OAuth origin. Keep .env.local out of Git.
+
+Then run:
+
+~~~bash
+npm run dev
+~~~
+
+Open http://localhost:5173.
+
+Preview routes:
+- / — studio overview (requires sign-in when Supabase env vars are configured)
+- /events — All Galleries
+- /events/<event-id> — event workspace
+- /g/<event-slug>/<token> — local client gallery preview
+- /guest/<event-slug>/<token> — local guest discovery preview
+- /cateye — studio CatEye AI
+
+Verification:
+
+~~~bash
+npm run lint
+npm run build
+~~~
+
+## First studio account
+
+1. Start the app with .env.local configured.
+2. Choose Create owner account on the FRAMVIX Lens sign-in screen.
+3. Register the studio email and password.
+4. If Supabase email confirmation is enabled, confirm the email first.
+5. Sign in. The app creates the FRAMVIX Studio profile for that authenticated owner.
+
+The owner account is distinct from the GitHub organization and the FRAMVIX public website login.
+
+## Security and privacy
+
+- Never commit client photos, guest selfies, face embeddings, .env.local, service-role keys, Google OAuth refresh tokens or database passwords.
+- The private schema holds hashed gallery tokens, guest search consents and face embeddings. It is not exposed through the browser Data API.
+- Client/guest production access must be implemented through token-validating Edge Functions before sending real event links.
+- Keep face embeddings event-scoped, record consent/notice, provide opt-out/deletion and do not treat matches as identity proof.
+- Before real client media/biometrics are used, make the GitHub repository private and complete the privacy/security review.
+- Browser storage is not a cloud backup; continue maintaining workspace ZIP backups until private media sync is live.
+
+See [docs/DATABASE-SETUP.md](docs/DATABASE-SETUP.md), [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
