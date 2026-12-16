@@ -937,6 +937,10 @@ begin
     raise exception 'Final photo selection is locked by the studio' using errcode = '42501';
   end if;
 
+  if v_selection_phase <> 'final' then
+    raise exception 'Final photo selection has not been opened by the studio yet' using errcode = '42501';
+  end if;
+
   if v_selection_deadline is not null and v_selection_deadline < pg_catalog.clock_timestamp() then
     raise exception 'The photo-selection deadline has passed' using errcode = '42501';
   end if;
