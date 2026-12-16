@@ -743,7 +743,17 @@ function Workspace() {
         });
         return { ...asset, blob };
       }));
-      const archive = await buildEventArchive(event, assets);
+      const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+      let watermarkLogo: Blob | null = null;
+      if (watermark.enabled) {
+        if (!watermark.logoDriveFileId) throw new Error('Upload a transparent watermark logo before exporting this event.');
+        const ownerId = assets.find((asset) => asset.driveOwnerId)?.driveOwnerId ?? authUserId;
+        if (!ownerId) throw new Error('Connect the studio Google Drive account before exporting a watermarked archive.');
+        watermarkLogo = await fetchDriveMediaBlob('', undefined, 'watermark', {
+          studio: { ownerId, eventId: event.id },
+        });
+      }
+      const archive = await buildEventArchive(event, assets, watermarkLogo);
       downloadBlob(archive, 'FRAMVIX-' + event.name.replace(/[^a-z0-9-_]+/gi, '-') + '.zip');
       notify('Event archive prepared for download.');
     } catch (error) {
