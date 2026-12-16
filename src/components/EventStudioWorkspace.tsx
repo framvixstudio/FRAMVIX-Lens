@@ -84,6 +84,7 @@ type Props = {
   onUpload: (eventId: string, files: FileList | File[]) => void;
   onImportDriveFiles: (eventId: string, items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
+  onDriveSyncComplete: (eventId: string) => Promise<void>;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -277,6 +278,7 @@ export default function EventStudioWorkspace({
   onUpload,
   onImportDriveFiles,
   onMarkDriveUploaded,
+  onDriveSyncComplete,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -655,6 +657,7 @@ export default function EventStudioWorkspace({
       onSaveDestination={(destination: DriveDestination | undefined) => save({ driveDestination: destination }, destination ? 'Google Drive destination connected' : 'Google Drive destination disconnected', destination ? destination.folderName : 'Removed the original upload destination')}
       onImportFiles={(items) => onImportDriveFiles(event.id, items)}
       onMarkUploaded={onMarkDriveUploaded}
+      onSyncComplete={() => onDriveSyncComplete(event.id)}
     />
   );
 
