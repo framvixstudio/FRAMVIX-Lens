@@ -1074,3 +1074,94 @@ grant execute on function public.lens_update_client_favorite(text, uuid, boolean
 comment on table public.client_favorites is 'Client-token-scoped gallery favourites; studio visible only.';
 comment on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer)
   is 'Event-scoped face similarity search. Requires an active individual guest token and a matching consent record. Selfie descriptor is transient.';
+
+
+
+-- Record client views and authorized downloads without trusting browser-supplied owner/event IDs.
+create or replace function public.lens_record_client_gallery_activity(
+  p_token_hash text,
+  p_action text,
+  p_media_asset_id uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+declare
+  v_owner_id uuid;
+  v_event_id uuid;
+  v_token_id uuid;
+  v_downloads_enabled boolean;
+  v_download_mode text;
+begin
+  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
+     or p_action is null or p_action not in ('gallery_view','photo_download') then
+    raise exception 'Invalid gallery activity request' using errcode = '22023';
+  end if;
+
+  select t.owner_id, t.event_id, t.id, e.client_downloads_enabled, e.download_mode
+    into v_owner_id, v_event_id, v_token_id, v_downloads_enabled, v_download_mode
+    from private.gallery_access_tokens t
+    join public.events e on e.id = t.event_id and e.owner_id = t.owner_id
+   where t.token_hash = p_token_hash
+     and t.access_type = 'client'
+     and t.revoked_at is null
+     and (t.expires_at is null or t.expires_at > pg_catalog.clock_timestamp())
+     and e.published = true
+     and e.client_gallery_enabled = true
+   for update of t;
+
+  if not found then
+    raise exception 'This client gallery is unavailable' using errcode = 'P0002';
+  end if;
+
+  if p_action = 'gallery_view' then
+    if p_media_asset_id is not null then
+      raise exception 'Gallery views do not accept a photo ID' using errcode = '22023';
+    end if;
+    update public.events
+       set gallery_views = gallery_views + 1
+     where id = v_event_id and owner_id = v_owner_id;
+    insert into public.activity_events(owner_id,event_id,actor_label,action,details,metadata)
+    values(v_owner_id,v_event_id,'Client','client_gallery_view','Client opened the private event gallery',
+      pg_catalog.jsonb_build_object('access_token_id',v_token_id));
+  else
+    if p_media_asset_id is null then
+      raise exception 'A photo ID is required for a download' using errcode = '22023';
+    end if;
+    if not v_downloads_enabled or v_download_mode not in ('free','client-only') then
+      raise exception 'Client downloads are disabled for this event' using errcode = '42501';
+    end if;
+    if not exists (
+      select 1 from public.media_assets m
+       where m.id = p_media_asset_id
+         and m.owner_id = v_owner_id
+         and m.event_id = v_event_id
+         and m.media_type = 'photo'
+         and m.is_hidden = false
+         and m.preview_bucket = 'lens-previews'
+         and m.preview_path is not null
+    ) then
+      raise exception 'This photo is not available for download' using errcode = 'P0002';
+    end if;
+    update public.events
+       set download_count = download_count + 1
+     where id = v_event_id and owner_id = v_owner_id;
+    insert into public.activity_events(owner_id,event_id,actor_label,action,details,metadata)
+    values(v_owner_id,v_event_id,'Client','client_photo_download','Client downloaded a watermarked gallery preview',
+      pg_catalog.jsonb_build_object('access_token_id',v_token_id,'media_asset_id',p_media_asset_id));
+  end if;
+
+  update private.gallery_access_tokens
+     set last_used_at = pg_catalog.clock_timestamp()
+   where id = v_token_id;
+
+  return pg_catalog.jsonb_build_object('recorded',true,'action',p_action);
+end;
+$function$;
+
+revoke all on function public.lens_record_client_gallery_activity(text,text,uuid)
+  from public, anon, authenticated;
+grant execute on function public.lens_record_client_gallery_activity(text,text,uuid)
+  to service_role;
