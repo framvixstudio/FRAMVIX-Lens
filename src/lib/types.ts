@@ -91,7 +91,7 @@ export interface EventGuest {
 }
 
 export type GalleryHeroLayout = 'cinematic' | 'centered' | 'left';
-export type GalleryFontChoice = 'serif' | 'sans';
+export type GalleryFontChoice = 'cormorant' | 'playfair' | 'lora' | 'manrope' | 'dm-sans' | 'montserrat';
 export type GalleryFontScale = 'compact' | 'normal' | 'large';
 export type GalleryBackgroundStyle = 'solid' | 'paper' | 'gradient';
 export type GalleryButtonStyle = 'solid' | 'outline' | 'soft';
@@ -294,8 +294,8 @@ export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {
   collectionTitle: 'Every moment, remembered.',
   collectionDescription: 'Secure previews, delivered privately by FRAMVIX Studio.',
   footerText: 'CAPTURED WITH CARE · DELIVERED WITH LOVE',
-  headingFont: 'serif',
-  bodyFont: 'sans',
+  headingFont: 'cormorant',
+  bodyFont: 'manrope',
   fontScale: 'normal',
   backgroundStyle: 'paper',
   buttonStyle: 'solid',
@@ -355,8 +355,8 @@ export function normalizeGalleryDesign(value?: Partial<GalleryDesign> | Record<s
     buttonTextColor: safeColor(input.buttonTextColor, DEFAULT_GALLERY_DESIGN.buttonTextColor),
     template: safeChoice(input.template, ['editorial', 'luxury', 'modern', 'minimal', 'floral'] as const, DEFAULT_GALLERY_DESIGN.template),
     photoShape: safeChoice(input.photoShape, ['editorial', 'rounded', 'square'] as const, DEFAULT_GALLERY_DESIGN.photoShape),
-    headingFont: safeChoice(input.headingFont, ['serif', 'sans'] as const, DEFAULT_GALLERY_DESIGN.headingFont),
-    bodyFont: safeChoice(input.bodyFont, ['serif', 'sans'] as const, DEFAULT_GALLERY_DESIGN.bodyFont),
+    headingFont: safeChoice(input.headingFont, ['cormorant', 'playfair', 'lora', 'manrope', 'dm-sans', 'montserrat'] as const, DEFAULT_GALLERY_DESIGN.headingFont),
+    bodyFont: safeChoice(input.bodyFont, ['cormorant', 'playfair', 'lora', 'manrope', 'dm-sans', 'montserrat'] as const, DEFAULT_GALLERY_DESIGN.bodyFont),
     fontScale: safeChoice(input.fontScale, ['compact', 'normal', 'large'] as const, DEFAULT_GALLERY_DESIGN.fontScale),
     backgroundStyle: safeChoice(input.backgroundStyle, ['solid', 'paper', 'gradient'] as const, DEFAULT_GALLERY_DESIGN.backgroundStyle),
     buttonStyle: safeChoice(input.buttonStyle, ['solid', 'outline', 'soft'] as const, DEFAULT_GALLERY_DESIGN.buttonStyle),
