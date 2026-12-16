@@ -49,7 +49,6 @@ import type {
   WatermarkSettings,
   WatermarkPosition,
   DriveDestination,
-  MediaAsset,
 } from '../lib/types';
 import {
   DEFAULT_EVENT_SETTINGS,
