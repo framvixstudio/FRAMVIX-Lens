@@ -868,27 +868,7 @@ declare
   v_guest_all_photos_allowed boolean := false;
   v_guest_access_mode text := 'selfie-only';
 begin
-  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}
-revoke all on function public.lens_register_guest_access(text, text, text, text, text, text) from public, anon, authenticated;
-revoke all on function public.lens_set_guest_search_consent(text, text, text, boolean) from public, anon, authenticated;
-revoke all on function public.lens_upsert_event_face_embeddings(uuid, uuid, uuid, text, text, jsonb) from public, anon, authenticated;
-revoke all on function public.lens_clear_event_face_index(uuid, uuid) from public, anon, authenticated;
-revoke all on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) from public, anon, authenticated;
-revoke all on function public.lens_update_client_selection(text, uuid, boolean, text) from public, anon, authenticated;
-revoke all on function public.lens_update_client_favorite(text, uuid, boolean) from public, anon, authenticated;
-
-grant execute on function public.lens_register_guest_access(text, text, text, text, text, text) to service_role;
-grant execute on function public.lens_set_guest_search_consent(text, text, text, boolean) to service_role;
-grant execute on function public.lens_upsert_event_face_embeddings(uuid, uuid, uuid, text, text, jsonb) to service_role;
-grant execute on function public.lens_clear_event_face_index(uuid, uuid) to service_role;
-grant execute on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) to service_role;
-grant execute on function public.lens_update_client_selection(text, uuid, boolean, text) to service_role;
-grant execute on function public.lens_update_client_favorite(text, uuid, boolean) to service_role;
-
-comment on table public.client_favorites is 'Client-token-scoped gallery favourites; studio visible only.';
-comment on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer)
-  is 'Event-scoped face similarity search. Requires an active individual guest token and a matching consent record. Selfie descriptor is transient.';
- then
+  if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$' then
     return null;
   end if;
 
@@ -1008,147 +988,71 @@ $function$;
 
 -- Guest token rotation also revokes every individual token issued from the old event link.
 create or replace function public.lens_create_gallery_access_token(
-  p_event_id uuid,
-  p_access_type text,
-  p_token_hash text,
-  p_actor_id uuid,
-  p_label text default null,
-  p_expires_at timestamptz default null
+  p_event_id uuid, p_access_type text, p_token_hash text, p_actor_id uuid,
+  p_label text default null, p_expires_at timestamptz default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = pg_catalog
+returns uuid language plpgsql security definer set search_path = pg_catalog
 as $function$
-declare
-  v_owner_id uuid;
-  v_client_enabled boolean;
-  v_guest_enabled boolean;
-  v_token_id uuid;
+declare v_owner_id uuid; v_client_enabled boolean; v_guest_enabled boolean; v_token_id uuid;
 begin
   if p_event_id is null or p_actor_id is null
      or p_access_type is null or p_access_type not in ('client', 'guest')
-     or p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}
-revoke all on function public.lens_register_guest_access(text, text, text, text, text, text) from public, anon, authenticated;
-revoke all on function public.lens_set_guest_search_consent(text, text, text, boolean) from public, anon, authenticated;
-revoke all on function public.lens_upsert_event_face_embeddings(uuid, uuid, uuid, text, text, jsonb) from public, anon, authenticated;
-revoke all on function public.lens_clear_event_face_index(uuid, uuid) from public, anon, authenticated;
-revoke all on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) from public, anon, authenticated;
-revoke all on function public.lens_update_client_selection(text, uuid, boolean, text) from public, anon, authenticated;
-revoke all on function public.lens_update_client_favorite(text, uuid, boolean) from public, anon, authenticated;
-
-grant execute on function public.lens_register_guest_access(text, text, text, text, text, text) to service_role;
-grant execute on function public.lens_set_guest_search_consent(text, text, text, boolean) to service_role;
-grant execute on function public.lens_upsert_event_face_embeddings(uuid, uuid, uuid, text, text, jsonb) to service_role;
-grant execute on function public.lens_clear_event_face_index(uuid, uuid) to service_role;
-grant execute on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer) to service_role;
-grant execute on function public.lens_update_client_selection(text, uuid, boolean, text) to service_role;
-grant execute on function public.lens_update_client_favorite(text, uuid, boolean) to service_role;
-
-comment on table public.client_favorites is 'Client-token-scoped gallery favourites; studio visible only.';
-comment on function public.lens_search_guest_faces(text, text, text, jsonb, double precision, integer)
-  is 'Event-scoped face similarity search. Requires an active individual guest token and a matching consent record. Selfie descriptor is transient.';
-
+     or p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
      or (p_expires_at is not null and p_expires_at <= pg_catalog.clock_timestamp()) then
     raise exception 'Invalid gallery access request' using errcode = '22023';
   end if;
-
   select e.owner_id, e.client_gallery_enabled, e.guest_discovery_enabled
     into v_owner_id, v_client_enabled, v_guest_enabled
-    from public.events e
-   where e.id = p_event_id
-   for update;
+    from public.events e where e.id = p_event_id for update;
   if not found then raise exception 'Event not found' using errcode = 'P0002'; end if;
-
   if v_owner_id <> p_actor_id and not exists (
-    select 1 from public.team_members tm
-     where tm.owner_id = v_owner_id and tm.user_id = p_actor_id
-       and tm.status = 'active' and tm.role = 'admin'
-  ) then
-    raise exception 'Not authorized to manage gallery links' using errcode = '42501';
-  end if;
-
+    select 1 from public.team_members tm where tm.owner_id = v_owner_id
+      and tm.user_id = p_actor_id and tm.status = 'active' and tm.role = 'admin'
+  ) then raise exception 'Not authorized to manage gallery links' using errcode = '42501'; end if;
   if p_access_type = 'client' and not v_client_enabled then
-    raise exception 'Enable the client gallery before generating its link' using errcode = '22023';
-  end if;
+    raise exception 'Enable the client gallery before generating its link' using errcode = '22023'; end if;
   if p_access_type = 'guest' and not v_guest_enabled then
-    raise exception 'Enable guest discovery before generating its link' using errcode = '22023';
-  end if;
-
-  update private.gallery_access_tokens
-     set revoked_at = pg_catalog.clock_timestamp()
-   where event_id = p_event_id
-     and revoked_at is null
-     and (
-       access_type = p_access_type
-       or (p_access_type = 'guest' and access_type = 'individual')
-     );
-
-  insert into private.gallery_access_tokens (
-    owner_id, event_id, access_type, token_hash, created_by, label, expires_at
-  ) values (
-    v_owner_id, p_event_id, p_access_type, p_token_hash, p_actor_id,
-    nullif(pg_catalog.btrim(coalesce(p_label, '')), ''), p_expires_at
-  )
+    raise exception 'Enable guest discovery before generating its link' using errcode = '22023'; end if;
+  update private.gallery_access_tokens set revoked_at = pg_catalog.clock_timestamp()
+   where event_id = p_event_id and revoked_at is null
+     and (access_type = p_access_type or (p_access_type = 'guest' and access_type = 'individual'));
+  insert into private.gallery_access_tokens(owner_id,event_id,access_type,token_hash,created_by,label,expires_at)
+  values(v_owner_id,p_event_id,p_access_type,p_token_hash,p_actor_id,
+    nullif(pg_catalog.btrim(coalesce(p_label,'')),''),p_expires_at)
   returning id into v_token_id;
   return v_token_id;
 end;
 $function$;
 
 create or replace function public.lens_revoke_gallery_access_tokens(
-  p_event_id uuid,
-  p_access_type text,
-  p_actor_id uuid
+  p_event_id uuid, p_access_type text, p_actor_id uuid
 )
-returns integer
-language plpgsql
-security definer
-set search_path = pg_catalog
+returns integer language plpgsql security definer set search_path = pg_catalog
 as $function$
-declare
-  v_owner_id uuid;
-  v_revoked_count integer;
+declare v_owner_id uuid; v_revoked_count integer;
 begin
-  if p_event_id is null or p_actor_id is null
-     or p_access_type is null or p_access_type not in ('client', 'guest') then
+  if p_event_id is null or p_actor_id is null or p_access_type is null
+     or p_access_type not in ('client','guest') then
     raise exception 'Invalid gallery access request' using errcode = '22023';
   end if;
-
-  select e.owner_id into v_owner_id
-    from public.events e
-   where e.id = p_event_id
-   for update;
+  select e.owner_id into v_owner_id from public.events e where e.id = p_event_id for update;
   if not found then raise exception 'Event not found' using errcode = 'P0002'; end if;
-
   if v_owner_id <> p_actor_id and not exists (
-    select 1 from public.team_members tm
-     where tm.owner_id = v_owner_id and tm.user_id = p_actor_id
-       and tm.status = 'active' and tm.role = 'admin'
-  ) then
-    raise exception 'Not authorized to manage gallery links' using errcode = '42501';
-  end if;
-
-  update private.gallery_access_tokens
-     set revoked_at = pg_catalog.clock_timestamp()
-   where event_id = p_event_id
-     and revoked_at is null
-     and (
-       access_type = p_access_type
-       or (p_access_type = 'guest' and access_type = 'individual')
-     );
+    select 1 from public.team_members tm where tm.owner_id = v_owner_id
+      and tm.user_id = p_actor_id and tm.status = 'active' and tm.role = 'admin'
+  ) then raise exception 'Not authorized to manage gallery links' using errcode = '42501'; end if;
+  update private.gallery_access_tokens set revoked_at = pg_catalog.clock_timestamp()
+   where event_id = p_event_id and revoked_at is null
+     and (access_type = p_access_type or (p_access_type = 'guest' and access_type = 'individual'));
   get diagnostics v_revoked_count = row_count;
   return v_revoked_count;
 end;
 $function$;
 
-revoke all on function public.lens_create_gallery_access_token(uuid, text, text, uuid, text, timestamptz)
-  from public, anon, authenticated;
-revoke all on function public.lens_revoke_gallery_access_tokens(uuid, text, uuid)
-  from public, anon, authenticated;
-grant execute on function public.lens_create_gallery_access_token(uuid, text, text, uuid, text, timestamptz)
-  to service_role;
-grant execute on function public.lens_revoke_gallery_access_tokens(uuid, text, uuid)
-  to service_role;
+revoke all on function public.lens_create_gallery_access_token(uuid,text,text,uuid,text,timestamptz) from public,anon,authenticated;
+revoke all on function public.lens_revoke_gallery_access_tokens(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.lens_create_gallery_access_token(uuid,text,text,uuid,text,timestamptz) to service_role;
+grant execute on function public.lens_revoke_gallery_access_tokens(uuid,text,uuid) to service_role;
 
 -- Edge Function only: no browser role may execute these RPCs directly.
 revoke all on function public.lens_register_guest_access(text, text, text, text, text, text) from public, anon, authenticated;
