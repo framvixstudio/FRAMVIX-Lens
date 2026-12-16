@@ -10,7 +10,7 @@ export async function fetchDriveMediaBlob(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant = 'preview',
-  options: { sessionId?: string; noticeVersion?: string } = {},
+  options: { sessionId?: string; noticeVersion?: string; studio?: { ownerId: string; eventId: string } } = {},
  ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   if (!mediaAssetId) {
@@ -28,17 +28,25 @@ async function fetchDriveMediaBlobUncached(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant,
-  options: { sessionId?: string; noticeVersion?: string },
+  options: { sessionId?: string; noticeVersion?: string; studio?: { ownerId: string; eventId: string } },
 ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
-  const body: Record<string, unknown> = {
-    action: 'media',
-    token,
-    variant,
-    ...(mediaAssetId ? { media_asset_id: mediaAssetId } : {}),
-    ...(options.sessionId ? { session_id: options.sessionId } : {}),
-    ...(options.noticeVersion ? { notice_version: options.noticeVersion } : {}),
-  };
+  const body: Record<string, unknown> = options.studio
+    ? {
+        action: 'media',
+        owner_id: options.studio.ownerId,
+        event_id: options.studio.eventId,
+        variant,
+        ...(mediaAssetId ? { media_asset_id: mediaAssetId } : { logo: true }),
+      }
+    : {
+        action: 'media',
+        token,
+        variant,
+        ...(mediaAssetId ? { media_asset_id: mediaAssetId } : {}),
+        ...(options.sessionId ? { session_id: options.sessionId } : {}),
+        ...(options.noticeVersion ? { notice_version: options.noticeVersion } : {}),
+      };
   const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!projectUrl || !publishableKey) throw new Error('Gallery services are not configured.');
