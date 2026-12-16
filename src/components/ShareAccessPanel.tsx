@@ -15,6 +15,7 @@ import {
 import type { LensEvent, MediaAsset } from '../lib/types';
 import { supabase } from '../lib/supabase';
 import { isDatabaseUuid } from '../lib/cloud-workspace';
+import './ShareAccessPanel.css';
 
 type Props = {
   event: LensEvent;
@@ -196,14 +197,14 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           {showToken && <span className={'share-state ' + (enabled ? 'share-state-on' : 'share-state-off')}><i />{enabled ? 'Enabled' : 'Paused'}</span>}
         </div>
 
-        <div className="share-password-controls">
+        {cloudShareAvailable && <div className="share-password-controls">
           <label>
             <input
               type="checkbox"
               checked={passwordEnabled[kind]}
               onChange={(change) => setPasswordEnabled((current) => ({ ...current, [kind]: change.target.checked }))}
             />
-            <span><strong>Password-protect this link</strong><small>Applied when you generate or regenerate the link.</small></span>
+            <span><strong>Password-protect this link</strong><small>Only applies when you create or regenerate this secure link. Removing it also requires generating a fresh link.</small></span>
           </label>
           {passwordEnabled[kind] && (
             <input
@@ -220,7 +221,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           {showToken && passwordApplied[kind] !== null && (
             <span className="share-password-status">{passwordApplied[kind] ? 'Password protection enabled on the last generated link.' : 'Last generated link has no password.'}</span>
           )}
-        </div>
+        </div>}
 
         {showToken ? (
           <>
