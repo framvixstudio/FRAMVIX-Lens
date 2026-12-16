@@ -83,28 +83,26 @@ Already connected:
 - Event activity records.
 - Generated TypeScript database types.
 
-Still local-only / not production-ready:
-- Original photo/video files and face descriptors. Compressed photo previews and thumbnails are in the private lens-previews bucket; video previews are not uploaded yet.
-- Client favourites and final selections.
-- Frontend share-link controls and gallery pages still use local browser state.
-- Cover media file references and preview rendering.
-- Guest selfie registration/search persistence.
-- Public client/guest view/download analytics.
-- Guest registration, individual guest-link resolution, consent persistence and server-side CatEye search.
+Still incomplete / rollout pending:
+- Original photos/videos are stored in Google Drive; IndexedDB holds a local working cache. Private JPEG previews and thumbnails are in the non-public `lens-previews` bucket so they can be delivered with expiring signed URLs. Drive-only originals without a private preview are never exposed to a client/guest link. Video preview generation is not implemented.
+- The deployed production function currently supports secure client links. Guest registration, individual tokens, event-scoped consent, server-side CatEye search/rate limits, guest favourites, client selection/favourite APIs and activity updates are implemented on `feature/guest-cateye-selections` but await rollout.
+- Cover-image media ID mapping and cross-device preview hydration for every media source remain incomplete.
+- Selected-folder guest access is intentionally disabled until server-side folder permissions are implemented.
+- WhatsApp, paid photo sales, background Drive watching and server-side Google OAuth refresh-token vault are not implemented.
 
 Older local event IDs created before the UUID change cannot be automatically synced until migrated. New events use UUID IDs and are compatible with the cloud event schema.
 
 ## 5. Media storage architecture
 
-Current first stage:
-- Original photos/videos: local IndexedDB in the browser that performed the upload.
-- Compressed photo previews (max 1920px) and 520px thumbnails: private Supabase Storage bucket lens-previews.
-- Metadata: public.media_assets, with event/owner scoping and private object paths.
-- Signed-in studio devices hydrate private previews using the authenticated Storage API; guest/client access is not enabled.
+Current architecture:
+- Original photos/videos: the event-specific Google Drive folder. IndexedDB is a working cache for the browser that imported/uploaded them.
+- Compressed photo previews (max 1920px JPEG) and 520px thumbnails: private Supabase Storage bucket `lens-previews`.
+- Metadata and Drive references: `public.media_assets`, scoped by event and owner.
+- Studio devices hydrate private previews through authenticated Storage. Client links resolve only private preview objects with 5-minute signed URLs; raw Drive URLs are never returned.
 
 Next stage:
-- Originals: private FRAMVIX-owned Google Drive folders.
-- Guest/client preview delivery: short-lived signed URLs after server-side token validation.
+- Complete client/guest end-to-end smoke tests in a second browser and mobile browser.
+- Generate secure preview derivatives for Drive-only photos and videos, while keeping original media in Drive.
 - Durable upload queue, retry, checksum validation and retention workflow.
 
 The private lens-previews bucket is non-public, limited to 20 MiB per object, and allows JPEG/PNG/WebP/AVIF. The current browser uploader emits compressed JPEG previews and thumbnails. Videos remain local.
@@ -113,18 +111,17 @@ Drive OAuth refresh tokens and the Supabase service-role key must remain server-
 
 ## 6. Production Edge Functions and rollout status
 
-The deployed `gallery-access` Edge Function supports authenticated owner/admin client-link creation and revocation, hashed bearer-token resolution, and short-lived signed URLs for private client photo previews. The raw token is returned only at creation time and kept in the studio browser's local workspace; Postgres stores its SHA-256 digest. The Share Access UI now uses this endpoint for cloud-backed client events, and the Client Gallery resolves secure tokens across devices. Guest discovery is intentionally excluded from full-gallery delivery and remains local-only until registration, per-guest permissions, explicit consent and CatEye search APIs are implemented.
+The deployed `gallery-access` Edge Function currently supports authenticated owner/admin client-link creation/revocation, hashed token resolution and signed private client previews. The raw event token is returned at creation and kept in the studio browser's local workspace; Postgres stores only SHA-256. The branch `feature/guest-cateye-selections` extends this same function with guest registration/individual tokens, event-scoped consent, server-side event-only CatEye search, rate limiting, guest favourites, client selections/favourites, studio activity sync and studio face-index consent.
 
 **Production backend status:** migration `20261216034253_secure_gallery_access` is applied to the Lens database and the `gallery-access` Edge Function is deployed (ACTIVE). The function's platform JWT gate is disabled so `@supabase/server` can validate both user JWT and publishable-key calls inside the handler. Studio create/revoke actions still require a verified signed-in user; public resolution requires the Lens publishable key plus a valid bearer token. The frontend Share Access and Client Gallery components now call this endpoint for cloud-backed client events. Existing local preview tokens are not valid secure tokens and must be replaced from Share Access before use. Cross-device QA and a privacy/security review remain mandatory before real client delivery.
 
-Remaining production functions/workflows:
+Pending rollout and additional work:
 
-1. register-guest — validates guest event token and registration settings; records minimum required details and individual event access.
-2. update-client-selection — validates token, event scope, selection phase/deadline/maximum count before saving shortlist or final choices.
-3. update-guest-favorite — validates guest token and event scope.
-4. guest-photo-search — validates guest token and consent; rate-limits the request; searches only that event's face index and returns possible matches.
-5. record-gallery-activity — records views, downloads and search activity after token validation.
-6. create-media-upload / complete-media-upload — authorizes original uploads to Drive and preview uploads to private Storage; verifies checksum before marking media ready.
+1. Apply the guest/CatEye/client-actions migration and deploy the updated Edge Function after CI is green.
+2. Run owner, guest and public token smoke tests; verify expiry, revocation, event scoping, rate limits and consent withdrawal.
+3. Complete the Drive-only preview derivative and video-preview pipeline without moving original media out of Google Drive.
+4. Add selected-folder guest access only after per-folder authorization is implemented server-side.
+5. Add durable media jobs, checksum verification, retry and retention policy.
 
 Never trust owner_id, event_id or guest_access_id submitted by a browser without deriving them from the authenticated studio user or verified bearer token.
 
@@ -137,7 +134,7 @@ npm run dev
 
 Open http://localhost:5173.
 
-The studio route requires Supabase sign-in when the environment variables are configured. Client links with secure 43-character tokens resolve through the Edge Function and signed private previews. Legacy local tokens still resolve only in the browser profile that created them. Guest routes remain local preview only.
+The studio route requires Supabase sign-in when configured. Secure client links with 43-character tokens resolve through the deployed Edge Function. The branch version adds secure guest tokens and consent-based CatEye; until the migration and function deployment are complete, public guest actions will not work in production.
 
 ## 8. Security validation
 
@@ -149,6 +146,8 @@ After schema changes, run Supabase project issues/advisors and review RLS polici
 - An unauthenticated caller cannot use the application tables.
 - Private Storage cannot be read by arbitrary public/anon callers.
 - Invalid, expired, revoked and unpublished client links must be rejected by the Edge Function.
-- Guest routes must remain disabled for real delivery until registration, consent and per-guest permission APIs are deployed.
+- Deploy the guest registration and consent APIs before using guest links; verify each guest receives an individual token and blocked/expired/revoked links fail closed.
+- Confirm studio notice/consent is recorded before face descriptors can be indexed; withdraw consent and verify descriptors and recent match favourites are deleted.
+- Confirm the guest search selfie file is never uploaded or retained; only one 128-dimension descriptor is sent transiently for event-scoped matching.
 
 Face embeddings are sensitive biometric-related data. Keep them event-scoped, record notice/consent, support opt-out/deletion and retention limits, and never treat matches as identity proof.
