@@ -52,7 +52,7 @@
 - [x] Add private client-preview signed URL delivery (5-minute expiry) in Edge Function source
 - [x] Add Deno typecheck and helper tests to GitHub Actions
 - [x] Apply secure gallery-access migration to the Lens production database
-- [x] Deploy gallery-access Edge Function
+- [x] Deploy gallery-access Edge Function v3
 - [ ] Verify owner/admin/public token flows with authenticated and anonymous-key smoke tests
 - [x] Connect Share Access UI to create, rotate and revoke secure client links
 - [x] Connect Client Gallery to resolve tokens and render private cross-device previews
