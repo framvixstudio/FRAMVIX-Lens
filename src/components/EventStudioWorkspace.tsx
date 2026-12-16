@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode, type CSSProperties } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -54,6 +54,7 @@ import {
   DEFAULT_EVENT_SETTINGS,
   DEFAULT_GALLERY_DESIGN,
   DEFAULT_WATERMARK_SETTINGS,
+  normalizeGalleryDesign,
   createId,
   formatBytes,
   formatDate,
@@ -61,6 +62,7 @@ import {
 import ShareAccessPanel from './ShareAccessPanel';
 import DriveMediaImage from './DriveMediaImage';
 import DriveFolderPanel from './DriveFolderPanel';
+import './GalleryDesignEditor.css';
 import type { GoogleDriveFile, GoogleDriveImportItem } from '../lib/google-drive';
 
 type EventTab =
@@ -248,6 +250,7 @@ function PlayIcon() {
 
 function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset }) {
   const [url, setUrl] = useState('');
+  const [previewMode, setPreviewMode] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   useEffect(() => {
     if (!cover?.blob || cover.driveFileId) {
       setUrl('');
@@ -257,22 +260,83 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [cover]);
-  const templateClass = 'cover-preview-frame cover-template-' + design.template;
+
+  const variables = {
+    '--builder-bg': design.backgroundColor,
+    '--builder-surface': design.surfaceColor,
+    '--builder-text': design.textColor,
+    '--builder-muted': design.mutedColor,
+    '--builder-accent': design.accentColor,
+    '--builder-button': design.buttonColor,
+    '--builder-button-text': design.buttonTextColor,
+    '--builder-header': design.headerBackgroundColor,
+    '--builder-heading-font': design.headingFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
+    '--builder-body-font': design.bodyFont === 'serif' ? "'Cormorant Garamond', Georgia, serif" : "'Manrope', Arial, sans-serif",
+    '--builder-columns': design.gridColumns,
+  } as CSSProperties;
+
   return (
-    <div className={templateClass} style={{ backgroundColor: design.backgroundColor, ['--cover-accent' as string]: design.accentColor }}>
-      {cover?.driveFileId && cover.driveOwnerId
-        ? <DriveMediaImage token="" studioOwnerId={cover.driveOwnerId} eventId={cover.eventId} mediaAssetId={cover.id} variant="thumbnail" alt="Selected event cover" className="cover-preview-image" loading="eager" />
-        : url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
-      <div className="cover-preview-overlay" style={{ opacity: design.coverOverlay / 100 }} />
-      <div className="cover-preview-inner">
-        {design.showLogo && <span className="cover-preview-logo">FRAMVIX <i /> STUDIO</span>}
-        <span className="cover-preview-eyebrow">A STORY CAPTURED WITH CARE</span>
-        <strong>{design.coverTitle || event.clientName || event.name}</strong>
-        <span className="cover-preview-subtitle">{design.subtitle}</span>
-        <span className="cover-preview-meta">{design.showDate && formatDate(event.date)}{design.showDate && design.showVenue && event.venue ? ' · ' : ''}{design.showVenue ? event.venue : ''}</span>
-        <span className="cover-preview-button">{design.buttonLabel}</span>
+    <div className="gallery-builder-preview-wrap">
+      <div className="gallery-builder-preview-toolbar">
+        <span><Eye size={14} /> Live client experience</span>
+        <div>
+          {(['desktop', 'tablet', 'mobile'] as const).map((mode) => (
+            <button type="button" key={mode} className={previewMode === mode ? 'is-active' : ''} onClick={() => setPreviewMode(mode)}>{mode}</button>
+          ))}
+        </div>
       </div>
-      <span className="cover-preview-device">LIVE PREVIEW · WEB</span>
+      <div className={'gallery-builder-preview-frame preview-' + previewMode}>
+        <div
+          className={[
+            'gallery-builder-preview',
+            'builder-template-' + design.template,
+            'builder-background-' + design.backgroundStyle,
+            'builder-hero-' + design.heroLayout,
+            'builder-button-' + design.buttonStyle,
+            'builder-button-shape-' + design.buttonShape,
+            'builder-shadow-' + design.shadowStyle,
+            'builder-font-' + design.fontScale,
+            'builder-spacing-' + design.sectionSpacing,
+            'builder-photo-' + design.photoShape,
+          ].join(' ')}
+          style={variables}
+        >
+          {design.showHeader && (
+            <header className="gallery-builder-header">
+              {design.showLogo && <strong>{design.brandName || 'FRAMVIX Studio'}</strong>}
+              <span>PRIVATE CLIENT GALLERY</span>
+            </header>
+          )}
+          <section className="gallery-builder-hero">
+            {cover?.driveFileId && cover.driveOwnerId
+              ? <DriveMediaImage token="" studioOwnerId={cover.driveOwnerId} eventId={cover.eventId} mediaAssetId={cover.id} variant="thumbnail" alt="Selected event cover" className="gallery-builder-cover-image" loading="eager" />
+              : url && <img className="gallery-builder-cover-image" src={url} alt="Selected event cover" />}
+            <div className="gallery-builder-cover-overlay" style={{ opacity: design.coverOverlay / 100 }} />
+            <div className="gallery-builder-hero-copy">
+              {design.showLogo && <span className="gallery-builder-brandline">{design.brandTagline || design.brandName}</span>}
+              <span className="gallery-builder-eyebrow">{design.subtitle}</span>
+              <h1>{design.coverTitle || event.clientName || event.name}</h1>
+              {design.welcomeMessage && <p>{design.welcomeMessage}</p>}
+              {(design.showDate || design.showVenue) && (
+                <small>{design.showDate && formatDate(event.date)}{design.showDate && design.showVenue && event.venue ? ' · ' : ''}{design.showVenue ? event.venue : ''}</small>
+              )}
+              {design.showCoverButton && <span className="gallery-builder-button">{design.buttonLabel}</span>}
+            </div>
+          </section>
+          {design.showCollectionIntro && (
+            <section className="gallery-builder-intro">
+              <div><small>{design.collectionEyebrow}</small><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>
+              {design.showStats && <div className="gallery-builder-stats"><b>385 <small>PHOTOS</small></b><b>12 <small>FAVOURITES</small></b></div>}
+            </section>
+          )}
+          {design.showFilters && <div className="gallery-builder-filters"><span>All photographs</span><span>My favourites</span><span>Final selection</span></div>}
+          <div className="gallery-builder-sample-grid">
+            {[0, 1, 2, 3].slice(0, design.gridColumns).map((item) => <div key={item} className="gallery-builder-sample-card"><span /><small>EVENT MOMENT 0{item + 1}</small></div>)}
+          </div>
+          {design.showSelectionPanel && <div className="gallery-builder-selection"><strong>Your favourites, your story.</strong><span>Choose photographs for your final delivery.</span></div>}
+          {design.showFooter && <footer className="gallery-builder-footer">{design.footerText}</footer>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -312,7 +376,7 @@ export default function EventStudioWorkspace({
   const [guestMobile, setGuestMobile] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestRole, setGuestRole] = useState<'guest' | 'admin'>('guest');
-  const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => ({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
+  const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => normalizeGalleryDesign({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
   const [designSaved, setDesignSaved] = useState(true);
   const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark }));
   const [watermarkSaved, setWatermarkSaved] = useState(true);
