@@ -106,6 +106,7 @@ type CloudGalleryResponse = {
     client_favorited?: boolean;
   }>;
   signed_url_ttl_seconds?: number;
+  drive_only_media_count?: number;
   truncated?: boolean;
 };
 
@@ -289,6 +290,12 @@ function CloudClientGallery({
             </div>
           )}
         </section>
+
+        {Boolean(gallery.drive_only_media_count) && (
+          <div className="share-warning">
+            {gallery.drive_only_media_count} original photo/video file(s) are stored in the studio Google Drive folder but do not have a shareable private preview yet. Their Drive URLs are not exposed to guests.
+          </div>
+        )}
 
         <section className="client-selection-callout">
           <div className="client-selection-icon"><Check size={20} /></div>
