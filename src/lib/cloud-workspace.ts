@@ -302,13 +302,44 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
 
 
 
-/** Fetch cloud previews that are not already present in the current browser. */
 /**
- * Supabase stores Drive file IDs and metadata only. Media bytes are hydrated
- * into the studio's local IndexedDB only when the user explicitly syncs a Drive folder.
+ * Supabase is metadata-only. Return Drive-backed descriptors without downloading
+ * originals into IndexedDB; thumbnail/preview bytes are fetched on demand by DriveMediaImage.
  */
-export async function loadCloudMedia(): Promise<MediaAsset[]> {
-  return [];
+export async function loadCloudMedia(ownerId: string): Promise<MediaAsset[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('media_assets')
+    .select('id,event_id,file_name,mime_type,media_type,file_size_bytes,folder_id,drive_file_id,drive_original_path,width,height,is_hidden,uploaded_at')
+    .eq('owner_id', ownerId)
+    .eq('storage_provider', 'google_drive')
+    .not('drive_file_id', 'is', null)
+    .order('sort_order', { ascending: true })
+    .order('uploaded_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).flatMap((row) => {
+    if (!row.drive_file_id || !row.id || !row.event_id) return [];
+    return [{
+      id: row.id,
+      eventId: row.event_id,
+      name: row.file_name,
+      mimeType: row.mime_type,
+      size: Number(row.file_size_bytes ?? 0),
+      createdAt: row.uploaded_at,
+      favorite: false,
+      clientSelected: false,
+      clientFavourited: false,
+      guestFavourited: false,
+      folderId: row.folder_id ?? undefined,
+      isHidden: Boolean(row.is_hidden),
+      faceDescriptors: [],
+      driveFileId: row.drive_file_id,
+      driveOriginalPath: row.drive_original_path ?? undefined,
+      driveOwnerId: ownerId,
+      width: row.width ?? undefined,
+      height: row.height ?? undefined,
+    } satisfies MediaAsset];
+  });
 }
 
 export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsset) {
@@ -342,6 +373,8 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
     mime_type: asset.mimeType,
     media_type: asset.mimeType.startsWith('video/') ? 'video' : 'photo',
     file_size_bytes: asset.size,
+    width: asset.width ?? null,
+    height: asset.height ?? null,
     storage_provider: 'google_drive',
     drive_file_id: asset.driveFileId,
     drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
