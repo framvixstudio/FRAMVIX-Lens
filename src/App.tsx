@@ -1425,7 +1425,6 @@ function CatEyePage({
         setEngineReady(true);
       }
       setIndexProgress({ done: 0, total: targets.length });
-      let cloudSynced = 0;
       let cloudFailed = 0;
 
       for (let index = 0; index < targets.length; index += 1) {
@@ -1455,7 +1454,6 @@ function CatEyePage({
               cloudFailed += 1;
               faceIndexCloudSyncedAt = undefined;
             } else {
-              cloudSynced += 1;
               faceIndexCloudSyncedAt = new Date().toISOString();
             }
           } else {
