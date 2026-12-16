@@ -4,3 +4,15 @@ project_id = "phxlwsiapmyyotvgnvrb"
 # The function accepts signed-in studio users and publishable-key gallery viewers.
 # @supabase/server validates user JWTs and publishable keys inside the handler.
 verify_jwt = false
+
+[functions.drive-connect]
+# @supabase/server requires a signed-in Lens user; one-time OAuth state is bound to that actor.
+verify_jwt = false
+
+[functions.drive-media]
+# The function validates publishable-key or user-session access inside @supabase/server.
+verify_jwt = false
+
+[functions.gallery-access-drive]
+# Additive Drive-native gallery API; existing gallery-access remains available to older frontends.
+verify_jwt = false

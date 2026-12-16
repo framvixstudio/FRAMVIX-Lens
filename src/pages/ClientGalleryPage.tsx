@@ -15,9 +15,10 @@ import {
   X,
   Folder,
 } from 'lucide-react';
-import type { LensEvent, MediaAsset } from '../lib/types';
+import type { LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
 import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, formatBytes, formatDate } from '../lib/types';
-import { downloadWatermarkedAsset } from '../lib/watermark';
+import DriveMediaImage from '../components/DriveMediaImage';
+import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import { supabase } from '../lib/supabase';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
@@ -35,35 +36,39 @@ function slugify(value: string) {
   return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
 }
 
-function GalleryMedia({ asset, onClick, watermark }: { asset: MediaAsset; onClick: () => void; watermark: boolean }) {
+function GalleryMedia({ asset, onClick, token }: { asset: MediaAsset; onClick: () => void; token: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   const isVideo = asset.mimeType.startsWith('video/');
   return (
     <button className="client-photo-card" onClick={onClick} title={asset.name}>
-      {url && (isVideo ? <video src={url} preload="metadata" muted /> : <img src={url} alt={asset.name} loading="lazy" />)}
+      {asset.driveFileId
+        ? <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+        : url && (isVideo ? <video src={url} preload="metadata" muted /> : <img src={url} alt={asset.name} loading="lazy" />)}
       {isVideo && <span className="client-video-tag"><Play size={12} fill="currentColor" /> FILM</span>}
-      {watermark && <span className="client-photo-watermark">FRAMVIX</span>}
       <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>
     </button>
   );
 }
 
-function ViewerMedia({ asset, watermark }: { asset: MediaAsset; watermark: boolean }) {
+function ViewerMedia({ asset, token }: { asset: MediaAsset; token: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   return (
     <div className="client-viewer-media-inner">
-      {asset.mimeType.startsWith('video/') ? <video src={url} controls autoPlay playsInline /> : <img src={url} alt={asset.name} />}
-      {watermark && <span className="client-viewer-watermark">FRAMVIX STUDIO</span>}
+      {asset.driveFileId
+        ? <DriveMediaImage token={token} mediaAssetId={asset.id} variant="preview" alt={asset.name} loading="eager" />
+        : asset.mimeType.startsWith('video/') ? <video src={url} controls autoPlay playsInline /> : url && <img src={url} alt={asset.name} />}
     </div>
   );
 }
@@ -86,6 +91,7 @@ type CloudGalleryResponse = {
     selection_deadline?: string | null;
     selection_phase?: string;
     gallery_design?: Record<string, unknown> | null;
+    watermark?: Partial<WatermarkSettings> | null;
   };
   access_type: 'client';
   permissions?: { download_allowed?: boolean; screenshot_watermark?: boolean };
@@ -100,12 +106,9 @@ type CloudGalleryResponse = {
     height: number | null;
     sort_order: number;
     uploaded_at: string;
-    preview_url: string;
-    thumbnail_url: string;
     client_selected?: boolean;
     client_favorited?: boolean;
   }>;
-  signed_url_ttl_seconds?: number;
   drive_only_media_count?: number;
   truncated?: boolean;
 };
@@ -124,7 +127,6 @@ function CloudClientGallery({
   const [mediaItems, setMediaItems] = useState(gallery.media);
   const [activePhoto, setActivePhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const [busyPhoto, setBusyPhoto] = useState<string | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
   const [actionError, setActionError] = useState('');
   const design = gallery.event.gallery_design ?? {};
   const cover = mediaItems.find((asset) => asset.media_type === 'photo');
@@ -139,10 +141,11 @@ function CloudClientGallery({
   const visible = folderFilter === 'all'
     ? filtered
     : filtered.filter((asset) => asset.folder_id === folderFilter);
-  const watermark = Boolean(gallery.permissions?.screenshot_watermark ?? gallery.event.screenshot_watermark);
+  const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
+  const showWatermark = Boolean((watermarkSettings.enabled || gallery.event.screenshot_watermark || gallery.permissions?.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
-    void supabase.functions.invoke('gallery-access', {
+    void supabase.functions.invoke('gallery-access-drive', {
       body: { action: 'record-client-activity', token, activity: 'gallery_view' },
     });
   }, [token]);
@@ -154,7 +157,7 @@ function CloudClientGallery({
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
   const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
-  const canDownload = Boolean(gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled);
+  const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
 
   const updatePhotoAction = async (asset: CloudGalleryResponse['media'][number], action: 'favorite' | 'selection', value: boolean) => {
     if (!supabase) return;
@@ -164,7 +167,7 @@ function CloudClientGallery({
       const body = action === 'favorite'
         ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value }
         : { action: 'client-selection', token, media_asset_id: asset.id, selected: value };
-      const { data, error } = await supabase.functions.invoke('gallery-access', { body });
+      const { data, error } = await supabase.functions.invoke('gallery-access-drive', { body });
       if (error || data?.error) throw new Error(data?.error || error?.message || 'Could not save this gallery choice.');
       const next = mediaItems.map((item) => item.id !== asset.id ? item : action === 'favorite'
         ? { ...item, client_favorited: value }
@@ -185,41 +188,11 @@ function CloudClientGallery({
     setBusyPhoto(asset.id);
     setActionError('');
     try {
-      const response = await fetch(asset.preview_url, { mode: 'cors', credentials: 'omit' });
-      if (!response.ok) throw new Error('This preview has expired. Refresh the gallery and try again.');
-      const bitmap = await createImageBitmap(await response.blob());
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('This browser cannot prepare the download.');
-      context.drawImage(bitmap, 0, 0);
-      if (watermark) {
-        const fontSize = Math.max(16, Math.round(canvas.width * 0.025));
-        context.font = '600 ' + fontSize + 'px Arial, sans-serif';
-        context.textAlign = 'right';
-        context.textBaseline = 'bottom';
-        context.fillStyle = 'rgba(255,255,255,0.72)';
-        context.shadowColor = 'rgba(0,0,0,0.35)';
-        context.shadowBlur = Math.max(2, fontSize * 0.15);
-        context.fillText('FRAMVIX STUDIO', canvas.width - fontSize, canvas.height - fontSize);
-      }
-      bitmap.close();
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not create the download file.')), 'image/jpeg', 0.92);
-      });
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = objectUrl;
-      anchor.download = (asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo') + '-watermarked.jpg';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(objectUrl);
-      const { error: activityError } = await supabase!.functions.invoke('gallery-access', {
-        body: { action: 'record-client-activity', token, activity: 'photo_download', media_asset_id: asset.id },
-      });
-      if (activityError) setActionError('The photo was downloaded, but the studio activity counter could not be updated.');
+      const source = await fetchDriveMediaBlob(token, asset.id, 'download');
+      const logo = watermarkSettings.enabled ? await fetchDriveMediaBlob(token, undefined, 'watermark') : null;
+      const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
+      const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
+      triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
     } catch (downloadError) {
       setActionError(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.');
     } finally {
@@ -237,8 +210,8 @@ function CloudClientGallery({
         <section className="client-cover">
           {cover ? (
             <div className="client-cover-image">
-              <img src={cover.preview_url} alt={cover.name} onError={() => setPreviewFailed(true)} />
-              {watermark && <span className="client-photo-watermark">FRAMVIX STUDIO</span>}
+              <DriveMediaImage token={token} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
+              {showWatermark && <DriveMediaImage token={token} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
@@ -281,8 +254,8 @@ function CloudClientGallery({
             <div className="client-photo-grid">
               {visible.map((asset) => (
                 <button className="client-photo-card" key={asset.id} onClick={() => setActivePhoto(asset)} title={asset.name}>
-                  <img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} loading="lazy" onError={() => setPreviewFailed(true)} />
-                  {watermark && <span className="client-photo-watermark">FRAMVIX</span>}
+                  <DriveMediaImage token={token} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+                  {showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
                   {(asset.client_selected || asset.client_favorited) && <span className="client-photo-overlay"><span>{asset.client_selected ? 'Selected' : 'Favourite'} <Heart size={13} fill={asset.client_favorited ? 'currentColor' : 'none'} /></span></span>}
                   {!asset.client_selected && !asset.client_favorited && <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>}
                 </button>
@@ -291,11 +264,7 @@ function CloudClientGallery({
           )}
         </section>
 
-        {Boolean(gallery.drive_only_media_count) && (
-          <div className="share-warning">
-            {gallery.drive_only_media_count} original photo/video file(s) are stored in the studio Google Drive folder but do not have a shareable private preview yet. Their Drive URLs are not exposed to guests.
-          </div>
-        )}
+
 
         <section className="client-selection-callout">
           <div className="client-selection-icon"><Check size={20} /></div>
@@ -303,10 +272,10 @@ function CloudClientGallery({
           <span className="selection-total">{selected.length}{maxSelections > 0 ? ' / ' + maxSelections : ''} selected</span>
         </section>
         {actionError && <div className="share-warning" role="alert">{actionError}</div>}
-        {(previewFailed || gallery.truncated) && (
+        {gallery.truncated && (
           <div className="share-warning">
-            {previewFailed ? 'Some private preview URLs may have expired.' : 'This gallery contains more photos than the current preview limit.'}
-            <button className="btn-outline" onClick={() => { setPreviewFailed(false); onRefresh(); }}>Refresh gallery</button>
+            This gallery contains more photographs than the current page limit.
+            <button className="btn-outline" onClick={onRefresh}>Refresh gallery</button>
           </div>
         )}
       </main>
@@ -317,7 +286,7 @@ function CloudClientGallery({
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close photo"><X size={19} /></button></div>
-            <div className="client-viewer-media"><div className="client-viewer-media-inner"><img src={activePhoto.preview_url} alt={activePhoto.name} onError={() => setPreviewFailed(true)} />{watermark && <span className="client-viewer-watermark">FRAMVIX STUDIO</span>}</div></div>
+            <div className="client-viewer-media"><div className="client-viewer-media-inner"><DriveMediaImage token={token} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}</div></div>
             <div className="client-viewer-actions">
               <button onClick={() => void updatePhotoAction(activePhoto, 'favorite', !activePhoto.client_favorited)} disabled={busyPhoto === activePhoto.id}>
                 <Heart size={15} fill={activePhoto.client_favorited ? 'currentColor' : 'none'} /> {activePhoto.client_favorited ? 'Favourited' : 'Add favourite'}
@@ -377,7 +346,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
     }
     setCloudState('loading');
     setCloudGallery(null);
-    supabase.functions.invoke('gallery-access', { body: { action: 'resolve', token } })
+    supabase.functions.invoke('gallery-access-drive', { body: { action: 'resolve', token } })
       .then(({ data, error }) => {
         if (!alive) return;
         if (error || !data?.event || data.access_type !== 'client' || !Array.isArray(data.media)) {
@@ -422,7 +391,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }
 
   if (supabase && secureTokenFormat && cloudState === 'loading') {
-    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">SECURE GALLERY</div><h1>Opening your private gallery…</h1><p>Verifying your access and preparing private photo previews.</p></div></div>;
+    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">SECURE GALLERY</div><h1>Opening your private gallery…</h1><p>Verifying your access and connecting to the studio's Google Drive gallery.</p></div></div>;
   }
 
   if (!event || (supabase && secureTokenFormat && cloudState === 'unavailable')) {
@@ -441,9 +410,20 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
 
   const downloadAsset = (asset: MediaAsset) => {
     if (!canDownload || !event) return;
-    void downloadWatermarkedAsset(asset, { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark })
-      .then(() => onDownload(event.id))
-      .catch((error: unknown) => window.alert(error instanceof Error ? error.message : 'Could not prepare this download.'));
+    const settings = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    void (async () => {
+      const source = asset.driveFileId
+        ? await fetchDriveMediaBlob(token, asset.id, 'download')
+        : asset.blob;
+      if (!source) throw new Error('This photo is not available. Refresh the gallery and try again.');
+      const logo = settings.enabled
+        ? await fetchDriveMediaBlob(token, undefined, 'watermark')
+        : null;
+      const prepared = await createDeliveryBlob(source, logo, settings);
+      const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
+      triggerBlobDownload(prepared.blob, baseName + (settings.enabled ? '-watermarked.' : '.') + prepared.extension);
+      await onDownload(event.id);
+    })().catch((error: unknown) => window.alert(error instanceof Error ? error.message : 'Could not prepare this download.'));
   };
 
   return (
@@ -456,7 +436,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
       <main className="client-gallery-main">
         <section className="client-cover">
           {cover ? (
-            <div className="client-cover-image"><GalleryMedia asset={cover} onClick={() => setActivePhoto(cover)} watermark={settings.screenshotWatermark} /></div>
+            <div className="client-cover-image"><GalleryMedia asset={cover} token={token} onClick={() => setActivePhoto(cover)} /></div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: design.coverOverlay / 100 }} />
           <div className="client-cover-content">
@@ -491,7 +471,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
           {visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{assets.length ? 'Nothing in this selection yet.' : 'Your collection is being prepared.'}</strong><span>{assets.length ? 'Choose another filter or collection.' : 'The studio will add your photographs here soon.'}</span></div>
           ) : (
-            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} onClick={() => setActivePhoto(asset)} watermark={settings.screenshotWatermark} />)}</div>
+            <div className="client-photo-grid">{visible.map((asset) => <GalleryMedia key={asset.id} asset={asset} token={token} onClick={() => setActivePhoto(asset)} />)}</div>
           )}
         </section>
 
@@ -508,7 +488,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
           <section className="client-viewer" role="dialog" aria-modal="true" aria-label="Photo preview">
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activeAsset.name}</strong></div><button onClick={() => setActivePhoto(null)} aria-label="Close viewer"><X size={19} /></button></div>
-            <div className="client-viewer-media"><ViewerMedia asset={activeAsset} watermark={settings.screenshotWatermark} /></div>
+            <div className="client-viewer-media"><ViewerMedia asset={activeAsset} token={token} /></div>
             <div className="client-viewer-actions">
               <button onClick={() => void onFavorite(activeAsset)} className={activeAsset.clientFavourited ? 'is-selected' : ''}><Heart size={15} fill={activeAsset.clientFavourited ? 'currentColor' : 'none'} /> {activeAsset.clientFavourited ? 'Favourited' : 'Favourite'}</button>
               <button disabled={!canFinalize || settings.selectionPhase === 'locked' || selectionExpired} onClick={() => void onSelect(activeAsset)} className={activeAsset.clientSelected ? 'is-selected' : ''}><Check size={15} /> {activeAsset.clientSelected ? 'Remove selection' : 'Select for delivery'}</button>

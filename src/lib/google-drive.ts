@@ -43,7 +43,8 @@ export type GoogleDriveFile = {
 
 export type GoogleDriveImportItem = {
   file: GoogleDriveFile;
-  localFile: File;
+  /** Optional legacy browser copy. New syncs import metadata only and leave the original in Drive. */
+  localFile?: File;
 };
 
 type PickerDocument = {

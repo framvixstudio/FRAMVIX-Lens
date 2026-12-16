@@ -59,7 +59,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
 
   const invokeGalleryAccess = async (action: 'create' | 'revoke', kind: AccessKind) => {
     if (!supabase) throw new Error('Connect the FRAMVIX Lens Supabase project before creating a secure link.');
-    const { data, error: invokeError } = await supabase.functions.invoke('gallery-access', {
+    const { data, error: invokeError } = await supabase.functions.invoke('gallery-access-drive', {
       body: {
         action,
         event_id: event.id,

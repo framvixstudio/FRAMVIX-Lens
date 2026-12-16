@@ -1,57 +1,46 @@
 # FRAMVIX Lens — Security and Privacy Baseline
 
-## Current local-first boundary
+## Media and secrets
 
-The current application stores event records, original uploaded media Blobs and face descriptors in IndexedDB in the browser profile where Lens is running. It does not currently upload those files to a hosted backend or Google Drive. Browser-profile data is not a backup; clearing site data or losing the device can remove access.
+- Google Drive is the source of truth for originals. Keep originals private in the studio's Drive.
+- Never put a Google OAuth client secret, refresh token, Supabase secret/service-role key, database password or private signing key in a `VITE_*` variable or Git.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` belong in Supabase Edge Function secrets. The browser may use only its public OAuth client ID, restricted Picker API key, Supabase URL and publishable key.
+- OAuth refresh tokens are encrypted by Supabase Vault; Postgres stores only the Vault secret ID.
+- Share tokens are high-entropy random values. Store their SHA-256 digests, not raw bearer values.
+- Client/guest gallery routes must never return a raw Drive URL. All public media is fetched through `drive-media`.
 
-Do not use this local preview as a production client portal or shared gallery.
+## Authorization
 
-## Media protection
+- Studio reads/writes are owner/team scoped and enforced with RLS.
+- Private token, consent, rate-limit and face-match tables have RLS enabled and no direct anon/authenticated grants.
+- Sensitive RPC execution is restricted to trusted Edge Functions using `service_role`.
+- Drive media validates active link state, event ownership, gallery type, guest consent/recent match or signed-in studio membership before fetching a file.
+- Public download authorization and activity logging happen server-side before streaming media. UI-triggered audit RPCs are not used as a security boundary.
+- Public downloads are currently limited to photos. Guest video streaming and selected-folder guest access are not yet implemented.
 
-- Do not commit client photos, RAW files, videos, guest selfies or face descriptors to Git.
-- Local event ZIP exports contain event metadata and original media.
-- Full workspace backup deliberately excludes biometric face descriptors. Re-index after restore if permitted.
-- Preserve originals; no automatic overwrite or delete.
-- Planned cloud storage must keep originals private and expose only authorized, short-lived access.
+## CatEye AI and biometric-related data
 
-## Face recognition
+Face descriptors and search selfies can be sensitive biometric-related data. Engineering safeguards include:
 
-Face descriptors and guest selfies can be sensitive biometric-related data. The current CatEye preview is designed for:
-- clear, event-specific notice and studio consent confirmation before indexing
-- affirmative guest opt-in before selfie processing
-- optional photo discovery; a non-biometric route remains available
-- event-only matching; never search across events
-- selfie processing in memory only; do not persist the search selfie
-- clearing face descriptors for a selected event
-- backup export that omits face descriptors
-- clear labels that matches are possible candidates, not identity proof
+- event-specific studio acknowledgement before indexing
+- guest affirmative opt-in tied to a browser session and notice version
+- guest selfie processing in the browser; the selfie file is not uploaded or retained by Lens
+- transient descriptors and event-only matching
+- recent match expiry and search-rate limiting
+- a studio action to clear an event's face index
+- clear UX wording that match results are candidates, not identity verification
 
-The event-index consent checkbox is an operator confirmation, not a legal consent-management system. Before production use, add a documented consent/notice record, lawful-basis review, age/guardian policy, retention policy, deletion workflow and auditable opt-out. Test only with a consented dataset.
+These controls do not replace legal/privacy review. Before broad public use, finalize the notice text, lawful-basis assessment, age/guardian rules, retention schedule, guest deletion/withdrawal workflow and auditable privacy-request process. Test only with a consented dataset. Do not claim legal compliance without current legal review.
 
-## Secrets
+## Watermark limitations
 
-Never commit:
-- Google OAuth client secret or refresh token
-- Supabase service-role/secret key
-- private signing keys
-- production environment files
-- client media, guest selfies or face descriptors
-
-Only browser-safe public identifiers may be exposed in frontend configuration, and only when backend authorization is correctly enforced.
-
-## Future hosted access control
-
-Before hosted galleries or cross-device storage:
-- use server-side authorization and database RLS
-- scope guest links to a single event/gallery and make them revocable
-- protect ingest credentials and rotate them
-- audit privileged access, export, deletion and privacy requests
-- avoid permanent public Drive links
+When watermarking is enabled, public downloads are sourced from a private Drive thumbnail rendition rather than the full original, preventing the public download endpoint from directly returning the unwatermarked original. This may reduce output resolution. Watermarks and screenshot overlays are deterrents, not DRM; users can still photograph or capture their screen.
 
 ## Operational safeguards
 
-- Keep a separate synthetic/test dataset.
+- Keep the Git repository free of real client photos, guest selfies, face descriptors and production secrets. Consider making the repository private before collaborating with real client content.
+- Maintain a separate synthetic/test dataset.
+- Test revocation, expiry, downloads, guest consent withdrawal and event deletion.
+- Verify mobile and second-browser behavior before relying on cross-device workflows.
 - Maintain a recoverable backup/export process and test restore.
-- Document browser storage quotas and service rate limits.
-- Do not claim legal compliance without a current legal review.
-- Keep the repository private before adding real guest media, secrets or biometric production systems.
+- Do not promise unlimited Drive/Supabase storage, bandwidth or background synchronization.

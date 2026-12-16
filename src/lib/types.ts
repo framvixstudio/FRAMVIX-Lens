@@ -7,11 +7,16 @@ export type WatermarkPosition = 'bottom-right' | 'bottom-left' | 'top-right' | '
 
 export interface WatermarkSettings {
   enabled: boolean;
-  text: string;
+  /** Google Drive file ID for a transparent PNG/WebP logo; never stored in Supabase Storage. */
+  logoDriveFileId?: string;
+  logoFileName?: string;
   position: WatermarkPosition;
   opacity: number;
+  /** Logo width as a percentage of the output photo width. */
   sizePercent: number;
-  color: string;
+  downloadQuality: 'original' | 'compressed';
+  compressedMaxDimension: number;
+  compressedQuality: number;
 }
 
 export interface DriveImportedFile {
@@ -161,7 +166,12 @@ export interface MediaAsset {
   driveFileId?: string;
   driveOriginalPath?: string;
   driveModifiedTime?: string;
-  blob: Blob;
+  /** Runtime-only owner ID used by the authenticated Drive media proxy; never persisted as a source URL. */
+  driveOwnerId?: string;
+  width?: number;
+  height?: number;
+  /** Present only for local/recovery files. Drive media is fetched on demand and is not stored in IndexedDB. */
+  blob?: Blob;
 }
 
 export interface WorkspaceSnapshot {
@@ -203,11 +213,12 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
 
 export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
   enabled: false,
-  text: 'FRAMVIX STUDIO',
   position: 'bottom-right',
   opacity: 62,
-  sizePercent: 3.2,
-  color: '#ffffff',
+  sizePercent: 18,
+  downloadQuality: 'original',
+  compressedMaxDimension: 2400,
+  compressedQuality: 82,
 };
 
 export const DEFAULT_GALLERY_DESIGN: GalleryDesign = {

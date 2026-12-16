@@ -15,7 +15,7 @@ function extensionFor(asset: MediaAsset) {
   return known[asset.mimeType] ?? 'bin';
 }
 
-export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
+export async function buildEventArchive(event: LensEvent, media: MediaAsset[], watermarkLogo: Blob | null = null) {
   const zip = new JSZip();
   const folder = zip.folder('FRAMVIX-Lens-' + event.name.replace(/[^a-z0-9-_]+/gi, '-'))!;
   folder.file('event.json', JSON.stringify({ ...event, exportedAt: new Date().toISOString() }, null, 2));
@@ -23,7 +23,9 @@ export async function buildEventArchive(event: LensEvent, media: MediaAsset[]) {
   const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
   for (const asset of media) {
     const shouldWatermark = watermark.enabled && asset.mimeType.startsWith('image/');
-    const blob = shouldWatermark ? await createWatermarkedBlob(asset.blob, watermark) : asset.blob;
+    const source = asset.blob;
+    if (!source) throw new Error('A local event archive requires each cloud original to be loaded first: ' + asset.name);
+    const blob = shouldWatermark ? await createWatermarkedBlob(source, watermark, watermarkLogo) : source;
     const filename = shouldWatermark
       ? asset.name.replace(/\.[^.]+$/, '') + '-watermarked.jpg'
       : asset.name || (asset.id + '.' + extensionFor(asset));
@@ -51,12 +53,14 @@ export async function buildWorkspaceArchive(snapshot: WorkspaceSnapshot) {
       clientFavourited: asset.clientFavourited ?? false,
       faceDescriptors: [],
       faceIndexedAt: undefined,
+      driveFileId: asset.driveFileId,
+      driveOriginalPath: asset.driveOriginalPath,
     })),
   };
   zip.file('workspace.json', JSON.stringify(metadata, null, 2));
   const mediaFolder = zip.folder('media')!;
   for (const asset of snapshot.media) {
-    mediaFolder.file(asset.id + '.' + extensionFor(asset), asset.blob);
+    if (asset.blob) mediaFolder.file(asset.id + '.' + extensionFor(asset), asset.blob);
   }
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 } });
 }
@@ -87,8 +91,8 @@ export async function restoreWorkspaceArchive(file: File): Promise<WorkspaceSnap
   for (const item of metadata.media) {
     const path = 'media/' + item.id + '.' + (extensionByType[item.mimeType] ?? 'bin');
     const entry = zip.file(path);
-    if (!entry) throw new Error('A media file is missing from this backup: ' + item.name);
-    const blob = await entry.async('blob');
+    if (!entry && !item.driveFileId) throw new Error('A media file is missing from this backup: ' + item.name);
+    const blob = entry ? await entry.async('blob') : undefined;
     media.push({ ...item, blob });
   }
   return { events: metadata.events, media };

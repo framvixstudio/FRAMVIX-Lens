@@ -21,7 +21,6 @@ type GuestRow = Tables<'event_guest_access'>;
 type GuestInsert = TablesInsert<'event_guest_access'>;
 type ActivityRow = Tables<'activity_events'>;
 type ActivityInsert = TablesInsert<'activity_events'>;
-type MediaRow = Tables<'media_assets'>;
 type MediaInsert = TablesInsert<'media_assets'>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -30,269 +29,6 @@ export function isDatabaseUuid(value: string) {
   return UUID_PATTERN.test(value);
 }
 
-
-const PREVIEW_BUCKET = 'lens-previews';
-const PREVIEW_MAX_DIMENSION = 1920;
-const THUMBNAIL_MAX_DIMENSION = 520;
-
-type RenderedJpeg = {
-  blob: Blob;
-  width: number;
-  height: number;
-};
-
-function canvasToJpeg(
-  source: CanvasImageSource,
-  sourceWidth: number,
-  sourceHeight: number,
-  maxDimension: number,
-  quality: number,
-): Promise<RenderedJpeg> {
-  if (!sourceWidth || !sourceHeight) {
-    return Promise.reject(new Error('The selected media has no readable image dimensions.'));
-  }
-  const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
-  const width = Math.max(1, Math.round(sourceWidth * scale));
-  const height = Math.max(1, Math.round(sourceHeight * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d', { alpha: false });
-  if (!context) return Promise.reject(new Error('This browser cannot prepare private gallery previews.'));
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, width, height);
-  context.drawImage(source, 0, 0, width, height);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error('The browser could not encode the private JPEG preview.'));
-        return;
-      }
-      resolve({ blob, width, height });
-    }, 'image/jpeg', quality);
-  });
-}
-
-function waitForVideoEvent(
-  video: HTMLVideoElement,
-  eventName: 'loadedmetadata' | 'loadeddata' | 'seeked',
-  timeoutMs = 15000,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      cleanup();
-      reject(new Error('The video poster could not be prepared before the browser timeout.'));
-    }, timeoutMs);
-    const cleanup = () => {
-      window.clearTimeout(timeout);
-      video.removeEventListener(eventName, onReady);
-      video.removeEventListener('error', onError);
-    };
-    const onReady = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = () => {
-      cleanup();
-      reject(new Error('This video could not be decoded for its gallery poster.'));
-    };
-    video.addEventListener(eventName, onReady, { once: true });
-    video.addEventListener('error', onError, { once: true });
-  });
-}
-
-async function renderVideoPoster(blob: Blob): Promise<RenderedJpeg> {
-  const video = document.createElement('video');
-  const objectUrl = URL.createObjectURL(blob);
-  video.preload = 'auto';
-  video.muted = true;
-  video.playsInline = true;
-  video.src = objectUrl;
-  try {
-    video.load();
-    await waitForVideoEvent(video, 'loadedmetadata');
-    const seekTo = Number.isFinite(video.duration) && video.duration > 0.5
-      ? Math.min(1.5, video.duration / 2)
-      : 0;
-    if (seekTo > 0) {
-      const seeked = waitForVideoEvent(video, 'seeked');
-      video.currentTime = seekTo;
-      await seeked;
-    } else {
-      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-        await waitForVideoEvent(video, 'loadeddata');
-      }
-    }
-    return await canvasToJpeg(
-      video,
-      video.videoWidth,
-      video.videoHeight,
-      THUMBNAIL_MAX_DIMENSION,
-      0.78,
-    );
-  } finally {
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
-async function sha256Hex(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * Build and upload private delivery derivatives for a Drive-backed item.
- * Originals never leave Google Drive. Photos get a 1920px JPEG preview and
- * a 520px thumbnail; videos get a lightweight JPEG poster only.
- */
-export async function uploadDrivePreviewDerivatives(
-  ownerId: string,
-  asset: MediaAsset,
-  options: { force?: boolean } = {},
-): Promise<{ previewReady: boolean; posterReady: boolean; width: number; height: number }> {
-  if (!supabase) throw new Error('Supabase is not configured.');
-  if (!asset.driveFileId || !isDatabaseUuid(ownerId) ||
-      !isDatabaseUuid(asset.eventId) || !isDatabaseUuid(asset.id)) {
-    throw new Error('A valid Drive-backed event media item is required to create a private preview.');
-  }
-
-  const isPhoto = asset.mimeType.startsWith('image/');
-  if (!isPhoto && !asset.mimeType.startsWith('video/')) {
-    throw new Error('Only supported image and video files can be prepared for gallery delivery.');
-  }
-
-  const { data: previous, error: previousError } = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,width,height')
-    .eq('owner_id', ownerId)
-    .eq('event_id', asset.eventId)
-    .eq('id', asset.id)
-    .maybeSingle();
-  if (previousError) throw previousError;
-
-  const hasPoster = previous?.thumbnail_bucket === PREVIEW_BUCKET && Boolean(previous.thumbnail_path);
-  const hasPhotoPreview = previous?.preview_bucket === PREVIEW_BUCKET && Boolean(previous.preview_path);
-  if (!options.force && hasPoster && (!isPhoto || hasPhotoPreview)) {
-    return {
-      previewReady: isPhoto && hasPhotoPreview,
-      posterReady: true,
-      width: previous.width ?? 0,
-      height: previous.height ?? 0,
-    };
-  }
-
-  let preview: RenderedJpeg | null = null;
-  let thumbnail: RenderedJpeg;
-  if (isPhoto) {
-    const bitmap = await createImageBitmap(asset.blob);
-    try {
-      preview = await canvasToJpeg(
-        bitmap,
-        bitmap.width,
-        bitmap.height,
-        PREVIEW_MAX_DIMENSION,
-        0.84,
-      );
-      thumbnail = await canvasToJpeg(
-        bitmap,
-        bitmap.width,
-        bitmap.height,
-        THUMBNAIL_MAX_DIMENSION,
-        0.76,
-      );
-    } finally {
-      bitmap.close();
-    }
-  } else {
-    thumbnail = await renderVideoPoster(asset.blob);
-  }
-
-  const revision = await sha256Hex(preview?.blob ?? thumbnail.blob);
-  const folder = ownerId + '/' + asset.eventId + '/' + asset.id;
-  const nextPreviewPath = preview ? folder + '/preview-' + revision.slice(0, 20) + '.jpg' : null;
-  const nextThumbnailPath = folder + '/thumbnail-' + revision.slice(0, 20) + '.jpg';
-
-  const uploadedPaths: string[] = [];
-  try {
-    if (preview && nextPreviewPath) {
-      const { error } = await supabase.storage.from(PREVIEW_BUCKET).upload(nextPreviewPath, preview.blob, {
-        contentType: 'image/jpeg',
-        cacheControl: '3600',
-        upsert: true,
-      });
-      if (error) throw new Error('Private photo preview upload failed: ' + error.message);
-      uploadedPaths.push(nextPreviewPath);
-    }
-
-    const { error: thumbnailError } = await supabase.storage.from(PREVIEW_BUCKET).upload(nextThumbnailPath, thumbnail.blob, {
-      contentType: 'image/jpeg',
-      cacheControl: '3600',
-      upsert: true,
-    });
-    if (thumbnailError) throw new Error('Private thumbnail upload failed: ' + thumbnailError.message);
-    uploadedPaths.push(nextThumbnailPath);
-
-    const { error: updateError } = await supabase
-      .from('media_assets')
-      .update({
-        storage_provider: 'google_drive',
-        drive_file_id: asset.driveFileId,
-        drive_original_path: asset.driveOriginalPath ?? null,
-        preview_bucket: nextPreviewPath ? PREVIEW_BUCKET : null,
-        preview_path: nextPreviewPath,
-        thumbnail_bucket: PREVIEW_BUCKET,
-        thumbnail_path: nextThumbnailPath,
-        width: preview?.width ?? thumbnail.width,
-        height: preview?.height ?? thumbnail.height,
-        processing_status: preview ? 'ready' : 'uploaded',
-        processing_error: preview ? null : 'Video playback preview is not generated yet; a private JPEG poster is available.',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('owner_id', ownerId)
-      .eq('event_id', asset.eventId)
-      .eq('id', asset.id);
-    if (updateError) throw updateError;
-  } catch (error) {
-    const oldPaths = new Set([
-      previous?.preview_path,
-      previous?.thumbnail_path,
-    ].filter((value): value is string => Boolean(value)));
-    const cleanup = uploadedPaths.filter((value) => !oldPaths.has(value));
-    if (cleanup.length) {
-      try {
-        await supabase.storage.from(PREVIEW_BUCKET).remove(cleanup);
-      } catch {
-        // An unreferenced object can be removed by a later storage cleanup.
-      }
-    }
-    throw error;
-  }
-
-  const obsoletePaths = [
-    previous?.preview_path,
-    previous?.thumbnail_path,
-  ].filter((value): value is string => Boolean(value) && value !== nextPreviewPath && value !== nextThumbnailPath);
-  if (obsoletePaths.length) {
-    try {
-      await supabase.storage.from(PREVIEW_BUCKET).remove([...new Set(obsoletePaths)]);
-    } catch (error) {
-      console.warn('Old private preview cleanup can be retried later:', error);
-    }
-  }
-
-  return {
-    previewReady: Boolean(nextPreviewPath),
-    posterReady: true,
-    width: preview?.width ?? thumbnail.width,
-    height: preview?.height ?? thumbnail.height,
-  };
-}
 
 function slugify(value: string) {
   return value.toLowerCase().normalize('NFKD')
@@ -346,7 +82,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
     },
-    cover_media_id: null, // Media IDs remain local until the private preview upload pipeline is connected.
+    cover_media_id: null, // Gallery cover falls back to the first Drive-backed photo in the public gallery.
     gallery_views: event.galleryViews ?? 0,
     guest_searches: event.guestSearches ?? 0,
     download_count: event.downloadCount ?? 0,
@@ -566,66 +302,44 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
 
 
 
-/** Fetch cloud previews that are not already present in the current browser. */
-export async function loadCloudMedia(ownerId: string, existingIds: Set<string>): Promise<MediaAsset[]> {
+/**
+ * Supabase is metadata-only. Return Drive-backed descriptors without downloading
+ * originals into IndexedDB; thumbnail/preview bytes are fetched on demand by DriveMediaImage.
+ */
+export async function loadCloudMedia(ownerId: string): Promise<MediaAsset[]> {
   if (!supabase) return [];
-
-  // Page metadata so events with more than 200 private previews hydrate fully.
-  const rows: MediaRow[] = [];
-  const pageSize = 200;
-  const maxRows = 2000;
-  for (let offset = 0; offset < maxRows; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('media_assets')
-      .select('*')
-      .eq('owner_id', ownerId)
-      .not('preview_path', 'is', null)
-      .order('uploaded_at', { ascending: false })
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < pageSize) break;
-  }
-
-  const pending = rows.filter((row) =>
-    !existingIds.has(row.id) &&
-    row.preview_bucket === PREVIEW_BUCKET &&
-    Boolean(row.preview_path)
-  );
-  const loaded: MediaAsset[] = [];
-
-  // Keep concurrent downloads bounded; large wedding galleries can contain hundreds of previews.
-  const concurrency = 8;
-  for (let offset = 0; offset < pending.length; offset += concurrency) {
-    const batch = pending.slice(offset, offset + concurrency);
-    const results = await Promise.all(batch.map(async (row): Promise<MediaAsset | null> => {
-      const { data: blob, error: downloadError } = await supabase!
-        .storage.from(row.preview_bucket!)
-        .download(row.preview_path!);
-      if (downloadError || !blob) {
-        console.warn('Could not hydrate private preview for ' + row.file_name, downloadError);
-        return null;
-      }
-      return {
-        id: row.id,
-        eventId: row.event_id,
-        name: row.file_name,
-        mimeType: row.mime_type,
-        size: Number(row.file_size_bytes),
-        createdAt: row.created_at,
-        favorite: false,
-        folderId: row.folder_id ?? undefined,
-        isHidden: row.is_hidden,
-        faceDescriptors: [],
-        driveFileId: row.drive_file_id ?? undefined,
-        driveOriginalPath: row.drive_original_path ?? undefined,
-        blob,
-      };
-    }));
-    loaded.push(...results.filter((asset): asset is MediaAsset => asset !== null));
-  }
-
-  return loaded;
+  const { data, error } = await supabase
+    .from('media_assets')
+    .select('id,event_id,file_name,mime_type,media_type,file_size_bytes,folder_id,drive_file_id,drive_original_path,width,height,is_hidden,uploaded_at')
+    .eq('owner_id', ownerId)
+    .eq('storage_provider', 'google_drive')
+    .not('drive_file_id', 'is', null)
+    .order('sort_order', { ascending: true })
+    .order('uploaded_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).flatMap((row) => {
+    if (!row.drive_file_id || !row.id || !row.event_id) return [];
+    return [{
+      id: row.id,
+      eventId: row.event_id,
+      name: row.file_name,
+      mimeType: row.mime_type,
+      size: Number(row.file_size_bytes ?? 0),
+      createdAt: row.uploaded_at,
+      favorite: false,
+      clientSelected: false,
+      clientFavourited: false,
+      guestFavourited: false,
+      folderId: row.folder_id ?? undefined,
+      isHidden: Boolean(row.is_hidden),
+      faceDescriptors: [],
+      driveFileId: row.drive_file_id,
+      driveOriginalPath: row.drive_original_path ?? undefined,
+      driveOwnerId: ownerId,
+      width: row.width ?? undefined,
+      height: row.height ?? undefined,
+    } satisfies MediaAsset];
+  });
 }
 
 export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsset) {
@@ -649,15 +363,6 @@ export async function updateCloudMediaMetadata(ownerId: string, asset: MediaAsse
 export async function saveDriveOriginalReference(ownerId: string, asset: MediaAsset) {
   if (!supabase || !asset.driveFileId || !isDatabaseUuid(ownerId) || !isDatabaseUuid(asset.eventId) || !isDatabaseUuid(asset.id)) return;
 
-  const existing = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path,processing_status,processing_error')
-    .eq('owner_id', ownerId)
-    .eq('event_id', asset.eventId)
-    .eq('id', asset.id)
-    .maybeSingle();
-  if (existing.error) throw existing.error;
-
   const now = new Date().toISOString();
   const row: MediaInsert = {
     id: asset.id,
@@ -668,15 +373,17 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
     mime_type: asset.mimeType,
     media_type: asset.mimeType.startsWith('video/') ? 'video' : 'photo',
     file_size_bytes: asset.size,
+    width: asset.width ?? null,
+    height: asset.height ?? null,
     storage_provider: 'google_drive',
     drive_file_id: asset.driveFileId,
     drive_original_path: asset.driveOriginalPath ?? ('https://drive.google.com/file/d/' + asset.driveFileId + '/view'),
-    preview_bucket: existing.data?.preview_bucket ?? null,
-    preview_path: existing.data?.preview_path ?? null,
-    thumbnail_bucket: existing.data?.thumbnail_bucket ?? null,
-    thumbnail_path: existing.data?.thumbnail_path ?? null,
-    processing_status: existing.data?.processing_status ?? 'uploaded',
-    processing_error: existing.data?.processing_error ?? null,
+    preview_bucket: null,
+    preview_path: null,
+    thumbnail_bucket: null,
+    thumbnail_path: null,
+    processing_status: 'uploaded',
+    processing_error: null,
     uploaded_by: ownerId,
     uploaded_at: asset.createdAt,
     created_at: asset.createdAt,
@@ -687,53 +394,22 @@ export async function saveDriveOriginalReference(ownerId: string, asset: MediaAs
 }
 
 
-async function removeCloudMediaObjects(rows: Array<Pick<MediaRow, 'preview_bucket' | 'preview_path' | 'thumbnail_bucket' | 'thumbnail_path'>>) {
-  if (!supabase) return;
-  const byBucket = new Map<string, string[]>();
-  rows.forEach((row) => {
-    if (row.preview_bucket && row.preview_path) {
-      byBucket.set(row.preview_bucket, [...(byBucket.get(row.preview_bucket) ?? []), row.preview_path]);
-    }
-    if (row.thumbnail_bucket && row.thumbnail_path) {
-      byBucket.set(row.thumbnail_bucket, [...(byBucket.get(row.thumbnail_bucket) ?? []), row.thumbnail_path]);
-    }
-  });
-  for (const [bucket, paths] of byBucket) {
-    const uniquePaths = [...new Set(paths)];
-    if (uniquePaths.length) {
-      const { error } = await supabase.storage.from(bucket).remove(uniquePaths);
-      if (error) throw error;
-    }
-  }
-}
-
 export async function deleteMediaFromCloud(ownerId: string, mediaId: string) {
   if (!supabase || !isDatabaseUuid(mediaId)) return;
-  const { data, error } = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
-    .eq('owner_id', ownerId)
-    .eq('id', mediaId)
-    .maybeSingle();
-  if (error) throw error;
-  if (data) await removeCloudMediaObjects([data]);
-  const { error: deleteError } = await supabase
+  const { error } = await supabase
     .from('media_assets')
     .delete()
     .eq('owner_id', ownerId)
     .eq('id', mediaId);
-  if (deleteError) throw deleteError;
+  if (error) throw error;
 }
 
 export async function deleteEventFromCloud(ownerId: string, eventId: string) {
   if (!supabase || !isDatabaseUuid(eventId)) return;
-  const { data: assets, error: listError } = await supabase
-    .from('media_assets')
-    .select('preview_bucket,preview_path,thumbnail_bucket,thumbnail_path')
-    .eq('owner_id', ownerId)
-    .eq('event_id', eventId);
-  if (listError) throw listError;
-  await removeCloudMediaObjects(assets ?? []);
-  const { error } = await supabase.from('events').delete().eq('id', eventId).eq('owner_id', ownerId);
+  const { error } = await supabase
+    .from('events')
+    .delete()
+    .eq('id', eventId)
+    .eq('owner_id', ownerId);
   if (error) throw error;
 }

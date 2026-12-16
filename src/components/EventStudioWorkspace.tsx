@@ -59,6 +59,7 @@ import {
   formatDate,
 } from '../lib/types';
 import ShareAccessPanel from './ShareAccessPanel';
+import DriveMediaImage from './DriveMediaImage';
 import DriveFolderPanel from './DriveFolderPanel';
 import type { GoogleDriveFile, GoogleDriveImportItem } from '../lib/google-drive';
 
@@ -85,7 +86,8 @@ type Props = {
   onImportDriveFiles: (eventId: string, items: GoogleDriveImportItem[]) => Promise<MediaAsset[]>;
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onDriveSyncComplete: (eventId: string) => Promise<void>;
-  onGeneratePreviews: (eventId: string) => Promise<void>;
+  onUploadWatermarkLogo: (event: LensEvent, file: File) => Promise<{ logoDriveFileId: string; logoFileName: string }>;
+  onConnectDrive: () => void;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
@@ -216,15 +218,18 @@ function LocalMediaCard({
 }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   const video = asset.mimeType.startsWith('video/');
   return (
     <article className={'event-media-tile' + (selected ? ' is-selected' : '')}>
       <button className="event-media-tile-preview" onClick={onOpen} title={asset.name}>
-        {url && (video ? <video src={url} muted preload="metadata" /> : <img src={url} loading="lazy" alt={asset.name} />)}
+        {asset.driveFileId && asset.driveOwnerId
+          ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+          : url && (video ? <video src={url} muted preload="metadata" /> : <img src={url} loading="lazy" alt={asset.name} />)}
         {video && <span className="event-media-video-tag"><PlayIcon /> VIDEO</span>}
         <span className="event-media-open"><Eye size={14} /> Preview</span>
       </button>
@@ -244,7 +249,7 @@ function PlayIcon() {
 function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: LensEvent; cover?: MediaAsset }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    if (!cover) {
+    if (!cover?.blob || cover.driveFileId) {
       setUrl('');
       return;
     }
@@ -255,7 +260,9 @@ function CoverPreview({ design, event, cover }: { design: GalleryDesign; event: 
   const templateClass = 'cover-preview-frame cover-template-' + design.template;
   return (
     <div className={templateClass} style={{ backgroundColor: design.backgroundColor, ['--cover-accent' as string]: design.accentColor }}>
-      {url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
+      {cover?.driveFileId && cover.driveOwnerId
+        ? <DriveMediaImage token="" studioOwnerId={cover.driveOwnerId} eventId={cover.eventId} mediaAssetId={cover.id} variant="thumbnail" alt="Selected event cover" className="cover-preview-image" loading="eager" />
+        : url && <img className="cover-preview-image" src={url} alt="Selected event cover" />}
       <div className="cover-preview-overlay" style={{ opacity: design.coverOverlay / 100 }} />
       <div className="cover-preview-inner">
         {design.showLogo && <span className="cover-preview-logo">FRAMVIX <i /> STUDIO</span>}
@@ -280,7 +287,8 @@ export default function EventStudioWorkspace({
   onImportDriveFiles,
   onMarkDriveUploaded,
   onDriveSyncComplete,
-  onGeneratePreviews,
+  onUploadWatermarkLogo,
+  onConnectDrive,
   onOpenPhoto,
   onSaveMedia,
   onFavorite,
@@ -308,6 +316,9 @@ export default function EventStudioWorkspace({
   const [designSaved, setDesignSaved] = useState(true);
   const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark }));
   const [watermarkSaved, setWatermarkSaved] = useState(true);
+  const [watermarkUploading, setWatermarkUploading] = useState(false);
+  const [watermarkUploadError, setWatermarkUploadError] = useState('');
+  const [watermarkLogoPreview, setWatermarkLogoPreview] = useState('');
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
@@ -570,7 +581,6 @@ export default function EventStudioWorkspace({
         <label className="event-search"><Search size={15} /><input value={query} onChange={(change) => setQuery(change.target.value)} placeholder="Search photos by file name…" /></label>
         <EventSelect label="Folder" value={folderFilter} onChange={setFolderFilter} options={[{ value: 'all', label: 'All photos' }, { value: 'unsorted', label: 'Unsorted' }, ...sortedFolders.map((folder) => ({ value: folder.id, label: folder.name }))]} />
         <div className="event-media-counts"><span><small>TOTAL</small><strong>{photos.length}</strong></span><span><small>SEL</small><strong>{finalSelection.length}</strong></span><span><small>FAV</small><strong>{assets.filter((asset) => asset.favorite).length}</strong></span><span><small>AI</small><strong>{indexedPhotos.length}</strong></span></div>
-        <button className="btn-outline" onClick={() => void onGeneratePreviews(event.id)} disabled={uploading || !assets.some((asset) => asset.driveFileId)} title="Create any missing private gallery derivatives from media available in this browser"><Images size={14} />{uploading ? 'Preparing…' : 'Sync gallery previews'}</button>
         <label className="btn-primary event-upload-button" htmlFor="event-workspace-upload"><Upload size={14} />{uploading ? 'Uploading…' : 'Upload Photos'}<input id="event-workspace-upload" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/quicktime" disabled={uploading} onChange={handleUpload} /></label>
       </div>
       <div className="event-folder-tabs">
@@ -592,7 +602,7 @@ export default function EventStudioWorkspace({
       ) : (
         <div className="event-media-grid">{filteredAssets.map((asset) => <LocalMediaCard key={asset.id} asset={asset} selected={selectedIds.includes(asset.id)} onSelect={(checked) => toggleSelected(asset.id, checked)} onOpen={() => handleMediaOpen(asset)} onFavorite={() => onFavorite(asset)} />)}</div>
       )}
-      <div className="event-module-foot"><ShieldCheck size={14} /> Original photos and videos remain in Google Drive. Compressed photo previews and thumbnails are stored in the private Lens bucket for secure client/guest delivery. Sync gallery previews to repair missing derivatives from files available in this browser.</div>
+      <div className="event-module-foot"><ShieldCheck size={14} /> Original photos and gallery previews are read directly from your Google Drive. FRAMVIX Lens stores only file IDs and event metadata in Supabase; no photo or video bytes are stored there.</div>
     </div>
   );
 
@@ -600,20 +610,82 @@ export default function EventStudioWorkspace({
     <div className="event-tab-layout">
       <section className="event-tab-main">
         <div className="event-config-card">
-          <div className="event-config-heading"><div><strong>Delivery watermark</strong><small>Brand the files clients and guests download. Original uploads are never changed.</small></div><Stamp size={20} /></div>
+          <div className="event-config-heading">
+            <div>
+              <strong>Photo watermark logo</strong>
+              <small>Upload your transparent brand mark. The original photo in Google Drive is never modified.</small>
+            </div>
+            <Stamp size={20} />
+          </div>
           <div className="event-config-body">
+            <div className="event-watermark-logo-upload">
+              <div className="event-watermark-logo-preview">
+                {watermarkLogoPreview
+                  ? <img src={watermarkLogoPreview} alt="Selected transparent watermark logo" />
+                  : <span>{watermarkDraft.logoFileName ? 'LOGO SAVED IN GOOGLE DRIVE' : 'NO LOGO UPLOADED'}</span>}
+              </div>
+              <div className="event-watermark-logo-copy">
+                <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
+                <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive folder.</small>
+                <label className="btn-outline">
+                  <Upload size={14} /> {watermarkUploading ? 'Uploading logo…' : 'Upload watermark logo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/webp"
+                    disabled={watermarkUploading || uploading}
+                    onChange={(change) => {
+                      const file = change.target.files?.[0];
+                      change.target.value = '';
+                      if (!file) return;
+                      if (!['image/png', 'image/webp'].includes(file.type)) {
+                        setWatermarkUploadError('Use a transparent PNG or WebP file.');
+                        return;
+                      }
+                      if (file.size > 5 * 1024 * 1024) {
+                        setWatermarkUploadError('The watermark logo must be 5 MB or smaller.');
+                        return;
+                      }
+                      setWatermarkUploading(true);
+                      setWatermarkUploadError('');
+                      const url = URL.createObjectURL(file);
+                      setWatermarkLogoPreview((current) => {
+                        if (current) URL.revokeObjectURL(current);
+                        return url;
+                      });
+                      void onUploadWatermarkLogo(event, file)
+                        .then((logo) => {
+                          setWatermarkDraft((current) => ({
+                            ...current,
+                            logoDriveFileId: logo.logoDriveFileId,
+                            logoFileName: logo.logoFileName,
+                          }));
+                          setWatermarkSaved(true);
+                        })
+                        .catch((error: unknown) => {
+                          URL.revokeObjectURL(url);
+                          setWatermarkLogoPreview('');
+                          setWatermarkUploadError(error instanceof Error ? error.message : 'Could not upload the watermark logo.');
+                        })
+                        .finally(() => setWatermarkUploading(false));
+                    }}
+                  />
+                </label>
+                {watermarkUploadError && <small className="guest-error" role="alert">{watermarkUploadError}</small>}
+              </div>
+            </div>
+
             <EventToggle
               icon={Stamp}
-              title="Apply watermark to image downloads"
-              description="Render a permanent watermark into client and guest delivery copies, plus event ZIP exports."
+              title="Enable logo watermark on downloads"
+              description="Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
               value={watermarkDraft.enabled}
               onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: value })); setWatermarkSaved(false); }}
               tone="green"
             />
+
             <div className="event-config-grid">
-              <EventField label="Watermark text" value={watermarkDraft.text} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, text: value.slice(0, 80) })); setWatermarkSaved(false); }} placeholder="FRAMVIX STUDIO" />
               <EventSelect
-                label="Position"
+                label="Logo position"
                 value={watermarkDraft.position}
                 onChange={(value) => { setWatermarkDraft((current) => ({ ...current, position: value as WatermarkPosition })); setWatermarkSaved(false); }}
                 options={[
@@ -624,19 +696,35 @@ export default function EventStudioWorkspace({
                   { value: 'center', label: 'Centre' },
                 ]}
               />
-              <EventField label={'Opacity · ' + watermarkDraft.opacity + '%'} type="range" min={8} max={100} value={watermarkDraft.opacity} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, opacity: Math.max(8, Math.min(100, Number(value) || 8)) })); setWatermarkSaved(false); }} />
-              <EventField label={'Text size · ' + watermarkDraft.sizePercent.toFixed(1) + '% of image width'} type="range" min={1} max={8} value={watermarkDraft.sizePercent} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, sizePercent: Math.max(1, Math.min(8, Number(value) || 1)) })); setWatermarkSaved(false); }} />
-              <EventField label="Watermark colour" type="color" value={watermarkDraft.color} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, color: value })); setWatermarkSaved(false); }} />
+              <EventField label={'Logo width · ' + watermarkDraft.sizePercent + '% of photo'} type="range" min={5} max={35} value={watermarkDraft.sizePercent} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, sizePercent: Math.max(5, Math.min(35, Number(value) || 18)) })); setWatermarkSaved(false); }} />
+              <EventField label={'Logo opacity · ' + watermarkDraft.opacity + '%'} type="range" min={8} max={100} value={watermarkDraft.opacity} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, opacity: Math.max(8, Math.min(100, Number(value) || 8)) })); setWatermarkSaved(false); }} />
+              <EventSelect
+                label="Download quality"
+                value={watermarkDraft.downloadQuality}
+                onChange={(value) => { setWatermarkDraft((current) => ({ ...current, downloadQuality: value as WatermarkSettings['downloadQuality'] })); setWatermarkSaved(false); }}
+                options={[
+                  { value: 'original', label: 'Original quality' },
+                  { value: 'compressed', label: 'Compressed delivery' },
+                ]}
+              />
+              {watermarkDraft.downloadQuality === 'compressed' && (
+                <>
+                  <EventField label={'Maximum dimension · ' + watermarkDraft.compressedMaxDimension + ' px'} type="range" min={1200} max={6000} value={watermarkDraft.compressedMaxDimension} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, compressedMaxDimension: Math.max(1200, Math.min(6000, Number(value) || 2400)) })); setWatermarkSaved(false); }} />
+                  <EventField label={'JPEG quality · ' + watermarkDraft.compressedQuality + '%'} type="range" min={45} max={98} value={watermarkDraft.compressedQuality} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, compressedQuality: Math.max(45, Math.min(98, Number(value) || 82)) })); setWatermarkSaved(false); }} />
+                </>
+              )}
             </div>
             <div className="event-watermark-preview">
-              <span>DELIVERY PREVIEW</span>
-              <strong style={{ color: watermarkDraft.color, opacity: watermarkDraft.opacity / 100, fontSize: 'clamp(12px, ' + (watermarkDraft.sizePercent * 0.8) + 'vw, 23px)', justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }}>{watermarkDraft.text || 'FRAMVIX STUDIO'}</strong>
+              <span>DOWNLOAD SETTINGS PREVIEW</span>
+              {watermarkLogoPreview
+                ? <img src={watermarkLogoPreview} alt="Watermark logo" style={{ width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%', opacity: watermarkDraft.opacity / 100, justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }} />
+                : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
-              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', watermarkDraft.enabled ? 'Watermark enabled for delivery files' : 'Watermark disabled for delivery files').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved}><Check size={14} /> Save watermark</button>
+              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', (watermarkDraft.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + watermarkDraft.downloadQuality + ' quality').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved || watermarkUploading}><Check size={14} /> Save watermark settings</button>
             </div>
-            <div className="event-inline-note"><ShieldCheck size={14} /> Watermarks are baked into downloaded image copies and event ZIP exports. Video files and the stored originals are not modified.</div>
+            <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>
         </div>
       </section>
@@ -645,9 +733,10 @@ export default function EventStudioWorkspace({
           <div className="eyebrow">DELIVERY SETTINGS</div>
           <h3>Brand every handover.</h3>
           <div className="event-side-stat"><span>Watermark</span><strong>{watermarkDraft.enabled ? 'On' : 'Off'}</strong></div>
-          <div className="event-side-stat"><span>Photos in event</span><strong>{photos.length}</strong></div>
-          <div className="event-side-stat"><span>Position</span><strong>{watermarkDraft.position.replace('-', ' ')}</strong></div>
+          <div className="event-side-stat"><span>Logo</span><strong>{watermarkDraft.logoDriveFileId ? 'Uploaded' : 'Not set'}</strong></div>
+          <div className="event-side-stat"><span>Download quality</span><strong>{watermarkDraft.downloadQuality === 'original' ? 'Original' : 'Compressed'}</strong></div>
         </div>
+        <div className="event-side-card"><div className="eyebrow">GOOGLE DRIVE</div><p>Secure, long-term Drive access powers client and guest previews.</p><button className="event-side-action" onClick={onConnectDrive}><HardDrive size={15} /> Connect Google Drive <ArrowRight size={13} /></button></div>
         <div className="event-side-card"><div className="eyebrow">QUICK ACTIONS</div><button className="event-side-action" onClick={() => setTab('photos')}><Images size={15} /> Review photos <ArrowRight size={13} /></button><button className="event-side-action" onClick={() => onExport(event)} disabled={!assets.length}><Download size={15} /> Export delivery ZIP <ArrowRight size={13} /></button></div>
       </aside>
     </div>
@@ -795,7 +884,7 @@ export default function EventStudioWorkspace({
         <label className="btn-primary event-upload-button" htmlFor="event-video-upload"><Upload size={14} /> Add videos<input id="event-video-upload" type="file" multiple accept="video/mp4,video/webm,video/quicktime" onChange={handleUpload} /></label>
       </div>
       {videos.length ? <div className="event-video-list">{videos.map((asset) => <div className="event-video-row" key={asset.id}><span className="event-video-icon"><FileVideo size={19} /></span><div><strong>{asset.name}</strong><small>{formatBytes(asset.size)} · Added {formatDate(asset.createdAt.slice(0,10))}</small></div><button className="btn-outline" onClick={() => onOpenPhoto(asset)}><Eye size={13} /> Preview</button><button className="mini-icon-btn mini-danger" onClick={() => onDeleteMedia(asset)}><Trash2 size={13} /></button></div>)}</div> : <div className="event-module-empty"><span><Video size={25} /></span><strong>No videos in this event yet.</strong><small>Add your cinematic trailer, reels or final event film.</small></div>}
-      <div className="event-module-foot"><Info size={14} /> Original videos remain in Google Drive. Lens creates a private still-frame poster for the event UI; playable video previews, adaptive streaming and CDN delivery are not implemented yet.</div>
+      <div className="event-module-foot"><Info size={14} /> Original videos remain in Google Drive. Still-frame thumbnails are requested directly through the private Drive proxy; playable video streaming is not enabled yet.</div>
     </div>
   );
 
@@ -912,13 +1001,18 @@ export default function EventStudioWorkspace({
 function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: MediaAsset; label: string; onOpen: () => void; onAction: () => void; actionLabel: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
+    if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [asset.blob]);
+  }, [asset.blob, asset.driveFileId]);
   return (
     <div className="event-selection-row">
-      <button className="event-selection-thumb" onClick={onOpen}>{url && <img src={url} alt={asset.name} />}</button>
+      <button className="event-selection-thumb" onClick={onOpen}>
+        {asset.driveFileId && asset.driveOwnerId
+          ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
+          : url && <img src={url} alt={asset.name} />}
+      </button>
       <div><strong>{asset.name}</strong><small>{label} · {formatBytes(asset.size)}</small></div>
       <button className="btn-outline" onClick={onAction}>{actionLabel}</button>
     </div>
