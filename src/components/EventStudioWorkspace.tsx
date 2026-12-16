@@ -63,6 +63,7 @@ import ShareAccessPanel from './ShareAccessPanel';
 import DriveMediaImage from './DriveMediaImage';
 import DriveFolderPanel from './DriveFolderPanel';
 import './GalleryDesignEditor.css';
+import './GalleryDesignEditorPolish.css';
 import type { GoogleDriveFile, GoogleDriveImportItem } from '../lib/google-drive';
 
 type EventTab =
