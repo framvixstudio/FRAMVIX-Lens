@@ -96,7 +96,6 @@ import {
   type EventGuest,
   type LensEvent,
   type MediaAsset,
-  type WatermarkSettings,
   type WorkspaceSnapshot,
 } from './lib/types';
 import { loadGoogleIdentityServices, requestGoogleDriveAccess, uploadGoogleDriveOriginal, type GoogleDriveFile, type GoogleDriveImportItem } from './lib/google-drive';
