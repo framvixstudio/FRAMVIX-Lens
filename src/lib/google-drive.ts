@@ -194,7 +194,13 @@ export async function chooseGoogleDriveDestination(
   if (!picker) throw new Error('Google Picker is not ready.');
 
   return await new Promise((resolve, reject) => {
-    const folders = new picker.DocsView(picker.ViewId.FOLDERS)
+    // Keep personal My Drive and Shared Drives available as separate Picker views.
+    const myDriveFolders = new picker.DocsView(picker.ViewId.FOLDERS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true)
+      .setMimeTypes(FOLDER_MIME);
+
+    const sharedDriveFolders = new picker.DocsView(picker.ViewId.FOLDERS)
       .setIncludeFolders(true)
       .setSelectFolderEnabled(true)
       .setMimeTypes(FOLDER_MIME)
@@ -205,7 +211,8 @@ export async function chooseGoogleDriveDestination(
       .setDeveloperKey(apiKey)
       .setOAuthToken(token)
       .setTitle('Choose this event\'s Google Drive destination')
-      .addView(folders)
+      .addView(myDriveFolders)
+      .addView(sharedDriveFolders)
       .setCallback((data) => {
         if (data.action === picker.Action.CANCEL) {
           resolve(null);
