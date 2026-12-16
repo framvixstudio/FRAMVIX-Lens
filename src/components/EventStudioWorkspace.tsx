@@ -310,6 +310,9 @@ export default function EventStudioWorkspace({
   const [designSaved, setDesignSaved] = useState(true);
   const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark }));
   const [watermarkSaved, setWatermarkSaved] = useState(true);
+  const [watermarkUploading, setWatermarkUploading] = useState(false);
+  const [watermarkUploadError, setWatermarkUploadError] = useState('');
+  const [watermarkLogoPreview, setWatermarkLogoPreview] = useState('');
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
@@ -602,20 +605,82 @@ export default function EventStudioWorkspace({
     <div className="event-tab-layout">
       <section className="event-tab-main">
         <div className="event-config-card">
-          <div className="event-config-heading"><div><strong>Delivery watermark</strong><small>Brand the files clients and guests download. Original uploads are never changed.</small></div><Stamp size={20} /></div>
+          <div className="event-config-heading">
+            <div>
+              <strong>Photo watermark logo</strong>
+              <small>Upload your transparent brand mark. The original photo in Google Drive is never modified.</small>
+            </div>
+            <Stamp size={20} />
+          </div>
           <div className="event-config-body">
+            <div className="event-watermark-logo-upload">
+              <div className="event-watermark-logo-preview">
+                {watermarkLogoPreview
+                  ? <img src={watermarkLogoPreview} alt="Selected transparent watermark logo" />
+                  : <span>{watermarkDraft.logoFileName ? 'LOGO SAVED IN GOOGLE DRIVE' : 'NO LOGO UPLOADED'}</span>}
+              </div>
+              <div className="event-watermark-logo-copy">
+                <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
+                <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive folder.</small>
+                <label className="btn-outline">
+                  <Upload size={14} /> {watermarkUploading ? 'Uploading logo…' : 'Upload watermark logo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/webp"
+                    disabled={watermarkUploading || uploading}
+                    onChange={(change) => {
+                      const file = change.target.files?.[0];
+                      change.target.value = '';
+                      if (!file) return;
+                      if (!['image/png', 'image/webp'].includes(file.type)) {
+                        setWatermarkUploadError('Use a transparent PNG or WebP file.');
+                        return;
+                      }
+                      if (file.size > 5 * 1024 * 1024) {
+                        setWatermarkUploadError('The watermark logo must be 5 MB or smaller.');
+                        return;
+                      }
+                      setWatermarkUploading(true);
+                      setWatermarkUploadError('');
+                      const url = URL.createObjectURL(file);
+                      setWatermarkLogoPreview((current) => {
+                        if (current) URL.revokeObjectURL(current);
+                        return url;
+                      });
+                      void onUploadWatermarkLogo(event, file)
+                        .then((logo) => {
+                          setWatermarkDraft((current) => ({
+                            ...current,
+                            logoDriveFileId: logo.logoDriveFileId,
+                            logoFileName: logo.logoFileName,
+                          }));
+                          setWatermarkSaved(true);
+                        })
+                        .catch((error: unknown) => {
+                          URL.revokeObjectURL(url);
+                          setWatermarkLogoPreview('');
+                          setWatermarkUploadError(error instanceof Error ? error.message : 'Could not upload the watermark logo.');
+                        })
+                        .finally(() => setWatermarkUploading(false));
+                    }}
+                  />
+                </label>
+                {watermarkUploadError && <small className="guest-error" role="alert">{watermarkUploadError}</small>}
+              </div>
+            </div>
+
             <EventToggle
               icon={Stamp}
-              title="Apply watermark to image downloads"
-              description="Render a permanent watermark into client and guest delivery copies, plus event ZIP exports."
+              title="Enable logo watermark on downloads"
+              description="Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
               value={watermarkDraft.enabled}
               onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: value })); setWatermarkSaved(false); }}
               tone="green"
             />
+
             <div className="event-config-grid">
-              <EventField label="Watermark text" value={watermarkDraft.text} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, text: value.slice(0, 80) })); setWatermarkSaved(false); }} placeholder="FRAMVIX STUDIO" />
               <EventSelect
-                label="Position"
+                label="Logo position"
                 value={watermarkDraft.position}
                 onChange={(value) => { setWatermarkDraft((current) => ({ ...current, position: value as WatermarkPosition })); setWatermarkSaved(false); }}
                 options={[
@@ -626,19 +691,35 @@ export default function EventStudioWorkspace({
                   { value: 'center', label: 'Centre' },
                 ]}
               />
-              <EventField label={'Opacity · ' + watermarkDraft.opacity + '%'} type="range" min={8} max={100} value={watermarkDraft.opacity} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, opacity: Math.max(8, Math.min(100, Number(value) || 8)) })); setWatermarkSaved(false); }} />
-              <EventField label={'Text size · ' + watermarkDraft.sizePercent.toFixed(1) + '% of image width'} type="range" min={1} max={8} value={watermarkDraft.sizePercent} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, sizePercent: Math.max(1, Math.min(8, Number(value) || 1)) })); setWatermarkSaved(false); }} />
-              <EventField label="Watermark colour" type="color" value={watermarkDraft.color} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, color: value })); setWatermarkSaved(false); }} />
+              <EventField label={'Logo width · ' + watermarkDraft.sizePercent + '% of photo'} type="range" min={5} max={35} value={watermarkDraft.sizePercent} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, sizePercent: Math.max(5, Math.min(35, Number(value) || 18)) })); setWatermarkSaved(false); }} />
+              <EventField label={'Logo opacity · ' + watermarkDraft.opacity + '%'} type="range" min={8} max={100} value={watermarkDraft.opacity} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, opacity: Math.max(8, Math.min(100, Number(value) || 8)) })); setWatermarkSaved(false); }} />
+              <EventSelect
+                label="Download quality"
+                value={watermarkDraft.downloadQuality}
+                onChange={(value) => { setWatermarkDraft((current) => ({ ...current, downloadQuality: value as WatermarkSettings['downloadQuality'] })); setWatermarkSaved(false); }}
+                options={[
+                  { value: 'original', label: 'Original quality' },
+                  { value: 'compressed', label: 'Compressed delivery' },
+                ]}
+              />
+              {watermarkDraft.downloadQuality === 'compressed' && (
+                <>
+                  <EventField label={'Maximum dimension · ' + watermarkDraft.compressedMaxDimension + ' px'} type="range" min={1200} max={6000} value={watermarkDraft.compressedMaxDimension} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, compressedMaxDimension: Math.max(1200, Math.min(6000, Number(value) || 2400)) })); setWatermarkSaved(false); }} />
+                  <EventField label={'JPEG quality · ' + watermarkDraft.compressedQuality + '%'} type="range" min={45} max={98} value={watermarkDraft.compressedQuality} onChange={(value) => { setWatermarkDraft((current) => ({ ...current, compressedQuality: Math.max(45, Math.min(98, Number(value) || 82)) })); setWatermarkSaved(false); }} />
+                </>
+              )}
             </div>
             <div className="event-watermark-preview">
-              <span>DELIVERY PREVIEW</span>
-              <strong style={{ color: watermarkDraft.color, opacity: watermarkDraft.opacity / 100, fontSize: 'clamp(12px, ' + (watermarkDraft.sizePercent * 0.8) + 'vw, 23px)', justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }}>{watermarkDraft.text || 'FRAMVIX STUDIO'}</strong>
+              <span>DOWNLOAD SETTINGS PREVIEW</span>
+              {watermarkLogoPreview
+                ? <img src={watermarkLogoPreview} alt="Watermark logo" style={{ width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%', opacity: watermarkDraft.opacity / 100, justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }} />
+                : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
-              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', watermarkDraft.enabled ? 'Watermark enabled for delivery files' : 'Watermark disabled for delivery files').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved}><Check size={14} /> Save watermark</button>
+              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', (watermarkDraft.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + watermarkDraft.downloadQuality + ' quality').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved || watermarkUploading}><Check size={14} /> Save watermark settings</button>
             </div>
-            <div className="event-inline-note"><ShieldCheck size={14} /> Watermarks are baked into downloaded image copies and event ZIP exports. Video files and the stored originals are not modified.</div>
+            <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>
         </div>
       </section>
@@ -647,9 +728,10 @@ export default function EventStudioWorkspace({
           <div className="eyebrow">DELIVERY SETTINGS</div>
           <h3>Brand every handover.</h3>
           <div className="event-side-stat"><span>Watermark</span><strong>{watermarkDraft.enabled ? 'On' : 'Off'}</strong></div>
-          <div className="event-side-stat"><span>Photos in event</span><strong>{photos.length}</strong></div>
-          <div className="event-side-stat"><span>Position</span><strong>{watermarkDraft.position.replace('-', ' ')}</strong></div>
+          <div className="event-side-stat"><span>Logo</span><strong>{watermarkDraft.logoDriveFileId ? 'Uploaded' : 'Not set'}</strong></div>
+          <div className="event-side-stat"><span>Download quality</span><strong>{watermarkDraft.downloadQuality === 'original' ? 'Original' : 'Compressed'}</strong></div>
         </div>
+        <div className="event-side-card"><div className="eyebrow">GOOGLE DRIVE</div><p>Secure, long-term Drive access powers client and guest previews.</p><button className="event-side-action" onClick={onConnectDrive}><HardDrive size={15} /> Connect Google Drive <ArrowRight size={13} /></button></div>
         <div className="event-side-card"><div className="eyebrow">QUICK ACTIONS</div><button className="event-side-action" onClick={() => setTab('photos')}><Images size={15} /> Review photos <ArrowRight size={13} /></button><button className="event-side-action" onClick={() => onExport(event)} disabled={!assets.length}><Download size={15} /> Export delivery ZIP <ArrowRight size={13} /></button></div>
       </aside>
     </div>
