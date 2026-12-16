@@ -172,6 +172,7 @@ export default function GuestGalleryPage(props: Props) {
   const [error, setError] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState('');
+  const [passwordAttempt, setPasswordAttempt] = useState(0);
   const [passwordSession, setPasswordSession] = useState('');
   const [passwordRequired, setPasswordRequired] = useState(false);
 
@@ -263,7 +264,7 @@ export default function GuestGalleryPage(props: Props) {
     };
     void boot();
     return () => { active = false; };
-  }, [token, passwordDraft]);
+  }, [token, passwordAttempt]);
 
   const handleSelfieChange = (change: ChangeEvent<HTMLInputElement>) => {
     setSelfie(change.target.files?.[0] ?? null);
@@ -447,7 +448,7 @@ export default function GuestGalleryPage(props: Props) {
     return (
       <div className="client-gallery-shell client-link-unavailable">
         <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
-        <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setError(''); setLoading(true); }}>
+        <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setError(''); setLoading(true); setPasswordAttempt((value) => value + 1); }}>
           <span><LockKeyhole size={25} /></span>
           <div className="eyebrow">PASSWORD-PROTECTED EVENT</div>
           <h1>Unlock your event gallery.</h1>
