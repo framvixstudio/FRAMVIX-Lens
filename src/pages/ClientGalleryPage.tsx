@@ -81,6 +81,7 @@ type CloudGalleryResponse = {
     welcome_message?: string | null;
     screenshot_watermark?: boolean;
     client_downloads_enabled?: boolean;
+    download_mode?: string;
     max_photo_selection?: number;
     selection_deadline?: string | null;
     selection_phase?: string;
@@ -138,6 +139,13 @@ function CloudClientGallery({
     ? filtered
     : filtered.filter((asset) => asset.folder_id === folderFilter);
   const watermark = Boolean(gallery.permissions?.screenshot_watermark ?? gallery.event.screenshot_watermark);
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.functions.invoke('gallery-access', {
+      body: { action: 'record-client-activity', token, activity: 'gallery_view' },
+    });
+  }, [token]);
+
   const coverTitle = String(design.coverTitle ?? gallery.event.client_name ?? gallery.event.title);
   const welcome = String(design.welcomeMessage ?? gallery.event.welcome_message ?? 'The beautiful moments, thoughtfully captured and gathered in one place.');
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
@@ -207,6 +215,10 @@ function CloudClientGallery({
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(objectUrl);
+      const { error: activityError } = await supabase!.functions.invoke('gallery-access', {
+        body: { action: 'record-client-activity', token, activity: 'photo_download', media_asset_id: asset.id },
+      });
+      if (activityError) setActionError('The photo was downloaded, but the studio activity counter could not be updated.');
     } catch (downloadError) {
       setActionError(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.');
     } finally {
