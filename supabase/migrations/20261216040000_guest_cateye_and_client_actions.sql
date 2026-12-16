@@ -795,7 +795,7 @@ begin
             m.preview_path,
             m.thumbnail_bucket,
             m.thumbnail_path,
-            g.download_allowed,
+            (g.download_allowed and e.guest_downloads_enabled and e.download_mode = 'free') as download_allowed,
             e.screenshot_watermark,
             exists (select 1 from public.guest_favorites gf where gf.access_token_id = v_token_id and gf.media_asset_id = m.id) as favorited
           from private.face_embeddings fe
