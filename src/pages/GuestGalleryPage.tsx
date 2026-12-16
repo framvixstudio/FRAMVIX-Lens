@@ -199,9 +199,9 @@ export default function GuestGalleryPage(props: Props) {
   const canDownload = Boolean(permissions.download_allowed);
 
   const requiredFields = useMemo(() => ({
-    name: event?.guest_require_name !== false,
-    mobile: Boolean(event?.guest_require_phone),
-    email: Boolean(event?.guest_require_email),
+    name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
+    mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
+    email: Boolean(event?.guest_registration_required && event?.guest_require_email),
   }), [event?.guest_require_name, event?.guest_require_phone, event?.guest_require_email]);
 
   useEffect(() => {
@@ -426,22 +426,33 @@ export default function GuestGalleryPage(props: Props) {
                 <div className="guest-result-grid">{allPhotos.map((asset) => <article className="guest-result-card" key={asset.id}><img src={asset.thumbnail_url || asset.preview_url} alt={asset.name} /><div><strong>{asset.name}</strong><span>Shared by FRAMVIX Studio</span></div></article>)}</div>
               </section>
             )}
-            <section className="guest-search-panel">
-              <div className="guest-search-title"><strong>Let’s find your photographs.</strong><span>One person per selfie · Clear, front-facing photo works best</span></div>
-              <label className="guest-selfie-drop" htmlFor="guest-portal-selfie">
-                <input id="guest-portal-selfie" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleSelfieChange} />
-                <span><UserRound size={25} /></span>
-                <strong>{selfie ? selfie.name : 'Choose your selfie'}</strong>
-                <small>{selfie ? formatBytes(selfie.size) + ' · Ready to search' : 'JPG, PNG or WebP · One face only'}</small>
-                <b>{selfie ? 'Choose another' : 'Browse photo'} <ArrowRight size={13} /></b>
-              </label>
-              <label className="guest-consent"><input type="checkbox" checked={consent} onChange={(change) => setConsent(change.target.checked)} /><span><strong>I agree to use this selfie for matching in this event.</strong><small>Your selfie is processed in your browser. A one-time numeric descriptor is sent to compare with this event’s private index and is not stored. Search results are possible matches, not identity verification.</small></span></label>
-              <div className="guest-engine-status"><span className={searching ? 'guest-dot is-working' : 'guest-dot'} /><span>{engineState}</span></div>
-              {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
-              <button className="guest-search-button" onClick={() => void search()} disabled={!selfie || !consent || searching}>{searching ? 'Finding your moments…' : <><Sparkles size={15} /> Find my photos</>}</button>
-              {consentSaved && <button className="btn-text-danger" onClick={() => void withdrawConsent()} disabled={withdrawing}><XCircle size={13} /> {withdrawing ? 'Withdrawing…' : 'Withdraw selfie-search consent'}</button>}
-              <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your privacy matters.</strong><span>The studio stores event-photo descriptors in a private search index. Your selfie file is never sent or retained. You can withdraw selfie-search consent at any time.</span></div></div>
-            </section>
+            {permissions.access_mode === 'selected-folders' ? (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Your selected photo collections.</strong><span>Folder-specific access has not been configured for this guest yet.</span></div>
+                <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Access remains protected.</strong><span>Contact the studio to enable selected-folder sharing. No unapproved event photos are returned.</span></div></div>
+              </section>
+            ) : permissions.access_mode === 'all-photos' && permissions.all_photos_allowed ? (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Your event photos are ready.</strong><span>The studio has granted full event-gallery access. You do not need a selfie.</span></div>
+              </section>
+            ) : (
+              <section className="guest-search-panel">
+                <div className="guest-search-title"><strong>Let’s find your photographs.</strong><span>One person per selfie · Clear, front-facing photo works best</span></div>
+                <label className="guest-selfie-drop" htmlFor="guest-portal-selfie">
+                  <input id="guest-portal-selfie" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleSelfieChange} />
+                  <span><UserRound size={25} /></span>
+                  <strong>{selfie ? selfie.name : 'Choose your selfie'}</strong>
+                  <small>{selfie ? formatBytes(selfie.size) + ' · Ready to search' : 'JPG, PNG or WebP · One face only'}</small>
+                  <b>{selfie ? 'Choose another' : 'Browse photo'} <ArrowRight size={13} /></b>
+                </label>
+                <label className="guest-consent"><input type="checkbox" checked={consent} onChange={(change) => setConsent(change.target.checked)} /><span><strong>I agree to use this selfie for matching in this event.</strong><small>Your selfie is processed in your browser. A one-time numeric descriptor is sent to compare with this event’s private index and is not stored. Search results are possible matches, not identity verification.</small></span></label>
+                <div className="guest-engine-status"><span className={searching ? 'guest-dot is-working' : 'guest-dot'} /><span>{engineState}</span></div>
+                {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
+                <button className="guest-search-button" onClick={() => void search()} disabled={!selfie || !consent || searching}>{searching ? 'Finding your moments…' : <><Sparkles size={15} /> Find my photos</>}</button>
+                {consentSaved && <button className="btn-text-danger" onClick={() => void withdrawConsent()} disabled={withdrawing}><XCircle size={13} /> {withdrawing ? 'Withdrawing…' : 'Withdraw selfie-search consent'}</button>}
+                <div className="guest-privacy-note"><ShieldCheck size={17} /><div><strong>Your privacy matters.</strong><span>The studio stores event-photo descriptors in a private search index. Your selfie file is never sent or retained. You can withdraw selfie-search consent at any time.</span></div></div>
+              </section>
+            )}
             {matches.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found.</h2><p>These are suggestions, not identity verification. Please review each photograph.</p></div>
