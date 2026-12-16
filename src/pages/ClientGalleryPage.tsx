@@ -140,7 +140,7 @@ function CloudClientGallery({
   const showWatermark = Boolean(watermarkSettings.enabled && watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
-    void supabase.functions.invoke('gallery-access', {
+    void supabase.functions.invoke('gallery-access-drive', {
       body: { action: 'record-client-activity', token, activity: 'gallery_view' },
     });
   }, [token]);
@@ -162,7 +162,7 @@ function CloudClientGallery({
       const body = action === 'favorite'
         ? { action: 'client-favorite', token, media_asset_id: asset.id, favorited: value }
         : { action: 'client-selection', token, media_asset_id: asset.id, selected: value };
-      const { data, error } = await supabase.functions.invoke('gallery-access', { body });
+      const { data, error } = await supabase.functions.invoke('gallery-access-drive', { body });
       if (error || data?.error) throw new Error(data?.error || error?.message || 'Could not save this gallery choice.');
       const next = mediaItems.map((item) => item.id !== asset.id ? item : action === 'favorite'
         ? { ...item, client_favorited: value }
@@ -188,7 +188,7 @@ function CloudClientGallery({
       const prepared = await createDeliveryBlob(source, logo, watermarkSettings);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermarkSettings.enabled ? '-watermarked.' : '.') + prepared.extension);
-      const { error: activityError } = await supabase!.functions.invoke('gallery-access', {
+      const { error: activityError } = await supabase!.functions.invoke('gallery-access-drive', {
         body: { action: 'record-client-activity', token, activity: 'photo_download', media_asset_id: asset.id },
       });
       if (activityError) setActionError('The photo was downloaded, but the studio activity counter could not be updated.');
@@ -345,7 +345,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
     }
     setCloudState('loading');
     setCloudGallery(null);
-    supabase.functions.invoke('gallery-access', { body: { action: 'resolve', token } })
+    supabase.functions.invoke('gallery-access-drive', { body: { action: 'resolve', token } })
       .then(({ data, error }) => {
         if (!alive) return;
         if (error || !data?.event || data.access_type !== 'client' || !Array.isArray(data.media)) {
