@@ -43,6 +43,9 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   const [busy, setBusy] = useState<AccessKind | null>(null);
   const [qrTarget, setQrTarget] = useState<AccessKind | null>(null);
   const [copied, setCopied] = useState<AccessKind | null>(null);
+  const [passwordEnabled, setPasswordEnabled] = useState<Record<AccessKind, boolean>>({ client: false, guest: false });
+  const [passwordDrafts, setPasswordDrafts] = useState<Record<AccessKind, string>>({ client: '', guest: '' });
+  const [passwordApplied, setPasswordApplied] = useState<Record<AccessKind, boolean | null>>({ client: null, guest: null });
   const [error, setError] = useState('');
   const cloudShareAvailable = Boolean(supabase && isDatabaseUuid(event.id));
   const clientTokenIsSecure = isSecureGalleryToken(event.clientShareToken);
@@ -57,7 +60,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   );
   const imageCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
 
-  const invokeGalleryAccess = async (action: 'create' | 'revoke', kind: AccessKind) => {
+  const invokeGalleryAccess = async (action: 'create' | 'revoke', kind: AccessKind, password?: string) => {
     if (!supabase) throw new Error('Connect the FRAMVIX Lens Supabase project before creating a secure link.');
     const { data, error: invokeError } = await supabase.functions.invoke('gallery-access-drive', {
       body: {
@@ -65,11 +68,12 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
         event_id: event.id,
         access_type: kind,
         label: kind === 'client' ? 'Client gallery' : 'Guest photo discovery',
+        ...(action === 'create' && password ? { password } : {}),
       },
     });
     if (invokeError) throw new Error(invokeError.message || 'The secure gallery service could not be reached.');
     if (data?.error) throw new Error(String(data.error));
-    return data as { token?: string; revoked_count?: number } | null;
+    return data as { token?: string; revoked_count?: number; password_protected?: boolean } | null;
   };
 
   const update = async (kind: AccessKind, mode: UpdateMode) => {
@@ -86,6 +90,11 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
       }
 
       if (cloudShareAvailable) {
+        if (mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !(kind === 'client' ? event.clientShareEnabled : event.guestShareEnabled))) {
+          if (passwordEnabled[kind] && passwordDrafts[kind].length < 8) {
+            throw new Error('Enter a password of at least 8 characters before generating this protected link.');
+          }
+        }
         const enabled = kind === 'client' ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
         const tokenIsSecure = kind === 'client' ? clientTokenIsSecure : guestTokenIsSecure;
         const shouldCreate = mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !enabled) || !tokenIsSecure;
@@ -100,7 +109,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             : { ...event, guestShareEnabled: true };
           await onSave(enabledEvent);
           try {
-            const result = await invokeGalleryAccess('create', kind);
+            const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
             if (!result?.token || !isSecureGalleryToken(result.token)) {
               throw new Error('The server did not return a valid secure gallery token.');
             }
@@ -109,6 +118,8 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
               ? { ...event, clientShareEnabled: true, clientShareToken: result.token }
               : { ...event, guestShareEnabled: true, guestShareToken: result.token };
             await onSave(nextEvent);
+            setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
+            if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
           } catch (createError) {
             const rollbackEvent = kind === 'client'
               ? { ...event, clientShareEnabled: enabled }
@@ -185,6 +196,32 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           {showToken && <span className={'share-state ' + (enabled ? 'share-state-on' : 'share-state-off')}><i />{enabled ? 'Enabled' : 'Paused'}</span>}
         </div>
 
+        <div className="share-password-controls">
+          <label>
+            <input
+              type="checkbox"
+              checked={passwordEnabled[kind]}
+              onChange={(change) => setPasswordEnabled((current) => ({ ...current, [kind]: change.target.checked }))}
+            />
+            <span><strong>Password-protect this link</strong><small>Applied when you generate or regenerate the link.</small></span>
+          </label>
+          {passwordEnabled[kind] && (
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              value={passwordDrafts[kind]}
+              onChange={(change) => setPasswordDrafts((current) => ({ ...current, [kind]: change.target.value }))}
+              placeholder="Set gallery password · 8–128 characters"
+              aria-label={label + ' password'}
+            />
+          )}
+          {showToken && passwordApplied[kind] !== null && (
+            <span className="share-password-status">{passwordApplied[kind] ? 'Password protection enabled on the last generated link.' : 'Last generated link has no password.'}</span>
+          )}
+        </div>
+
         {showToken ? (
           <>
             <div className="share-url-row"><span>{url}</span><button onClick={() => copyLink(kind)} title="Copy link">{copied === kind ? <Check size={15} /> : <Copy size={15} />}</button></div>
@@ -197,7 +234,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : (cloudShareAvailable ? 'Re-enable' : 'Enable')}</button>
               <button className="btn-outline btn-danger-outline" disabled={busy === kind} onClick={() => update(kind, 'rotate')}><RefreshCw size={13} /> Regenerate</button>
             </div>
-            {cloudShareAvailable && <div className="share-security-note"><ShieldCheck size={14} /><span>Secure {isClient ? 'client' : 'guest'} event token · stored in this studio browser only. Postgres stores its SHA-256 digest. Guest registration creates a separate revocable individual token; selfie search requires explicit consent.</span></div>}
+            {cloudShareAvailable && <div className="share-security-note"><ShieldCheck size={14} /><span>Secure {isClient ? 'client' : 'guest'} event token · stored in this studio browser only. Passwords are stored as PBKDF2 hashes, never in the URL. Protected guest registration carries its short-lived verified session to the individual guest link; selfie search still requires explicit consent.</span></div>}
           </>
         ) : (
           <div className="share-create-row">
@@ -228,7 +265,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           <div className="share-local-preview-note"><ShieldCheck size={14} /><span>LOCAL PREVIEW ONLY · These links open only in this browser profile. Do not send to clients yet.</span></div>
         )}
         <div className="share-panel-intro">
-          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client proofing and consent-based guest discovery are connected to the Lens backend. Public delivery includes only private preview derivatives.' : 'Preview the client and guest experience locally.'}</span></div>
+          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client proofing and consent-based guest discovery are connected to the Lens backend. You can optionally password-protect each newly generated link.' : 'Preview the client and guest experience locally.'}</span></div>
           <div className="share-asset-count">{imageCount} photos in event</div>
         </div>
         {!imageCount && <div className="share-warning">Add photographs before sharing. {cloudShareAvailable ? 'Only cloud-synced private previews can be delivered to client browsers.' : 'These local preview links work only in the browser profile holding this event data.'}</div>}
