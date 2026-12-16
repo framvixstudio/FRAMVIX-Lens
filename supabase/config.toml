@@ -4,3 +4,11 @@ project_id = "phxlwsiapmyyotvgnvrb"
 # The function accepts signed-in studio users and publishable-key gallery viewers.
 # @supabase/server validates user JWTs and publishable keys inside the handler.
 verify_jwt = false
+
+[functions.drive-connect]
+# The OAuth callback is unauthenticated; the function validates and consumes a one-time state.
+verify_jwt = false
+
+[functions.drive-media]
+# The function validates publishable-key or user-session access inside @supabase/server.
+verify_jwt = false
