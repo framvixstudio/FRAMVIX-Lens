@@ -131,9 +131,17 @@ const startHandler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
   let body: { action?: string };
   try { body = await req.json() as { action?: string }; } catch { return json({ error: 'Request body must be valid JSON.' }, 400); }
   if (body.action !== 'start') return json({ error: 'Unsupported Drive connection action.' }, 400);
+  const admin = ctx.supabaseAdmin as AdminClient;
+  const { data: ownerId, error: ownerError } = await admin.rpc('lens_resolve_studio_owner_id', {
+    p_actor_id: actorId,
+  });
+  if (ownerError || typeof ownerId !== 'string' || !/^[0-9a-f-]{36}$/i.test(ownerId)) {
+    return json({ error: 'Your account does not have an active owner/admin/editor studio membership.' }, 403);
+  }
+
   const state = randomState();
-  const { error } = await (ctx.supabaseAdmin as AdminClient).rpc('lens_create_drive_oauth_state', {
-    p_owner_id: actorId, p_actor_id: actorId, p_state_hash: await sha256(state),
+  const { error } = await admin.rpc('lens_create_drive_oauth_state', {
+    p_owner_id: ownerId, p_actor_id: actorId, p_state_hash: await sha256(state),
   });
   if (error) return json({ error: error.message || 'Could not create a secure Drive connection request.' }, 403);
   const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
