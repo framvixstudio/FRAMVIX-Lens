@@ -49,6 +49,7 @@ type GuestEvent = {
   guest_require_name?: boolean;
   guest_require_phone?: boolean;
   guest_require_email?: boolean;
+  download_mode?: string;
   watermark?: Partial<WatermarkSettings> | null;
 };
 
@@ -177,7 +178,7 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
-    download_allowed: Boolean(permissions.download_allowed),
+    download_allowed: Boolean(permissions.download_allowed && guestAccess?.event.download_mode !== 'paid' && guestAccess?.event.download_mode !== 'disabled'),
     screenshot_watermark: Boolean(permissions.screenshot_watermark),
     favorited: false,
   }));
@@ -453,7 +454,7 @@ export default function GuestGalleryPage(props: Props) {
             {allPhotos.length > 0 && (
               <section className="guest-matches">
                 <div><div className="eyebrow">GUEST GALLERY</div><h2>{allPhotos.length} event photo(s) shared with you.</h2></div>
-                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
+                <div className="guest-result-grid">{allPhotoMatches.map((asset) => <GuestResultCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} watermarkEnabled={Boolean(event?.watermark?.enabled && event?.watermark?.logoDriveFileId)} label="Shared by FRAMVIX Studio" showFavorite={false} onDownload={() => download(asset)} />)}</div>
               </section>
             )}
             {permissions.access_mode === 'selected-folders' ? (
