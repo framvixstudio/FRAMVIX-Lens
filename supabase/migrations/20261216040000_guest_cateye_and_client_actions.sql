@@ -312,6 +312,14 @@ begin
     revoked_at = excluded.revoked_at
   returning id into v_consent_id;
 
+  if not p_accepted then
+    delete from public.guest_favorites
+     where access_token_id = v_token_id;
+    delete from private.guest_face_search_matches
+     where access_token_id = v_token_id
+       and guest_session_hash = p_session_hash;
+  end if;
+
   insert into public.activity_events (
     owner_id, event_id, actor_label, action, details, metadata
   ) values (
