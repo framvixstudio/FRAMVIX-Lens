@@ -578,6 +578,22 @@ async function handleClientAction(body: RequestBody, ctx: EdgeContext, action: '
   return jsonResponse(data);
 }
 
+
+async function handleStudioGalleryActions(ctx: EdgeContext) {
+  if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to view studio gallery actions.' }, 401);
+  const actorId = getActorId(ctx);
+  if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_get_studio_gallery_actions', {
+    p_actor_id: actorId,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data ?? { selections: [], favorites: [] });
+}
+
 async function handleRecordClientActivity(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
     return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
@@ -694,6 +710,8 @@ const handler = withSupabase(
         return await handleClientAction(body, ctx, 'favorite');
       case 'record-client-activity':
         return await handleRecordClientActivity(body, ctx);
+      case 'studio-gallery-actions':
+        return await handleStudioGalleryActions(ctx);
       case 'index-faces':
         return await handleIndexFaces(body, ctx);
       case 'clear-face-index':
