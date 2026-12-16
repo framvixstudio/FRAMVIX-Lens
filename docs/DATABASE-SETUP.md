@@ -15,11 +15,14 @@ The FRAMVIX public website project framvix-production is separate and must never
 
 ## 2. Applied migrations
 
-Both migrations have been applied successfully to the new Lens project and verified in Supabase migration history:
+All six migrations have been applied successfully to the new Lens project and verified in Supabase migration history:
 
 1. supabase/migrations/20261215213152_initial_lens_schema.sql
 2. supabase/migrations/20261215213351_harden_rls_and_api.sql
 3. supabase/migrations/20261216034253_secure_gallery_access.sql
+4. supabase/migrations/20261216040000_guest_cateye_and_client_actions.sql (version 20261216042020)
+5. supabase/migrations/20261216043000_foreign_key_indexes.sql (version 20261216042510)
+6. supabase/migrations/20261216044000_latest_guest_search_session.sql (version 20261216042807)
 
 Use these exact timestamps in future CLI migration history. They match the version values recorded by Supabase.
 
@@ -86,12 +89,13 @@ Already connected:
 - Event activity records.
 - Generated TypeScript database types.
 
-Still incomplete / rollout pending:
-- Original photos/videos are stored in Google Drive; IndexedDB holds a local working cache. Private JPEG previews and thumbnails are in the non-public `lens-previews` bucket so they can be delivered with expiring signed URLs. Drive-only originals without a private preview are never exposed to a client/guest link. Video preview generation is not implemented.
-- The deployed production function currently supports secure client links. Guest registration, individual tokens, event-scoped consent, server-side CatEye search/rate limits, guest favourites, client selection/favourite APIs and activity updates are implemented on `feature/guest-cateye-selections` but await rollout.
-- Cover-image media ID mapping and cross-device preview hydration for every media source remain incomplete.
+Remaining limitations:
+- Original photos/videos are stored in Google Drive; IndexedDB holds a local working cache. New Drive uploads and imports generate private JPEG photo previews and thumbnails in the non-public `lens-previews` bucket. Older Drive originals need to be imported into the current browser and backfilled using Event Studio → Photos & Folders → Sync gallery previews.
+- The deployed `gallery-access` v3 function supports client/guest bearer links, individual guest sessions, event-scoped consent, server-side CatEye search/rate limits, client selection/favourites, guest favourites/downloads and studio activity sync.
+- Video assets currently receive a private JPEG poster only; playable video previews, transcoding, streaming and adaptive delivery remain unimplemented.
+- Cover-image media ID mapping and some cross-device media metadata fields remain incomplete.
 - Selected-folder guest access is intentionally disabled until server-side folder permissions are implemented.
-- WhatsApp, paid photo sales, background Drive watching and server-side Google OAuth refresh-token vault are not implemented.
+- WhatsApp, paid photo sales, background Drive watching and a server-side Google OAuth refresh-token vault are not implemented.
 
 Older local event IDs created before the UUID change cannot be automatically synced until migrated. New events use UUID IDs and are compatible with the cloud event schema.
 
@@ -138,7 +142,7 @@ npm run dev
 
 Open http://localhost:5173.
 
-The studio route requires Supabase sign-in when configured. Secure client links with 43-character tokens resolve through the deployed Edge Function. The branch version adds secure guest tokens and consent-based CatEye; until the migration and function deployment are complete, public guest actions will not work in production.
+The studio route requires Supabase sign-in when configured. Secure client and guest links resolve through the deployed Edge Function v3. Guest registration creates an individual token; CatEye search requires recorded studio notice acknowledgement and guest opt-in. Drive-backed public delivery uses private derivatives, not raw Drive URLs.
 
 ## 8. Security validation
 
