@@ -59,6 +59,8 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
 
+const driveAccessTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
 function json(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -82,6 +84,9 @@ async function accessForToken(admin: AdminClient, token: string): Promise<Access
   return data as Access;
 }
 async function getDriveAccessToken(admin: AdminClient, ownerId: string) {
+  const cached = driveAccessTokenCache.get(ownerId);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
+
   const { data: refreshToken, error } = await admin.rpc('lens_get_drive_refresh_token', { p_owner_id: ownerId });
   if (error || typeof refreshToken !== 'string' || refreshToken.length < 20) {
     throw new Error('This studio has not connected its Google Drive account yet.');
@@ -99,11 +104,16 @@ async function getDriveAccessToken(admin: AdminClient, ownerId: string) {
       grant_type: 'refresh_token',
     }),
   });
-  const payload = await response.json() as { access_token?: string; error?: string; error_description?: string };
+  const payload = await response.json() as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
   if (!response.ok || !payload.access_token) {
     console.error('Google Drive token refresh failed:', payload.error ?? response.status);
     throw new Error('Google Drive access needs reconnecting from Studio Settings.');
   }
+  const expiresIn = Math.max(120, Math.min(3600, Number(payload.expires_in) || 3600));
+  driveAccessTokenCache.set(ownerId, {
+    token: payload.access_token,
+    expiresAt: Date.now() + expiresIn * 1000,
+  });
   return payload.access_token;
 }
 
