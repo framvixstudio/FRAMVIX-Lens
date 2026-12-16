@@ -1,73 +1,114 @@
-# FRAMVIX Lens — Local Development & Smoke Test
+# FRAMVIX Lens — Drive-native local test runbook
 
-This is the local validation runbook for the current production-backed Lens build. Use a development event and a small set of test photos first. Do not share real client/guest links until the end-to-end checks below pass.
+Use this runbook to test the Google Drive-only gallery and transparent logo watermark from VS Code on localhost. Start with a dedicated test event and non-client sample photos. Do not share a live client/guest link until the checks pass.
 
-## 1. Pull the latest code in VS Code (Windows / PowerShell)
+## 1. Pull the feature branch in VS Code (Windows / PowerShell)
 
-Open the existing FRAMVIX Lens repository folder in VS Code. In the integrated terminal:
+Open the repository folder in VS Code. Keep any uncommitted work safe before switching branches.
 
-~~~powershell
+For the first checkout:
+
+```powershell
 git status
-git switch main
-git pull --ff-only origin main
-~~~
+git fetch origin
+git switch --track origin/feature/google-drive-native-gallery-watermark
+```
 
-If this is a fresh machine and the repository is not cloned yet:
+If the branch already exists locally:
 
-~~~powershell
-git clone https://github.com/framvixstudio/FRAMVIX-Lens.git
-cd FRAMVIX-Lens
-code .
-~~~
+```powershell
+git status
+git switch feature/google-drive-native-gallery-watermark
+git pull --ff-only origin feature/google-drive-native-gallery-watermark
+```
 
-Check the pulled revision:
+Check the exact revision:
 
-~~~powershell
+```powershell
 git log -1 --oneline
 git status --short --branch
-~~~
+```
 
-The working tree should be clean before testing.
+## 2. Install packages and configure browser variables
 
-## 2. Install packages and prepare .env.local
+Use Node.js 22 or newer:
 
-Use Node.js 22 or newer and npm.
-
-~~~powershell
+```powershell
 node --version
 npm --version
 npm install
-~~~
+```
 
-Create .env.local only when it does not already exist. This preserves any existing local credentials:
+Create the root `.env.local` only if it does not already exist. This avoids overwriting existing credentials:
 
-~~~powershell
+```powershell
 if (-not (Test-Path .env.local)) {
   Copy-Item .env.example .env.local
 }
 notepad .env.local
-~~~
+```
 
-Set the project values:
+The browser variables should look like this:
 
-~~~dotenv
+```dotenv
 VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 
 VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 VITE_GOOGLE_API_KEY=your-restricted-google-api-key
 VITE_GOOGLE_APP_ID=123456789012
-~~~
+```
 
-Get the Supabase publishable key from the FRAMVIX Lens project's Dashboard → Project Settings → API Keys. Do not use a service-role/secret key. Never put a Supabase secret, Google client secret, refresh token or database password into a VITE_* variable.
+Use the FRAMVIX Lens **publishable** key only. Do not put a Supabase secret/service-role key, Google client secret or refresh token in this file. The numeric `VITE_GOOGLE_APP_ID` is the Google Cloud project number.
 
-For Google Cloud, enable Google Drive API and Google Picker API. Add http://localhost:5173 to the OAuth Web Client's Authorized JavaScript origins. Restrict the Picker API key to the local referrer http://localhost:5173/* and the required Google APIs. VITE_GOOGLE_APP_ID is the numeric Google Cloud project number, not the textual project ID. Full instructions: GOOGLE-DRIVE.md.
+## 3. Prepare the Supabase backend (one-time, dedicated Lens project)
 
-After editing .env.local, restart Vite so the new values load.
+The new frontend expects three additive Edge Functions and three new migrations. It intentionally does not replace the existing `gallery-access` endpoint used by the currently deployed frontend.
 
-## 3. Run local checks and start Vite
+Confirm that your Supabase CLI is installed and linked to the dedicated FRAMVIX Lens project, not the FRAMVIX production website project:
 
-~~~powershell
+```powershell
+supabase --version
+supabase link --project-ref phxlwsiapmyyotvgnvrb
+supabase migration list
+```
+
+Apply the pending feature-branch migrations:
+
+```powershell
+supabase db push
+```
+
+Set the server-side Google OAuth secrets. Create a private local file `supabase/.env.drive.local` (keep it out of Git) with:
+
+```dotenv
+GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+GOOGLE_REDIRECT_URI=https://phxlwsiapmyyotvgnvrb.supabase.co/functions/v1/drive-connect
+LENS_APP_URL=http://localhost:5173
+```
+
+Register the redirect URI above in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add `http://localhost:5173` under Authorized JavaScript origins. For Google Cloud setup details, read `docs/GOOGLE-DRIVE.md`.
+
+Upload the secrets to the dedicated Supabase project:
+
+```powershell
+supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
+```
+
+Deploy the additive Drive-native functions:
+
+```powershell
+supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
+supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
+supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
+```
+
+The older `gallery-access` function remains intact for the existing Vercel frontend. The new local branch calls `gallery-access-drive` for client/guest actions. Do not deploy the Vercel frontend as part of this smoke test.
+
+## 4. Run static checks and start localhost
+
+```powershell
 npm run lint
 if ($LASTEXITCODE -ne 0) { throw "Lint failed. Fix errors before testing." }
 
@@ -75,105 +116,63 @@ npm run build
 if ($LASTEXITCODE -ne 0) { throw "Production build failed. Fix errors before testing." }
 
 npm run dev
-~~~
+```
 
-Open http://localhost:5173.
+Open http://localhost:5173 and sign in with the FRAMVIX Lens owner account.
 
-Sign in with the FRAMVIX Lens Supabase owner account. A first-time account can be registered on the sign-in screen if the project's Auth settings allow it.
+## 5. Connect Google Drive
 
-## 4. Prepare a safe test event
+1. Open a test event → **Watermark** tab or **Google Drive** tab.
+2. Click **Connect Google Drive** and authorize the studio Google account.
+3. Verify that the callback returns to FRAMVIX Lens with a successful connection message.
+4. Connect the event's source folder (if importing existing media).
+5. Choose the event's upload destination folder with Google Picker.
 
-Create a new test event rather than changing a live client event. Use a few sample JPG/PNG photos and one short MP4/MOV clip. Connect a Google Drive destination folder for the event.
+The server stores the refresh token encrypted in Supabase Vault. The browser never receives that token.
 
-Recommended first pass: one small JPEG, then three to five photos. This confirms the complete original/derivative flow without pushing a large library before storage and permissions are verified.
+## 6. Verify Drive-native photo gallery
 
-## 5. Verify original + private preview storage
+1. Use a test event and a small number of sample JPG/PNG/WebP photos.
+2. Upload one new photo. Verify that the original appears in the event's Google Drive destination folder.
+3. Open **Google Drive → Sync changes** to import an existing source-folder photo.
+4. Open the event's client link in an incognito/second browser and verify the cover, thumbnails and full-screen photo viewer load from Drive.
+5. Register a test guest and verify the shared all-photo gallery or consent-based CatEye selfie matches.
+6. Revoke the gallery token and verify the existing client/guest link stops resolving.
+7. Disable downloads and verify the Download button is hidden or the server rejects the request. Check paid/disabled download mode too.
 
-1. Open the event's Photos & Folders tab.
-2. Upload the test JPEG.
-3. Complete Google's OAuth prompt. Confirm that the original file appears in the event-specific child folder in Google Drive.
-4. Wait for the upload result. A successful photo should report that its private gallery preview is ready.
-5. In the Supabase Dashboard, open Storage → lens-previews. Confirm a private preview and thumbnail object exist under the owner/event/media path.
-6. In Table Editor → media_assets, locate the media row. Confirm:
-   - storage_provider = google_drive
-   - drive_file_id is populated
-   - preview_bucket = lens-previews
-   - preview_path and thumbnail_path are populated
-   - processing_status = ready
+The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page.
 
-The original image must remain in Google Drive. Supabase Storage receives only compressed JPEG derivatives, not the original photo/video file. The lens-previews bucket must remain non-public.
+## 7. Verify watermark and quality controls
 
-Try importing the same test photo from the event's Google Drive source folder. It should reuse the existing media identity instead of creating a duplicate. Run source sync again and confirm that existing private preview objects are preserved.
+Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent background.
 
-## 6. Repair older Drive photos
+1. Open the test event → **Watermark**.
+2. Upload the logo. Confirm that the logo file appears in the event's Google Drive destination folder.
+3. Enable watermarking; test bottom-right, bottom-left, top-right, top-left and centre positions.
+4. Adjust logo width and opacity. Save.
+5. Test a client download and a registered guest download. Confirm the delivered photo contains the uploaded logo.
+6. Set **Original quality** and verify the delivered output retains the source pixel dimensions.
+7. Set **Compressed delivery** and test the maximum dimension and JPEG quality sliders.
+8. Confirm the source file in Drive is unchanged. Only the downloaded copy is transformed.
 
-Existing Drive-backed photos may have metadata but no shareable private preview. The production audit on 16 December 2026 found 383 such photo rows.
+If watermarking is enabled without a configured logo file, the download should stop with a clear error rather than silently delivering an unwatermarked file.
 
-To backfill them:
+## 8. Verify Supabase is metadata-only for media
 
-1. Open the event → Google Drive tab.
-2. Connect the parent source folder (or the destination folder that contains the event's child folder).
-3. Choose Sync changes to download/import those originals into the current browser's IndexedDB cache.
-4. Open Photos & Folders.
-5. Click Sync gallery previews.
-6. Keep the browser tab open while the previews are generated and uploaded. Review the final success/failure counts.
+In Supabase Dashboard → Storage, the legacy `lens-previews` bucket should not receive new photo, thumbnail, video or watermark-logo objects.
 
-The repair action only processes files currently available in this browser. It does not run unattended on the server or download Drive originals in the background. Reconnect/import the source folder first if the current browser has no local copy.
+The production audit on 16 Dec 2026 found:
+- 383 Drive-backed media records.
+- 0 rows with preview/thumbnail paths.
+- 0 objects in the `lens-previews` bucket.
 
-For a large wedding, start with a small subset, verify storage usage and the resulting private gallery, then process the remaining files in batches.
+Do not run a legacy preview backfill. Drive is the media source.
 
-## 7. Verify client gallery
+## 9. Current limitations and QA notes
 
-1. Publish the test event.
-2. Open Share QR & Links and generate a fresh secure client link.
-3. Open it in an Incognito/InPrivate window.
-4. Confirm the page displays the photo preview and that the browser does not receive a raw Google Drive URL.
-5. Add a favourite. Confirm it appears in Event Studio → Selections.
-6. Set the workflow to Final selection open. Select a photo and confirm it appears in the studio's final selections.
-7. Set a maximum selection count and verify the limit. Lock the final selection and verify further selection changes are rejected.
-8. Test permitted watermarked download and verify the activity counter updates.
-9. Revoke/rotate the client link. The old link must stop resolving.
-
-The signed preview URLs are short-lived. Refresh the gallery if an old preview URL expires.
-
-## 8. Verify guest registration and CatEye
-
-1. In Event Studio → Face Search, review the studio notice/consent statement and index the test event photos.
-2. Confirm the studio acknowledgement is recorded before face descriptors are synced to the private event index.
-3. In Share QR & Links, enable guest discovery and generate a fresh guest event link.
-4. Open the guest link in a separate Incognito/InPrivate window.
-5. Complete the configured registration fields. Confirm a separate individual guest token is created.
-6. Choose a single-person selfie and read/accept the selfie-search notice.
-7. Confirm possible matches are returned from this event only.
-8. Favourite one matched photo and verify it appears in Event Studio → Selections → Guest CatEye favourites.
-9. Start a second search. The previous result set should no longer be eligible for favourites/downloads.
-10. Test an allowed watermarked download, then withdraw selfie-search consent and verify the search stops.
-11. Block the guest or revoke/rotate the event guest link. Confirm that access fails closed.
-
-The guest selfie file is processed in the browser and is not uploaded. Only its one-time numeric face descriptor is sent for event-scoped matching. CatEye results are possible matches, not identity verification. Current server rate limits apply.
-
-## 9. Video limitation
-
-A Drive-backed video currently gets a private JPEG poster for the studio UI. Playable client/guest video preview, transcoding, streaming and adaptive delivery are not implemented yet. Do not treat a poster as a playable video or promise public video playback.
-
-## 10. Record test results
-
-Before considering the release ready, record:
-
-- [ ] Studio sign-in and owner-only event isolation
-- [ ] Google OAuth and event Drive destination
-- [ ] Original upload reaches the correct Drive event folder
-- [ ] Private JPEG preview + thumbnail appear in lens-previews
-- [ ] Drive source import does not create duplicate media rows
-- [ ] Re-running Drive source sync preserves existing preview paths/objects
-- [ ] Existing Drive photos can be backfilled with Sync gallery previews
-- [ ] Client gallery works in another browser
-- [ ] Client favourites/final selection sync to Event Studio
-- [ ] Guest registration and separate individual token
-- [ ] Guest consent, CatEye search, latest-search-only rule and withdrawal
-- [ ] Guest favourites/download permission and activity logging
-- [ ] Guest/client link revocation and blocked guest denial
-- [ ] Private bucket remains non-public and raw Drive URLs are never sent to guests
-- [ ] Mobile browser layout and image downloads
-
-Do not enable public sharing for real events until the second-browser/mobile checks and privacy review are complete.
+- Google Drive is the archive of record. The studio's IndexedDB working cache is populated by explicit Drive import/sync; it is not a second server media store.
+- Client/guest galleries fetch photos on demand through the Drive proxy. Google Drive thumbnails may be unavailable for some file types; the proxy falls back to the original photo.
+- Video poster/preview artwork is not the same as playable adaptive video streaming. Full video streaming and CDN delivery are not yet implemented.
+- Selected-folder guest permissions remain a separate follow-up; do not use selected-folder mode for real guests until that feature is completed and tested.
+- A watermark is baked into generated download copies. It cannot prevent screenshots or a photograph of the screen.
+- Check GitHub Actions CI on the feature branch. Do not merge or publish until CI and the browser checks pass.
