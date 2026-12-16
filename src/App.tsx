@@ -1403,7 +1403,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
   );
 }
 
-function EventDialog(function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: () => void; onSave: (draft: EventDraft, existing?: LensEvent) => void }) {
+function EventDialog({ event, onClose, onSave }: { event?: LensEvent; onClose: () => void; onSave: (draft: EventDraft, existing?: LensEvent) => void }) {
   const [name, setName] = useState(event?.name ?? '');
   const [type, setType] = useState(event?.type ?? 'Wedding');
   const [date, setDate] = useState(event?.date ?? new Date().toISOString().slice(0, 10));
