@@ -70,11 +70,15 @@ GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
 ```
 
-Set the values as Supabase Edge Function secrets (run this from the repository root):
+Install/use the Supabase CLI through `npx` on Windows (run from the repository root):
 
 ```powershell
-supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
+npx supabase login
+npx supabase secrets list --project-ref phxlwsiapmyyotvgnvrb
+npx supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
 ```
+
+The list command shows secret names only; it does not reveal secret values. After setting them, verify the same names appear in the list. Do not paste the `.env.drive.local` contents into chat.
 
 Do not commit this file or paste its contents into chat. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
 
@@ -92,14 +96,14 @@ The Drive-native rollout consists of six additive migrations:
 After reviewing the branch and confirming the target is the dedicated FRAMVIX Lens project, apply the migrations:
 
 ```powershell
-supabase link --project-ref phxlwsiapmyyotvgnvrb
-supabase db push
+npx supabase link --project-ref phxlwsiapmyyotvgnvrb
+npx supabase db push
 ```
 
 Deploy the additive endpoints one at a time:
 
 ```powershell
-supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
+npx supabase functions deploy gallery-access-drive --project-ref phxlwsiapmyyotvgnvrb
 supabase functions deploy drive-media --project-ref phxlwsiapmyyotvgnvrb
 supabase functions deploy drive-connect --project-ref phxlwsiapmyyotvgnvrb
 ```
