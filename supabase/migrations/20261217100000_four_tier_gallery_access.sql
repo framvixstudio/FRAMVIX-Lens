@@ -422,7 +422,15 @@ begin
       'download_mode',e.download_mode,'max_photo_selection',e.max_photo_selection,
       'selection_deadline',e.selection_deadline,'selection_phase',e.selection_phase,
       'gallery_design',e.gallery_design,'watermark',e.custom_settings->'watermark',
-      'cover_media_id',e.cover_media_id,
+      'cover_media_id',coalesce(
+        e.cover_media_id,
+        (select m.id from public.media_assets m
+          where m.owner_id=e.owner_id and m.event_id=e.id
+            and m.media_type='photo' and m.storage_provider='google_drive'
+            and m.is_hidden=false and m.drive_file_id is not null
+          order by m.sort_order asc,m.uploaded_at asc
+          limit 1)
+      ),
       'guest_registration_required',e.guest_registration_required,
       'guest_require_name',e.guest_require_name,
       'guest_require_phone',e.guest_require_phone,
