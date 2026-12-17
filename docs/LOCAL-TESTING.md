@@ -63,7 +63,7 @@ Use the FRAMVIX Lens **publishable** key only. Do not put a Supabase secret/serv
 
 ## 3. Start a local Supabase backend (recommended)
 
-**Do not run \`supabase db push\` or deploy functions to the hosted FRAMVIX Lens project just to test localhost.** This branch has three new migrations and three new Edge Functions that are not deployed to production. Use the local Supabase stack so your test stays isolated.
+**Do not run \`supabase db push\` or deploy functions to the hosted FRAMVIX Lens project just to test localhost.** This branch adds `20261217090000_guest_portal_metadata.sql` and updates the existing `drive-connect` OAuth function, along with the frontend guest portal. Use the local Supabase stack so your test stays isolated; keep hosted migration/function changes for after local QA.
 
 Docker Desktop must be running. From the repository root:
 
@@ -104,7 +104,7 @@ VITE_GOOGLE_APP_ID=123456789012
 
 The local frontend will call the local Supabase Edge Functions at the local project URL. The OAuth callback origin is derived from the browser request and restricted to the local allowlist. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
 
-**Alternative: hosted Supabase.** To test against the hosted FRAMVIX Lens project, you must intentionally apply the three migrations and deploy the three additive functions to that project first, then set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
+**Alternative: hosted Supabase.** To test against the hosted FRAMVIX Lens project, you must intentionally apply the pending guest-portal migration and deploy the updated `drive-connect` function to that project first, then set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
 
 
 ## 4. Run static checks and start localhost
