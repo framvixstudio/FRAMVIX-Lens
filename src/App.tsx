@@ -1280,13 +1280,17 @@ function GalleryListPage({ events, media }: { events: LensEvent[]; media: MediaA
       ) : (
         <div className="gallery-collection-grid">
           {items.map(({ event, assets, cover }) => (
-            <button className="gallery-collection-card" key={event.id} onClick={() => navigate('/galleries/' + event.id)}>
+            <article className="gallery-collection-card" key={event.id}>
               <div className="gallery-collection-cover">
                 {cover ? <MediaThumb asset={cover} onClick={() => navigate('/galleries/' + event.id)} compact /> : <div className="gallery-cover-placeholder"><Images size={30} /><span>NO COVER YET</span></div>}
                 <span className="gallery-collection-count">{assets.length} FILES</span>
               </div>
-              <div className="gallery-collection-copy"><div className="event-card-overline"><span>{event.type}</span><span>{formatDate(event.date)}</span></div><h3>{event.name}</h3><div className="gallery-collection-footer"><span><Heart size={13} /> {assets.filter((asset) => asset.favorite).length} favourites</span><span>Open gallery <ArrowRight size={14} /></span></div></div>
-            </button>
+              <button type="button" className="gallery-collection-copy" onClick={() => navigate('/galleries/' + event.id)}>
+                <div className="event-card-overline"><span>{event.type}</span><span>{formatDate(event.date)}</span></div>
+                <h3>{event.name}</h3>
+                <div className="gallery-collection-footer"><span><Heart size={13} /> {assets.filter((asset) => asset.favorite).length} favourites</span><span>Open gallery <ArrowRight size={14} /></span></div>
+              </button>
+            </article>
           ))}
         </div>
       )}
@@ -1398,7 +1402,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
         <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
         <div className="viewer-stage">
           {asset.driveFileId && asset.driveOwnerId
-            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'preview'} alt={asset.name} loading="eager" />
+            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'original'} alt={asset.name} loading="eager" />
             : url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
@@ -1758,7 +1762,7 @@ function SettingsPage({
 }) {
   const [storage, setStorage] = useState<{ usage?: number; quota?: number }>({});
   const [busy, setBusy] = useState(false);
-  const mediaBytes = media.reduce((sum, asset) => sum + asset.size, 0);
+  const mediaLibraryBytes = media.reduce((sum, asset) => sum + asset.size, 0);
 
   useEffect(() => {
     if ('storage' in navigator && navigator.storage?.estimate) {
@@ -1817,11 +1821,11 @@ function SettingsPage({
   return (
     <>
       <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
-      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>Original photos and videos upload directly to each event's Google Drive folder. Supabase stores event/media references, private face descriptors and compressed preview derivatives for secure gallery delivery; original files stay in Drive.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>Google Drive stores synced original photos and videos. This browser stores workspace metadata and any local-only media blobs; Supabase stores event/media references, permissions, consent and private face-search records—not photo or video bytes.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
       <div className="settings-metrics">
         <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
         <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
-        <div className="settings-stat"><span>LOCAL MEDIA SIZE</span><strong>{formatBytes(mediaBytes)}</strong></div>
+        <div className="settings-stat"><span>MEDIA LIBRARY SIZE</span><strong>{formatBytes(mediaLibraryBytes)}</strong></div>
         <div className="settings-stat"><span>BROWSER STORAGE USED</span><strong>{storage.usage ? formatBytes(storage.usage) : '—'}</strong></div>
       </div>
       <section className="panel settings-panel">
@@ -1829,7 +1833,7 @@ function SettingsPage({
         <div className="settings-action-row"><div className="settings-action-icon"><Download size={18} /></div><div className="settings-action-copy"><strong>Download workspace backup</strong><span>Exports event records and uploaded media into one ZIP file. Face embeddings are excluded and can be rebuilt later.</span></div><PrimaryButton onClick={handleBackup} disabled={busy}><Download size={14} /> {busy ? 'Preparing…' : 'Download backup'}</PrimaryButton></div>
         <div className="settings-action-row"><div className="settings-action-icon"><RefreshCw size={18} /></div><div className="settings-action-copy"><strong>Restore from backup</strong><span>Replace this browser workspace with a previously exported FRAMVIX Lens ZIP.</span></div><label className={'btn-outline upload-label' + (busy ? ' is-disabled' : '')}>Choose backup<input type="file" accept=".zip,application/zip" onChange={handleRestore} disabled={busy} /></label></div>
         <div className="settings-action-row settings-danger-row"><div className="settings-action-icon"><Trash2 size={18} /></div><div className="settings-action-copy"><strong>Clear local workspace</strong><span>Delete all events, media and face indexes from this browser.</span></div><button className="btn-outline btn-danger-outline" onClick={handleClear} disabled={busy}>Clear workspace</button></div>
-        {storage.quota && <div className="quota-wrap"><div><span>Browser storage quota</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>Browser storage limits vary by browser and device. Keep regular ZIP backups.</small></div>}
+        {storage.quota && <div className="quota-wrap"><div><span>Browser space used / estimated limit</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>This is the browser's per-site storage estimate, not Google Drive space. Your Google Drive account quota is separate; only browser-cached/local-only data counts toward this number. Keep regular ZIP backups.</small></div>}
       </section>
       <section className="panel settings-panel integration-panel">
         <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
