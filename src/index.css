@@ -309,7 +309,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .gallery-collection-cover .media-card { width: 100%; height: 100%; border: 0; border-radius: 0; }
 .gallery-collection-cover .media-preview { height: 100%; border-radius: 0; }
 .gallery-collection-cover .media-view { display: none; }
-.gallery-collection-copy { padding: 13px; }
+.gallery-collection-copy { display: block; width: 100%; border: 0; padding: 13px; color: inherit; text-align: left; background: transparent; cursor: pointer; }
 .gallery-collection-copy h3 { overflow: hidden; margin: 9px 0 15px; color: #f1eae2; font-family: 'Cormorant Garamond', Georgia, serif; font-size: 25px; font-weight: 400; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
 .gallery-collection-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; color: #8e8791; font-size: 8px; }
 .gallery-collection-footer span { display: inline-flex; align-items: center; gap: 5px; }
