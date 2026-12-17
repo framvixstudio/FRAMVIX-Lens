@@ -99,7 +99,7 @@ function CameraCapture({
   active: boolean;
   selfie: File | null;
   onStart: () => void;
-  onCapture: () => void;
+  onCapture: (blob: Blob) => void;
   onClear: () => void;
   busy: boolean;
 }) {
@@ -162,8 +162,7 @@ function CameraCapture({
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not capture the selfie.')), 'image/jpeg', 0.92);
     });
-    onCapture();
-    window.dispatchEvent(new CustomEvent('framvix-lens:selfie-captured', { detail: blob }));
+    onCapture(blob);
   };
 
   return (
@@ -362,12 +361,6 @@ export default function GuestGalleryPage(props: Props) {
     void boot();
     return () => { active = false; };
   }, [token, passwordAttempt]);
-
-  useEffect(() => {
-    if (!cameraActive) return;
-    // The capture component owns the actual stream and stops it on unmount.
-    return () => undefined;
-  }, [cameraActive]);
 
   const register = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
@@ -674,8 +667,7 @@ export default function GuestGalleryPage(props: Props) {
           <>
             <section className="guest-search-panel guest-live-search-panel">
               <div className="guest-search-title"><span className="eyebrow">FRAMVIX CATEYE AI</span><strong>Find your moments.</strong><span>Capture a live selfie and we'll look for possible matches in this event's photos.</span></div>
-              <CameraCapture active={cameraActive} selfie={selfie} busy={searching} onStart={startCamera} onCapture={() => undefined} onClear={() => { setSelfie(null); setMatches([]); }} />
-              {cameraActive && <div className="guest-camera-hidden-capture"><CameraCapture active={false} selfie={null} busy={searching} onStart={startCamera} onCapture={() => undefined} onClear={() => undefined} /></div>}
+              <CameraCapture active={cameraActive} selfie={selfie} busy={searching} onStart={startCamera} onCapture={captureSelfie} onClear={() => { setSelfie(null); setMatches([]); }} />
               {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
               <label className="guest-consent"><input type="checkbox" checked={consent} onChange={(change) => setConsent(change.target.checked)} /><span><strong>I agree to use this selfie for matching in this event.</strong><small>Your selfie is processed in this browser. Only a one-time face descriptor is sent for event-only matching; the selfie file is not uploaded or saved.</small></span></label>
               <div className="guest-engine-status"><span className={searching ? 'guest-dot is-working' : 'guest-dot'} /><span>{searching ? engineState : selfie ? 'Selfie captured. Ready to find your photos.' : engineState}</span></div>
