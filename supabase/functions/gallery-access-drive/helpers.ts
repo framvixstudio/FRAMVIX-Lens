@@ -1,5 +1,8 @@
 const TOKEN_BYTES = 32;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const GALLERY_LINK_KINDS = ['client', 'guest', 'full-guest', 'vip'] as const;
+export type GalleryLinkKind = typeof GALLERY_LINK_KINDS[number];
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function generateGalleryToken(): string {
@@ -11,6 +14,10 @@ export function generateGalleryToken(): string {
 
 export function isGalleryToken(value: unknown): value is string {
   return typeof value === 'string' && TOKEN_PATTERN.test(value);
+}
+
+export function isGalleryLinkKind(value: unknown): value is GalleryLinkKind {
+  return typeof value === 'string' && GALLERY_LINK_KINDS.includes(value as GalleryLinkKind);
 }
 
 export function isUuid(value: unknown): value is string {
