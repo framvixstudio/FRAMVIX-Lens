@@ -137,9 +137,13 @@ The server stores the refresh token encrypted in Supabase Vault. The browser nev
 2. Upload one new photo. Verify that the original appears in the event's Google Drive destination folder.
 3. Open **Google Drive → Sync changes** to import an existing source-folder photo.
 4. Open the event's client link in an incognito/second browser and verify the cover, thumbnails and full-screen photo viewer load from Drive.
-5. Register a test guest and verify the shared all-photo gallery or consent-based CatEye selfie matches.
-6. Revoke the gallery token and verify the existing client/guest link stops resolving.
-7. Disable downloads and verify the Download button is hidden or the server rejects the request. Check paid/disabled download mode too.
+5. Open the **Client Photo Selection** link in an incognito/second browser. Verify the client gallery, favourites, final selections and the event's download policy.
+6. Open the **Guest Discovery** link. Register a test guest and confirm the guest sees only selfie-matched photos after explicit consent — not the full event gallery.
+7. Open the **Full Guest** link. Register a second test guest and verify that the resulting individual guest session can browse the all-photo gallery and permitted event folders.
+8. Open the **VIP** link directly. Verify that it enters the all-photo gallery without the guest-registration form; any configured password, expiry and Instagram gate must still be enforced.
+9. Pause/revoke and regenerate each profile separately. Confirm that a Client action does not revoke Guest/Full Guest/VIP, and that revoking a Guest or Full Guest parent link blocks the registrations created from that same parent link.
+10. Disable downloads and verify the Download control is hidden or the server rejects the request. Also check paid/disabled download mode.
+11. Test an expired link and a password-protected link (wrong password, then correct password) for each profile where those options are enabled.
 
 The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page.
 
