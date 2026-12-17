@@ -30,7 +30,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Generated Supabase Database types in src/lib/database.types.ts.
 - RLS-protected studio data and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
 
-### Drive-native delivery architecture (feature branch)
+### Drive-native delivery architecture
 
 - Google Drive is the source of truth for original media and browser gallery previews. The `drive-media` Edge Function validates the share token or studio user, refreshes the owner's Drive access token and streams the selected file through a private proxy. Raw Drive URLs are not sent to client/guest pages.
 - The new `gallery-access-drive` Edge Function is additive; the existing `gallery-access` endpoint remains intact for currently deployed clients.
@@ -40,6 +40,61 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
 - The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure and verify `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` before connecting a studio Drive account. See `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
+
+## Cloudflare Pages deployment
+
+FRAMVIX Lens is a static React/Vite single-page app. Cloudflare hosts the frontend; Supabase Auth, Postgres and Edge Functions remain on the dedicated Lens Supabase project, and Google Drive remains the media source of truth.
+
+### Git-connected project settings
+
+Create a Cloudflare Pages project connected to this repository with these settings:
+
+- Repository: `framvixstudio/FRAMVIX-Lens`
+- Production branch: `main`
+- Root directory: `/` (repository root)
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Node.js version: `22` (also pinned by `.nvmrc`)
+
+Cloudflare Pages Git integration can build and deploy new commits pushed to the connected production branch. Other branches can be used for preview deployments.
+
+### Build-time environment variables
+
+Add these variables under the Pages project's **Settings → Variables and Secrets** for the Production environment (and Preview only when you intend to test against a configured preview origin):
+
+```env
+NODE_VERSION=22
+VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<the Lens project's publishable key>
+VITE_GOOGLE_CLIENT_ID=<Google OAuth Web Client ID>
+VITE_GOOGLE_API_KEY=<restricted Google Picker API key>
+VITE_GOOGLE_APP_ID=<numeric Google Cloud project number>
+```
+
+Every `VITE_*` value is delivered to the browser bundle. Only use the Supabase publishable key and public Google browser identifiers here. **Never** add a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token to Cloudflare build variables. Keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` as server-side Supabase Edge Function secrets, as described in [Google Drive setup](docs/GOOGLE-DRIVE.md).
+
+### Custom domain
+
+Use `lens.framvix.in` as the Lens app hostname and keep the apex `framvix.in` available for the public FRAMVIX website.
+
+After the first successful Pages deployment:
+
+1. Open the Pages project → **Custom domains** → **Set up a domain**.
+2. Add `lens.framvix.in` and complete the DNS activation shown by Cloudflare.
+3. If DNS is managed by Cloudflare, approve the CNAME record it proposes. If DNS is managed elsewhere, create the CNAME for `lens` pointing to the Pages project's `<project>.pages.dev` hostname, after associating the custom domain in the Pages dashboard.
+
+Do not point the root `framvix.in` record at the Lens app. For an apex domain, Cloudflare requires the domain's zone and nameservers to be configured on Cloudflare; the Lens subdomain avoids taking over the portfolio hostname.
+
+### OAuth and Supabase URL allowlists
+
+After the custom hostname is active, update the Google OAuth Web Client:
+
+- Authorized JavaScript origin: `https://lens.framvix.in`
+- Authorized redirect URI: `https://lens.framvix.in/drive/callback`
+
+Also add `https://lens.framvix.in/**` to the Lens project's Supabase Auth allowed redirect URLs so email-confirmation links can return to the production app.
+
+Cloudflare's Pages-specific `public/_headers` file sets the production Google popup-compatible COOP header and baseline browser security headers. CI verifies that Vite copies it into `dist/_headers`.
 
 ## Database project
 
@@ -127,7 +182,7 @@ The owner account is distinct from the GitHub organization and the FRAMVIX publi
 
 - Never commit client photos, guest selfies, face embeddings, .env.local, service-role keys, Google OAuth refresh tokens or database passwords.
 - The private schema holds hashed gallery tokens, guest search consent, studio face-index acknowledgements, rate-limit records and face embeddings. It is not exposed through the browser Data API.
-- Client/guest writes are routed through `gallery-access`; database RPCs deny direct execution to `anon` and `authenticated` roles.
+- Client/guest writes are routed through `gallery-access-drive`; the legacy `gallery-access` endpoint remains deployed for compatibility. Database RPCs deny direct execution to `anon` and `authenticated` roles.
 - Keep face embeddings event-scoped, record studio notice and guest opt-in, provide withdrawal/deletion, and do not treat matches as identity proof. Guest selfie files remain in the browser; only a transient descriptor is sent for matching.
 - Before real client media/biometrics are used, complete second-browser/mobile QA and the privacy/security review. Make the GitHub repository private before storing production client data or biometric descriptors in it.
 - Google Drive is the source of truth for original media. IndexedDB is only a local working cache, not a backup. Keep workspace ZIP backups for event settings and metadata until a tested cloud restore workflow is available.

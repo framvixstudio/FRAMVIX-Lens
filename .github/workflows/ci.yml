@@ -35,6 +35,11 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Verify Cloudflare Pages headers
+        run: |
+          test -f dist/_headers
+          grep -Fq "Cross-Origin-Opener-Policy: same-origin-allow-popups" dist/_headers
+
   edge-functions:
     name: Edge Function typecheck and tests
     runs-on: ubuntu-latest
