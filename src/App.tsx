@@ -305,17 +305,21 @@ function Workspace() {
           updatedAt: now,
         };
     await saveEvent(event);
+    let syncWarning = '';
     if (authSession?.user?.id) {
       try {
         const result = await saveEventToCloud(authSession.user.id, event);
-        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+        if (!result.synced) syncWarning = 'Saved locally. ' + result.reason;
       } catch (error) {
-        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        syncWarning = 'Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error');
       }
     }
     await refresh();
     setEventDialog(null);
-    notify(existing ? 'Event details saved.' : 'Your event is ready.');
+    notify(
+      syncWarning || (existing ? 'Event details saved.' : 'Your event is ready.'),
+      syncWarning ? 'error' : 'success',
+    );
     if (!existing) navigate('/events/' + event.id);
   }, [authSession?.user?.id, navigate, notify, refresh]);
 
@@ -607,16 +611,17 @@ function Workspace() {
 
   const handleUpdateEvent = useCallback(async (event: LensEvent, action = 'Event updated') => {
     await saveEvent(event);
+    let syncWarning = '';
     if (authSession?.user?.id) {
       try {
         const result = await saveEventToCloud(authSession.user.id, event);
-        if (!result.synced) notify('Saved locally. ' + result.reason, 'info');
+        if (!result.synced) syncWarning = 'Saved locally. ' + result.reason;
       } catch (error) {
-        notify('Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 'error');
+        syncWarning = 'Saved locally, but cloud sync failed: ' + (error instanceof Error ? error.message : 'Unknown error');
       }
     }
     await refresh();
-    notify(action + ' saved.');
+    notify(syncWarning || action + ' saved.', syncWarning ? 'error' : 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
   const handleUploadWatermarkLogo = useCallback(async (event: LensEvent, file: File) => {
@@ -1832,7 +1837,7 @@ function SettingsPage({
         <IntegrationRow icon={Wifi} title="Live Connect" text="Camera Wi-Fi/FTP and USB/OTG ingestion." status="Later milestone" />
         <IntegrationRow icon={Users} title="Client & guest delivery" text="Server-issued links, client proofing, guest registration, CatEye matches and permission-checked downloads. Only private preview derivatives are delivered." status="Backend deployed · QA pending" tone="available" />
       </section>
-      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the original-media archive</strong><span>Original photos/videos stay in the event's Google Drive folder. IndexedDB keeps a working copy in this browser. Supabase stores event/media references, private face descriptors and compressed preview derivatives for gallery delivery—not original photo/video files. Drive-only originals without a private preview are never exposed through public links. Keep regular ZIP backups until cloud restore is tested.</span></div></div>
+      <div className="settings-privacy-note"><ShieldCheck size={16} /><div><strong>Google Drive is the original-media archive</strong><span>Original photos/videos and gallery previews are served from Google Drive through a private media proxy. Supabase stores event/media metadata, permissions, activity, consent and private face descriptors—not photo/video bytes or preview derivatives. Drive originals are never exposed through raw public URLs. Keep regular ZIP backups until cloud restore is tested.</span></div></div>
     </>
   );
 }

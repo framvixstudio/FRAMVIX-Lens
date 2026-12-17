@@ -164,6 +164,51 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
     if (error) throw error;
   }
 
+  // Keep cloud children in sync with the event draft. Upserts alone leave
+  // deleted folders/guests behind, causing them to reappear after refresh.
+  const [existingFoldersResult, existingGuestsResult] = await Promise.all([
+    supabase
+      .from('event_folders')
+      .select('id')
+      .eq('owner_id', ownerId)
+      .eq('event_id', event.id),
+    supabase
+      .from('event_guest_access')
+      .select('id')
+      .eq('owner_id', ownerId)
+      .eq('event_id', event.id),
+  ]);
+  if (existingFoldersResult.error) throw existingFoldersResult.error;
+  if (existingGuestsResult.error) throw existingGuestsResult.error;
+
+  const currentFolderIds = new Set(folders.map((folder) => folder.id));
+  const staleFolderIds = (existingFoldersResult.data ?? [])
+    .map((folder) => folder.id)
+    .filter((folderId) => !currentFolderIds.has(folderId));
+  if (staleFolderIds.length) {
+    const { error } = await supabase
+      .from('event_folders')
+      .delete()
+      .eq('owner_id', ownerId)
+      .eq('event_id', event.id)
+      .in('id', staleFolderIds);
+    if (error) throw error;
+  }
+
+  const currentGuestIds = new Set(guests.map((guest) => guest.id));
+  const staleGuestIds = (existingGuestsResult.data ?? [])
+    .map((guest) => guest.id)
+    .filter((guestId) => !currentGuestIds.has(guestId));
+  if (staleGuestIds.length) {
+    const { error } = await supabase
+      .from('event_guest_access')
+      .delete()
+      .eq('owner_id', ownerId)
+      .eq('event_id', event.id)
+      .in('id', staleGuestIds);
+    if (error) throw error;
+  }
+
   const activities = (event.activityLog ?? [])
     .filter((item) => isDatabaseUuid(item.id))
     .map((item): ActivityInsert => ({
