@@ -268,6 +268,7 @@ begin
     and (t.expires_at is null or t.expires_at > pg_catalog.clock_timestamp())
     and e.published = true
     and e.guest_discovery_enabled = true
+    and t.link_kind in ('guest','full-guest')
   for update of t;
 
   if not found then
