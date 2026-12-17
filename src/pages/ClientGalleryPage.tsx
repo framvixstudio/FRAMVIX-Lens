@@ -221,7 +221,7 @@ function CloudClientGallery({
   const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
   const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
-  if (gallery.event.instagram_follow_required && gallery.event.instagram_profile_url && !instagramConfirmed) {
+  if (gallery.event.instagram_follow_required && !instagramConfirmed) {
     return <InstagramFollowGate
       profileUrl={gallery.event.instagram_profile_url}
       eventName={gallery.event.title}
