@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Camera, CheckCircle2, CircleAlert,
-  Download, Folder, Heart, Images, LockKeyhole, Mail, ScanFace, ShieldCheck,
+  ArrowLeft, ArrowRight, CalendarDays, Camera, CircleAlert,
+  Download, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck,
   Smartphone, Sparkles, UserRound, X, XCircle, ZoomIn,
 } from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
@@ -627,9 +627,7 @@ export default function GuestGalleryPage(props: Props) {
   }
 
   const displayName = guestName.trim() || 'Guest';
-  const canDownloadAll = Boolean(permissions.download_allowed && event.download_mode !== 'paid' && event.download_mode !== 'disabled');
   const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
-  const selectedFolderName = selectedFolder === 'all' ? 'All Photos' : folders.find((folder) => folder.id === selectedFolder)?.name || 'Collection';
 
   return (
     <div className="guest-portal-shell guest-dashboard-shell">
