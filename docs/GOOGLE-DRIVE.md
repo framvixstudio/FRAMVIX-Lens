@@ -86,6 +86,11 @@ https://lens.framvix.in,http://localhost:5173
 
 Add any Cloudflare Pages preview origin explicitly if you intend to test OAuth from that preview. Unlisted domains are rejected. The callback route returns to the same Lens host that started OAuth, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it. The old `GOOGLE_REDIRECT_URI` secret is no longer used by the updated function.
 
+For Supabase email/password confirmation links, open **Authentication → URL Configuration** in the Lens project:
+- Set **Site URL** to `https://lens.framvix.in` for production.
+- Add `https://lens.framvix.in/**` and `http://localhost:5173/**` to **Redirect URLs**.
+- The Lens signup screen passes its current browser origin as `emailRedirectTo`; Supabase must allow that origin or it may fall back to the configured Site URL.
+
 Use the project-scoped Supabase CLI v3 through `npx` on Windows (run from the repository root):
 
 ```powershell
