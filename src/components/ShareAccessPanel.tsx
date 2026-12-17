@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Check, Copy, Crown, Download, ExternalLink, Link2, MessageCircle,
-  QrCode, RefreshCw, ShieldCheck, Sparkles, Star, Users, X,
+  QrCode, RefreshCw, ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react';
 import type { LensEvent, MediaAsset } from '../lib/types';
 import { supabase } from '../lib/supabase';
@@ -185,17 +185,13 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
         if (kind === 'client') await onSave({ ...event, clientShareEnabled: true });
         else await onSave({ ...event, guestShareEnabled: true });
 
-        try {
-          const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
-          if (!result?.token || !isSecureGalleryToken(result.token)) {
-            throw new Error('The server did not return a valid secure gallery token.');
-          }
-          await onSave(withToken(event, kind, result.token, true));
-          setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
-          if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
-        } catch (createError) {
-          throw createError;
+        const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
+        if (!result?.token || !isSecureGalleryToken(result.token)) {
+          throw new Error('The server did not return a valid secure gallery token.');
         }
+        await onSave(withToken(event, kind, result.token, true));
+        setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
+        if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
         return;
       }
 
