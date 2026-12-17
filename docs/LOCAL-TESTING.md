@@ -4,22 +4,22 @@ Use this runbook to test the Google Drive-only gallery and transparent logo wate
 
 ## 1. Pull the feature branch in VS Code (Windows / PowerShell)
 
-Open the repository folder in VS Code. Keep any uncommitted work safe before switching branches.
+Open the repository folder in VS Code. Keep any uncommitted work safe before switching branches. This task's UI and OAuth fixes are on `feature/guest-portal-live-selfie-instagram`; do not switch to `main` for this test.
 
 For the first checkout:
 
 ```powershell
 git status
 git fetch origin
-git switch --track origin/feature/google-drive-native-gallery-watermark
+git switch --track origin/feature/guest-portal-live-selfie-instagram
 ```
 
 If the branch already exists locally:
 
 ```powershell
 git status
-git switch feature/google-drive-native-gallery-watermark
-git pull --ff-only origin feature/google-drive-native-gallery-watermark
+git switch feature/guest-portal-live-selfie-instagram
+git pull --ff-only origin feature/guest-portal-live-selfie-instagram
 ```
 
 Check the exact revision:
