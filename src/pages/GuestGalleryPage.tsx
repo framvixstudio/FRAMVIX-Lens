@@ -14,7 +14,7 @@ import InstagramFollowGate from '../components/InstagramFollowGate';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import './GuestGalleryPage.css';
 
-const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPzti/Framvix/main/public/brand/framvix-logo-horizontal.png';
+const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
 
 type Props = {
