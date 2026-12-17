@@ -683,8 +683,9 @@ export default function GuestGalleryPage(props: Props) {
           <div className="guest-event-name"><CalendarDays size={16} /> {event.title}</div>
         </section>
         <section className="guest-dashboard-stats">
-          <div><strong>{allPhotosMode ? allPhotos.length.toLocaleString('en-IN') : matches.length.toLocaleString('en-IN')}</strong><span>{allPhotosMode ? 'Total Photos' : 'Matched Photos'}</span></div>
-          <div><strong>{allPhotosMode ? (folders.length ? folders.length + ' Folders' : 'All access') : 'AI Selfie'}</strong><span>{allPhotosMode ? 'Your Collections' : 'Private discovery'}</span></div>
+          <div><strong>{allPhotosMode ? allPhotos.length.toLocaleString('en-IN') : matches.length.toLocaleString('en-IN')}</strong><span>{allPhotosMode ? 'Photographs' : 'Possible Matches'}</span></div>
+          <div><strong>{allPhotosMode ? folders.length.toLocaleString('en-IN') : 'AI'}</strong><span>{allPhotosMode ? 'Collections' : 'Live Selfie'}</span></div>
+          <div><strong>{linkKind === 'vip' ? 'VIP' : allPhotosMode ? 'FULL' : 'GUEST'}</strong><span>Access Type</span></div>
         </section>
 
         {allPhotosMode ? (
