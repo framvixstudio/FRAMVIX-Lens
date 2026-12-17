@@ -16,7 +16,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 ### Client and guest gallery preview
 - Client page at /g/:event-slug/:token with cover design, folders, photos/films, favourites, final selection and download controls.
 - Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
-- Four independent sharing profiles — Client Photo Selection, Guest Discovery (selfie-only), Full Guest (registered all-photo access) and VIP (direct all-photo access) — each with its own secure URL, QR, pause/revoke and regenerate controls.
+- Four independent sharing profiles — Client Photo Selection, Guest Discovery (selfie-only), Full Guest (registered all-photo access) and VIP (direct all-photo access) — each with its own secure URL, QR, pause/revoke and regenerate controls. Raw bearer URLs stay in the studio browser's IndexedDB; Supabase stores only token hashes, so use the same browser profile to manage previously generated links.
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
 - Event-level transparent PNG/WebP logo watermark: upload to Google Drive, enable/disable, position, opacity, logo width, Original/Compressed download quality and JPEG output controls.
 - Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
