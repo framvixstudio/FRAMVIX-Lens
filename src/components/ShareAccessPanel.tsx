@@ -3,8 +3,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   Check,
   Copy,
+  Download,
   ExternalLink,
   Link2,
+  MessageCircle,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -176,6 +178,33 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     }
   };
 
+  const messageLink = (kind: AccessKind) => {
+    const url = kind === 'client' ? clientUrl : guestUrl;
+    if (!url) return;
+    const message = kind === 'client'
+      ? 'Hello! Your private FRAMVIX Studio photo-selection gallery is ready: ' + url
+      : 'Hello! Open your FRAMVIX Studio event gallery here: ' + url;
+    window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
+  };
+
+  const downloadQr = (kind: AccessKind) => {
+    const svg = document.querySelector('.share-link-card-' + kind + ' .share-link-qr-code svg');
+    if (!(svg instanceof SVGSVGElement)) {
+      setError('The QR code is not ready yet. Try again in a moment.');
+      return;
+    }
+    const svgText = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = 'FRAMVIX-' + kind + '-gallery-QR.svg';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+  };
+
   const renderAccess = (kind: AccessKind) => {
     const isClient = kind === 'client';
     const token = isClient ? event.clientShareToken : event.guestShareToken;
@@ -183,11 +212,12 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     const url = isClient ? clientUrl : guestUrl;
     const secureToken = isClient ? clientTokenIsSecure : guestTokenIsSecure;
     const showToken = Boolean(token) && (!cloudShareAvailable || (secureToken && enabled));
-    const label = isClient ? 'Client gallery' : 'Guest photo discovery';
+    const label = isClient ? 'Photo Selection' : 'All Photos / Guest Gallery';
     const Icon = isClient ? Link2 : Users;
 
     return (
-      <div className="share-access-card">
+      <div className={'share-access-card share-link-card share-link-card-' + kind}>
+        <div className="share-link-main">
         <div className="share-access-head">
           <span className={'share-access-icon ' + (isClient ? 'share-client-icon' : 'share-guest-icon')}><Icon size={18} /></span>
           <div className="share-access-copy">
@@ -229,7 +259,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             <div className="share-access-actions">
               <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} /> {copied === kind ? 'Copied' : 'Copy link'}</button>
               <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR code</button>
-              <button className="btn-outline" disabled title="WhatsApp integration is not connected yet. Copy the link to share it manually."><Smartphone size={13} /> WhatsApp not connected</button>
+              <button className="btn-outline" onClick={() => messageLink(kind)}><MessageCircle size={13} /> Message</button>
               <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'downloads')}>Downloads {(isClient ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
               <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : (cloudShareAvailable ? 'Re-enable' : 'Enable')}</button>
@@ -249,6 +279,15 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
             </button>
           </div>
         )}
+        </div>
+        {showToken ? (
+          <aside className="share-link-qr">
+            <div className="share-link-qr-code"><QRCodeSVG value={url} size={112} level="H" includeMargin /></div>
+            <button className="share-link-qr-download" onClick={() => downloadQr(kind)}><Download size={13} /> Download QR</button>
+          </aside>
+        ) : (
+          <aside className="share-link-qr share-link-qr-empty"><QrCode size={34} /><span>QR appears when link is created</span></aside>
+        )}
       </div>
     );
   };
@@ -256,7 +295,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   return (
     <section className="panel share-access-panel">
       <div className="panel-heading">
-        <div><div className="eyebrow">PRIVATE EVENT SHARING</div><h2>Client Access & Links</h2></div>
+        <div><div className="eyebrow">PRIVATE EVENT SHARING</div><h2>Share Links & QR Code</h2></div>
         <span className="share-panel-icon"><ShieldCheck size={17} /></span>
       </div>
       <div className="share-panel-body">
@@ -266,7 +305,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           <div className="share-local-preview-note"><ShieldCheck size={14} /><span>LOCAL PREVIEW ONLY · These links open only in this browser profile. Do not send to clients yet.</span></div>
         )}
         <div className="share-panel-intro">
-          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client proofing and consent-based guest discovery are connected to the Lens backend. You can optionally password-protect each newly generated link.' : 'Preview the client and guest experience locally.'}</span></div>
+          <div><strong>One event. Two ways to share.</strong><span>{cloudShareAvailable ? 'Copy a secure link, send it through WhatsApp, or download a QR code for your event desk and print materials.' : 'Preview the client and guest experience locally.'}</span></div>
           <div className="share-asset-count">{imageCount} photos in event</div>
         </div>
         {!imageCount && <div className="share-warning">Add photographs before sharing. {cloudShareAvailable ? 'Only cloud-synced private previews can be delivered to client browsers.' : 'These local preview links work only in the browser profile holding this event data.'}</div>}
