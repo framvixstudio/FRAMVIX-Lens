@@ -18,6 +18,7 @@ import {
 import type { GalleryDesign, LensEvent, MediaAsset, WatermarkSettings } from '../lib/types';
 import { DEFAULT_EVENT_SETTINGS, DEFAULT_GALLERY_DESIGN, DEFAULT_WATERMARK_SETTINGS, normalizeGalleryDesign, formatBytes, formatDate } from '../lib/types';
 import DriveMediaImage from '../components/DriveMediaImage';
+import InstagramFollowGate from '../components/InstagramFollowGate';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import './ClientGalleryPage.css';
 import './ClientGalleryCustomization.css';
@@ -134,6 +135,8 @@ type CloudGalleryResponse = {
     venue?: string | null;
     client_name?: string | null;
     welcome_message?: string | null;
+    instagram_follow_required?: boolean;
+    instagram_profile_url?: string | null;
     screenshot_watermark?: boolean;
     client_downloads_enabled?: boolean;
     download_mode?: string;
@@ -180,6 +183,7 @@ function CloudClientGallery({
   const [activePhoto, setActivePhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const [busyPhoto, setBusyPhoto] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
+  const [instagramConfirmed, setInstagramConfirmed] = useState(() => sessionStorage.getItem('framvix-lens:instagram-confirmed:client:' + token) === '1');
   const savedDesign = gallery.event.gallery_design ?? {};
   const design = normalizeGalleryDesign({
     ...savedDesign,
@@ -217,6 +221,16 @@ function CloudClientGallery({
   const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
   const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
+  if (gallery.event.instagram_follow_required && gallery.event.instagram_profile_url && !instagramConfirmed) {
+    return <InstagramFollowGate
+      profileUrl={gallery.event.instagram_profile_url}
+      eventName={gallery.event.title}
+      onContinue={() => {
+        sessionStorage.setItem('framvix-lens:instagram-confirmed:client:' + token, '1');
+        setInstagramConfirmed(true);
+      }}
+    />;
+  }
 
   const updatePhotoAction = async (asset: CloudGalleryResponse['media'][number], action: 'favorite' | 'selection', value: boolean) => {
     if (!supabase) return;
