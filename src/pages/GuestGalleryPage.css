@@ -111,6 +111,7 @@
 .guest-landing-header img{width:148px;max-height:40px;object-fit:contain;filter:brightness(0) invert(1)}
 .guest-landing-header>span{border:1px solid rgba(255,255,255,.38);border-radius:99px;padding:8px 12px;color:rgba(255,255,255,.8);font-size:9px;letter-spacing:.15em}
 .guest-event-landing{position:relative;display:grid;min-height:100svh;place-items:center;overflow:hidden;padding:100px 20px 70px;background:radial-gradient(ellipse at 75% 30%,rgba(191,131,83,.45),transparent 42%),linear-gradient(135deg,#31241e,#100f0e 68%,#231916);background-position:center;background-size:cover;isolation:isolate}
+.guest-landing-photo{position:absolute;z-index:-2;inset:0;overflow:hidden;background:radial-gradient(ellipse at 75% 32%,#71533b,#17120f 72%)}.guest-landing-photo>img,.guest-landing-photo>.drive-media-placeholder{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.92)}
 .guest-landing-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,10,9,.82),rgba(15,12,10,.45)),linear-gradient(0deg,rgba(10,9,8,.55),transparent 60%);backdrop-filter:blur(2px)}
 .guest-landing-content{display:flex;width:min(700px,100%);align-items:center;flex-direction:column;color:#fff8ed;text-align:center}
 .guest-landing-camera{display:grid;width:92px;height:92px;place-items:center;border:1px solid rgba(243,220,188,.65);border-radius:27px;color:#f7e9d3;background:rgba(255,255,255,.08);box-shadow:0 12px 45px rgba(0,0,0,.16)}
