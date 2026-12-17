@@ -130,7 +130,7 @@ declare
   v_revoked_count integer;
 begin
   if p_event_id is null or p_actor_id is null
-     or p_link_kind not in ('client','guest','full-guest','vip') then
+     or p_link_kind is null or p_link_kind not in ('client','guest','full-guest','vip') then
     raise exception 'Invalid gallery access request' using errcode = '22023';
   end if;
 
@@ -368,7 +368,15 @@ begin
       'welcome_message', v_welcome_message,
       'screenshot_watermark', v_screenshot_watermark,
       'guest_downloads_enabled', v_guest_downloads_enabled and v_download_mode = 'free',
-      'cover_media_id', (select e.cover_media_id from public.events e where e.id = v_event_id)
+      'cover_media_id', coalesce(
+        (select e.cover_media_id from public.events e where e.id = v_event_id),
+        (select m.id from public.media_assets m
+          where m.owner_id = v_owner_id and m.event_id = v_event_id
+            and m.media_type = 'photo' and m.storage_provider = 'google_drive'
+            and m.is_hidden = false and m.drive_file_id is not null
+          order by m.sort_order asc, m.uploaded_at asc
+          limit 1)
+      )
     ),
     'permissions', pg_catalog.jsonb_build_object(
       'download_allowed', v_guest_downloads_enabled and v_download_mode = 'free',
