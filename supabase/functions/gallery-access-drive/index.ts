@@ -318,11 +318,19 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   const passwordProtected = typeof body.password === 'string' && body.password.length > 0;
   if (passwordProtected) {
     if (!isUuid(data)) {
-      await admin.rpc('lens_revoke_gallery_access_tokens', {
-        p_event_id: body.event_id,
-        p_access_type: body.access_type,
-        p_actor_id: actorId,
-      });
+      if (linkKind) {
+        await admin.rpc('lens_revoke_gallery_access_link', {
+          p_event_id: body.event_id,
+          p_link_kind: linkKind,
+          p_actor_id: actorId,
+        });
+      } else {
+        await admin.rpc('lens_revoke_gallery_access_tokens', {
+          p_event_id: body.event_id,
+          p_access_type: legacyAccessType,
+          p_actor_id: actorId,
+        });
+      }
       return jsonResponse({ error: 'The secure gallery token could not be prepared.' }, 500);
     }
     const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -335,11 +343,19 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
       p_password_iterations: GALLERY_PASSWORD_ITERATIONS,
     });
     if (passwordError) {
-      await admin.rpc('lens_revoke_gallery_access_tokens', {
-        p_event_id: body.event_id,
-        p_access_type: body.access_type,
-        p_actor_id: actorId,
-      });
+      if (linkKind) {
+        await admin.rpc('lens_revoke_gallery_access_link', {
+          p_event_id: body.event_id,
+          p_link_kind: linkKind,
+          p_actor_id: actorId,
+        });
+      } else {
+        await admin.rpc('lens_revoke_gallery_access_tokens', {
+          p_event_id: body.event_id,
+          p_access_type: legacyAccessType,
+          p_actor_id: actorId,
+        });
+      }
       console.error('gallery password setup failed:', passwordError.code ?? 'unknown');
       return jsonResponse({ error: 'Could not protect this gallery link. No new link was returned.' }, 500);
     }
@@ -348,7 +364,8 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   return jsonResponse({
     token,
     token_id: data,
-    access_type: body.access_type,
+    access_type: linkKind === 'client' ? 'client' : linkKind === 'vip' ? 'individual' : 'guest',
+    link_kind: linkKind ?? legacyAccessType,
     expires_at: expiresAt,
     password_protected: passwordProtected,
     rotated: true,
@@ -359,12 +376,13 @@ async function handleRevoke(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to revoke gallery links.' }, 401);
   const actorId = getActorId(ctx);
   if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
-  if (!isUuid(body.event_id) || !isAccessType(body.access_type)) {
-    return jsonResponse({ error: 'Provide a valid event_id and access_type.' }, 400);
+  const linkKind = isGalleryLinkKind(body.link_kind) ? body.link_kind : null;
+  const legacyAccessType = isAccessType(body.access_type) ? body.access_type : null;
+  if (!isUuid(body.event_id) || (!linkKind && !legacyAccessType)) {
+    return jsonResponse({ error: 'Provide a valid event_id and gallery link type.' }, 400);
   }
 
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
-  const linkKind = isGalleryLinkKind(body.link_kind) ? body.link_kind : null;
   if (linkKind) {
     const { data, error } = await admin.rpc('lens_revoke_gallery_access_link', {
       p_event_id: body.event_id,
