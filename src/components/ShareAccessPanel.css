@@ -144,3 +144,24 @@
  .share-access-panel .share-link-card{grid-template-columns:1fr}
  .share-link-qr{border-top:1px dashed rgba(111,91,72,.2);border-left:0;padding:12px 0 0}
 }
+
+
+.share-access-panel .share-access-grid-four{display:flex;flex-direction:column;gap:14px}
+.share-access-panel .share-link-card-full-guest{border-left:4px solid #b18a4e!important}
+.share-access-panel .share-link-card-vip{border-left:4px solid #8f6a3b!important}
+.share-access-panel .share-link-card-guest{border-left:4px solid #12815c!important}
+.share-access-panel .share-link-card-client{border-left:4px solid #7048cc!important}
+.share-access-panel .share-link-card .share-access-detail{display:block;margin-top:3px;color:#8c8176;font-size:9px;line-height:1.5}
+.share-access-panel .share-link-main .share-access-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.share-access-panel .share-link-main .share-access-actions button{min-height:35px;border-radius:10px;padding-inline:10px;font-size:9px}
+.share-access-panel .share-password-controls>input[type="datetime-local"]{width:100%;min-height:38px;border:1px solid rgba(111,91,72,.2);border-radius:9px;padding:0 10px;color:#40362d;background:#fff;font-size:11px}
+.share-access-panel .share-expiry-toggle{margin-top:8px}
+.share-access-panel .share-link-card .share-link-qr{align-self:stretch}
+@media(max-width:680px){
+ .share-access-panel .share-link-card{grid-template-columns:minmax(0,1fr) 105px;gap:8px;padding:12px;border-radius:14px}
+ .share-access-panel .share-link-main .share-access-actions button{min-height:32px;padding-inline:7px;font-size:8px}
+}
+@media(max-width:360px){
+ .share-access-panel .share-link-card{grid-template-columns:1fr}
+ .share-access-panel .share-link-card .share-link-qr{border-top:1px dashed rgba(111,91,72,.2);border-left:0;padding:12px 0 0}
+}
