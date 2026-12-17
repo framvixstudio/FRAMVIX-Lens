@@ -60,6 +60,8 @@ type GuestMedia = {
 type GuestResponse = {
   event: GuestEvent;
   access_type: 'guest' | 'individual';
+  link_kind?: 'guest' | 'client' | 'full-guest' | 'vip';
+  guest_name?: string | null;
   permissions?: {
     download_allowed?: boolean;
     screenshot_allowed?: boolean;
@@ -325,7 +327,7 @@ export default function GuestGalleryPage(props: Props) {
           setError(String(data.error || 'Enter the password shared by the studio.'));
           return;
         }
-        if (resolveError || !data?.event || data.access_type !== 'guest') {
+        if (resolveError || !data?.event || !['guest', 'individual'].includes(data.access_type)) {
           throw new Error(data?.error || 'This event guest link is unavailable.');
         }
         if (!active) return;
@@ -337,8 +339,16 @@ export default function GuestGalleryPage(props: Props) {
         setPasswordRequired(false);
         setError('');
         setEventTokenResponse(data as GuestResponse);
+        if (data.access_type === 'individual') {
+          // Direct VIP links are already scoped to an all-photo guest record and need no registration step.
+          setIndividualToken(token);
+          setGuestAccess(data as GuestResponse);
+          setSessionId(getSessionId(token));
+          setGuestName(typeof data.guest_name === 'string' && data.guest_name.trim() ? data.guest_name : (data.link_kind === 'vip' ? 'VIP Guest' : 'Guest'));
+          setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + token) === '1');
+        }
         const savedToken = sessionStorage.getItem('framvix-lens:individual-token:' + token) ?? '';
-        if (savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
+        if (data.access_type === 'guest' && savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
           const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access-drive', {
             body: { action: 'resolve', token: savedToken, ...(verifiedPasswordSession ? { password_session: verifiedPasswordSession } : {}) },
           });
@@ -589,6 +599,7 @@ export default function GuestGalleryPage(props: Props) {
           <span>PRIVATE EVENT GALLERY</span>
         </header>
         <main className="guest-event-landing" style={landingImage ? { backgroundImage: 'url(' + landingImage + ')' } : undefined}>
+          {event.cover_media_id && <div className="guest-landing-photo"><DriveMediaImage token={token} mediaAssetId={event.cover_media_id} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" /></div>}
           <div className="guest-landing-shade" />
           <div className="guest-landing-content">
             <div className="guest-landing-camera"><Camera size={52} strokeWidth={1.5} /></div>
