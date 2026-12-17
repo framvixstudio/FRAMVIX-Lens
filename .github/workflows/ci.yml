@@ -64,6 +64,9 @@ jobs:
       - name: Typecheck Google Drive OAuth callback
         run: deno check --config supabase/functions/drive-connect/deno.json supabase/functions/drive-connect/index.ts
 
+      - name: Test Google Drive OAuth redirect origins
+        run: deno test --config supabase/functions/drive-connect/deno.json supabase/functions/drive-connect/helpers.test.ts
+
       - name: Test gallery access helpers
         run: deno test --config supabase/functions/gallery-access/deno.json supabase/functions/gallery-access/helpers.test.ts
 
