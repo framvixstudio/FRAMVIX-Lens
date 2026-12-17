@@ -505,7 +505,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
       client_favorited: favoriteIds.has(row.id),
     }));
 
-    if (access.access_type === 'client') {
+    if (access.access_type === 'client' || (access.access_type === 'individual' && permissions.all_photos_allowed === true && permissions.access_mode === 'all-photos')) {
       const { data: folderRows, error: folderError } = await admin
         .from('event_folders')
         .select('id,name,color,sort_order')
