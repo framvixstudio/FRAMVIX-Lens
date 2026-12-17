@@ -410,16 +410,16 @@ declare
   v_client_downloads_enabled boolean;
   v_guest_downloads_enabled boolean;
   v_screenshot_watermark boolean;
+  v_download_mode text;
   v_guest_download_allowed boolean := false;
   v_guest_screenshot_allowed boolean := false;
   v_guest_all_photos_allowed boolean := false;
-  v_guest_access_mode text := 'selfie-only';
 begin
   if p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$' then
     return null;
   end if;
   select t.id,t.owner_id,t.event_id,t.access_type,t.guest_access_id,t.link_kind,t.guest_access_mode,
-    e.client_downloads_enabled,e.guest_downloads_enabled,e.screenshot_watermark,
+    e.client_downloads_enabled,e.guest_downloads_enabled,e.screenshot_watermark,e.download_mode,
     pg_catalog.jsonb_build_object(
       'id',e.id,'slug',e.slug,'title',e.title,'event_type',e.event_type,
       'event_date',e.event_date,'venue',e.venue,'client_name',e.client_name,
@@ -447,7 +447,7 @@ begin
       'instagram_profile_url',nullif(e.custom_settings->>'instagramProfileUrl','')
     )
   into v_token_id,v_owner_id,v_event_id,v_access_type,v_guest_access_id,v_link_kind,v_guest_access_mode,
-    v_client_downloads_enabled,v_guest_downloads_enabled,v_screenshot_watermark,v_event
+    v_client_downloads_enabled,v_guest_downloads_enabled,v_screenshot_watermark,v_download_mode,v_event
   from private.gallery_access_tokens t
   join public.events e on e.id=t.event_id and e.owner_id=t.owner_id
   where t.token_hash=p_token_hash and t.revoked_at is null
