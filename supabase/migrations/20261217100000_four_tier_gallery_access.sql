@@ -24,7 +24,7 @@ declare
   v_guest_access_mode text;
 begin
   if p_event_id is null or p_actor_id is null
-     or p_link_kind not in ('client','guest','full-guest','vip')
+     or p_link_kind is null or p_link_kind not in ('client','guest','full-guest','vip')
      or p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$'
      or (p_expires_at is not null and p_expires_at <= pg_catalog.clock_timestamp())
      or (p_label is not null and pg_catalog.length(pg_catalog.btrim(p_label)) > 120) then
@@ -59,7 +59,7 @@ begin
      and (t.link_kind=p_link_kind or t.parent_token_id in (
        select root.id from private.gallery_access_tokens root
        where root.event_id=p_event_id and root.link_kind=p_link_kind
-     ));
+     ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind));
 
   if p_link_kind='vip' then
     insert into public.event_guest_access(
@@ -128,7 +128,7 @@ begin
      and (t.link_kind=p_link_kind or t.parent_token_id in (
        select root.id from private.gallery_access_tokens root
        where root.event_id=p_event_id and root.link_kind=p_link_kind
-     ));
+     ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind));
   get diagnostics v_revoked_count = row_count;
   return v_revoked_count;
 end;
