@@ -173,6 +173,7 @@ set search_path = pg_catalog
 as $function$
 declare
   v_event_token_id uuid;
+  v_parent_expires_at timestamptz;
   v_owner_id uuid;
   v_event_id uuid;
   v_link_kind text;
@@ -212,6 +213,7 @@ begin
     t.event_id,
     t.link_kind,
     t.guest_access_mode,
+    t.expires_at,
     e.title,
     e.slug,
     e.event_date,
@@ -231,6 +233,7 @@ begin
     v_event_id,
     v_link_kind,
     v_guest_access_mode,
+    v_parent_expires_at,
     v_event_title,
     v_event_slug,
     v_event_date,
@@ -330,7 +333,10 @@ begin
     p_individual_token_hash,
     v_owner_id,
     'Guest access · ' || coalesce(v_guest_name, 'Guest'),
-    pg_catalog.clock_timestamp() + interval '90 days'
+    least(
+      pg_catalog.clock_timestamp() + interval '90 days',
+      coalesce(v_parent_expires_at, pg_catalog.clock_timestamp() + interval '90 days')
+    )
   )
   returning id into v_individual_token_id;
 
