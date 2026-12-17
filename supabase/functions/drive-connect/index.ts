@@ -1,4 +1,5 @@
 import { withSupabase } from '@supabase/server';
+import { createGoogleRedirectUri } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -41,16 +42,6 @@ function randomState() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
-function redirectUri() {
-  const configured = env('GOOGLE_REDIRECT_URI');
-  if (!configured) throw new Error('GOOGLE_REDIRECT_URI must point to the signed-in Lens app callback route.');
-  const url = new URL(configured);
-  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost');
-  if (!secure || url.pathname !== '/drive/callback' || url.search || url.hash) {
-    throw new Error('GOOGLE_REDIRECT_URI must be an HTTPS app URL ending exactly in /drive/callback (localhost is allowed for development).');
-  }
-  return url.toString();
-}
 function getGoogleCredentials() {
   const clientId = env('GOOGLE_CLIENT_ID');
   const clientSecret = env('GOOGLE_CLIENT_SECRET');
@@ -75,7 +66,7 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
     let callback: string;
     let credentials: ReturnType<typeof getGoogleCredentials>;
     try {
-      callback = redirectUri();
+      callback = createGoogleRedirectUri(req.headers.get('origin'), env('GOOGLE_ALLOWED_REDIRECT_ORIGINS'));
       credentials = getGoogleCredentials();
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Google OAuth is not configured.' }, 503);
@@ -122,7 +113,7 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
     let callback: string;
     let credentials: ReturnType<typeof getGoogleCredentials>;
     try {
-      callback = redirectUri();
+      callback = createGoogleRedirectUri(req.headers.get('origin'), env('GOOGLE_ALLOWED_REDIRECT_ORIGINS'));
       credentials = getGoogleCredentials();
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Google OAuth is not configured.' }, 503);
