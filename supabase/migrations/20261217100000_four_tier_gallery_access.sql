@@ -80,6 +80,16 @@ begin
        where root.event_id=p_event_id and root.link_kind=p_link_kind
      ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind));
 
+  update public.event_guest_access g
+     set blocked=true
+   where g.owner_id=v_owner_id and g.event_id=p_event_id
+     and exists (
+       select 1 from private.gallery_access_tokens t
+       where t.owner_id=g.owner_id and t.event_id=g.event_id
+         and t.guest_access_id=g.id and t.link_kind=p_link_kind
+         and t.revoked_at is not null
+     );
+
   if p_link_kind='vip' then
     insert into public.event_guest_access(
       owner_id,event_id,guest_name,role,admin_access,screenshot_allowed,
