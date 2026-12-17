@@ -149,7 +149,7 @@
 .guest-dashboard-welcome .eyebrow{color:#8f7a62;font-size:10px;letter-spacing:.18em}
 .guest-dashboard-welcome h1{margin:5px 0 4px;color:#211c18;font-size:clamp(28px,5vw,38px);font-weight:850}
 .guest-event-name{display:flex;align-items:center;gap:8px;color:#a57a2e;font-size:14px;font-weight:750}
-.guest-dashboard-stats{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:20px 0 27px;border:1px solid rgba(147,119,83,.1);border-radius:17px;padding:17px 12px;background:rgba(255,255,255,.75);box-shadow:0 10px 28px rgba(74,53,29,.06)}
+ .guest-dashboard-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:20px 0 27px;border:1px solid rgba(147,119,83,.1);border-radius:17px;padding:17px 12px;background:rgba(255,255,255,.75);box-shadow:0 10px 28px rgba(74,53,29,.06)}
 .guest-dashboard-stats>div{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;text-align:center}
 .guest-dashboard-stats>div+div{border-left:1px solid rgba(134,111,84,.14)}
 .guest-dashboard-stats strong{color:#28231e;font-size:clamp(23px,5vw,30px);font-variant-numeric:tabular-nums}
@@ -236,8 +236,8 @@
  .guest-landing-content>small{margin-top:60px}
 }
 @media(max-width:380px){
- .guest-dashboard-stats{padding:14px 6px}
- .guest-dashboard-stats span{font-size:10px}
+ .guest-dashboard-stats{grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px}
+ .guest-dashboard-stats span{font-size:9px}
  .guest-photo-actions button{width:26px;height:26px}
  .guest-photo-actions button svg{width:14px;height:14px}
  .guest-photo-actions{gap:4px;padding:4px}
