@@ -169,7 +169,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     return json({ error: 'Unsupported Drive media action.' }, 400);
   }
 
-  const variant = body.variant === 'thumbnail' || body.variant === 'download' || body.variant === 'watermark' ? body.variant : 'preview';
+  const variant = body.variant === 'thumbnail' || body.variant === 'original' || body.variant === 'download' || body.variant === 'watermark' ? body.variant : 'preview';
   const admin = ctx.supabaseAdmin as AdminClient;
   let ownerId = '';
   let eventId = '';
@@ -261,6 +261,10 @@ async function mediaHandler(req: Request, ctx: Context) {
     ownerId = body.owner_id;
     eventId = body.event_id;
     studioRequest = true;
+  }
+
+  if (variant === 'original' && !studioRequest) {
+    return json({ error: 'Full-resolution originals are available only inside the signed-in studio workspace.' }, 403);
   }
 
   const isLogo = logoRequested;
