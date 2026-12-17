@@ -71,7 +71,7 @@ VITE_GOOGLE_API_KEY=<restricted Google Picker API key>
 VITE_GOOGLE_APP_ID=<numeric Google Cloud project number>
 ```
 
-Every `VITE_*` value is delivered to the browser bundle. Only use the Supabase publishable key and public Google browser identifiers here. **Never** add a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token to Cloudflare build variables. Keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` as server-side Supabase Edge Function secrets, as described in [Google Drive setup](docs/GOOGLE-DRIVE.md).
+Every `VITE_*` value is delivered to the browser bundle. Only use the Supabase publishable key and public Google browser identifiers here. **Never** add a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token to Cloudflare build variables. Keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` as server-side Supabase Edge Function secrets, as described in [Google Drive setup](docs/GOOGLE-DRIVE.md).
 
 ### Custom domain
 
