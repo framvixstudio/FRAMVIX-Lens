@@ -147,6 +147,8 @@ The server stores the refresh token encrypted in Supabase Vault. The browser nev
 
 The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page.
 
+**Share-token storage note:** The raw Client, Guest, Full Guest and VIP bearer URLs are retained in the studio browser's IndexedDB only; Supabase stores only token hashes. Keep and use the same studio browser profile for link management. When moving to another workstation/browser profile, generate a fresh link there rather than expecting the raw URL to sync from the cloud.
+
 ## 7. Verify watermark and quality controls
 
 Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent background.
