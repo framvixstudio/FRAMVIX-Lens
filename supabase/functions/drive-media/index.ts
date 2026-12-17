@@ -1,5 +1,5 @@
 import { withSupabase } from '@supabase/server';
-import { canServeDriveOriginal, parseDriveMediaVariant } from './helpers.ts';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, parseDriveMediaVariant } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -347,7 +347,14 @@ async function mediaHandler(req: Request, ctx: Context) {
     // When a public download has watermarking enabled, never return the unwatermarked Drive original.
     // Use Drive's private thumbnail rendition as the source for the browser-side watermarked delivery.
     const upstreamVariant = publicWatermarkedDownload ? 'preview' : variant;
-    const allowOriginalFallback = studioRequest ||
+    const authorizedHeroCoverFallback = canFallbackToOriginalForGalleryCover(
+      variant,
+      access?.access_type,
+      body.media_asset_id,
+      access?.event?.cover_media_id,
+      access?.permissions?.all_photos_allowed === true,
+    );
+    const allowOriginalFallback = studioRequest || authorizedHeroCoverFallback ||
       (variant === 'download' && !publicWatermarkedDownload) || variant === 'watermark';
     const upstream = await driveFetch(fileId, accessToken, upstreamVariant, isVideo, req.signal, allowOriginalFallback);
     if (!upstream.ok || !upstream.body) {
