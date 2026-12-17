@@ -400,11 +400,22 @@ export default function GuestGalleryPage(props: Props) {
       if (registerError || !data?.token || !data?.event) {
         throw new Error(data?.error || registerError?.message || 'Could not register for this event.');
       }
+      const { data: resolvedGuest, error: resolveGuestError } = await supabase.functions.invoke('gallery-access-drive', {
+        body: {
+          action: 'resolve',
+          token: data.token,
+          ...(passwordSession ? { password_session: passwordSession } : {}),
+        },
+      });
+      if (resolveGuestError || resolvedGuest?.access_type !== 'individual' || resolvedGuest?.event?.id !== eventTokenResponse.event.id) {
+        throw new Error(resolvedGuest?.error || resolveGuestError?.message || 'Your guest registration succeeded, but the gallery could not be opened. Reopen this link and try again.');
+      }
       sessionStorage.setItem('framvix-lens:individual-token:' + token, data.token);
       setIndividualToken(data.token);
       const registeredResponse: GuestResponse = {
-        ...(data as GuestResponse),
-        event: { ...eventTokenResponse.event, ...(data.event as GuestEvent) },
+        ...(resolvedGuest as GuestResponse),
+        guest_name: guestName.trim() || (resolvedGuest.guest_name as string | undefined) || 'Guest',
+        event: { ...eventTokenResponse.event, ...(resolvedGuest.event as GuestEvent) },
       };
       setGuestAccess(registeredResponse);
       setSessionId(getSessionId(token));
