@@ -611,7 +611,9 @@ export default function EventStudioWorkspace({
             </div>
             <div className="event-toggle-grid">
               <EventToggle icon={CheckCircle2} title="Lock final selections" description="Prevent further client changes until the studio reopens selections." value={settings.selectionPhase === 'locked'} onChange={(value) => updateSelectionPhase(value ? 'locked' : 'final')} tone="violet" />
-              <EventToggle icon={CalendarDays} title="Instagram follow gate" description="Placeholder setting: follow verification needs a separate platform integration." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
+              <EventToggle icon={CalendarDays} title="Instagram follow step" description="Ask guests to open the studio Instagram profile before entering this gallery." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
+              <EventField label="Instagram profile URL" type="url" value={settings.instagramProfileUrl ?? "https://www.instagram.com/framvix_studio/"} onChange={(value) => updateSettings({ instagramProfileUrl: value.trim() }, "Instagram profile URL updated")} placeholder="https://www.instagram.com/your-account/" />
+              <div className="event-inline-note"><Info size={14} /> Instagram does not provide this gallery with a reliable follow-status check. Guests confirm after opening the profile; the app will not show a fake verification result.</div>
             </div>
             <div className="event-inline-note"><CircleAlert size={14} /> Auto archive moves an event out of active galleries; it never permanently deletes originals.</div>
           </div>
