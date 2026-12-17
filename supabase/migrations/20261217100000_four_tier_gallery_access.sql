@@ -1,3 +1,22 @@
+alter table private.gallery_access_tokens
+  add column if not exists link_kind text not null default 'guest',
+  add column if not exists guest_access_mode text not null default 'selfie-only',
+  add column if not exists parent_token_id uuid references private.gallery_access_tokens(id) on delete cascade;
+
+update private.gallery_access_tokens
+   set link_kind = case when access_type='client' then 'client' else 'guest' end
+ where link_kind='guest' and access_type='client';
+
+alter table private.gallery_access_tokens drop constraint if exists gallery_access_tokens_link_kind_check;
+alter table private.gallery_access_tokens add constraint gallery_access_tokens_link_kind_check
+  check (link_kind in ('client','guest','full-guest','vip'));
+alter table private.gallery_access_tokens drop constraint if exists gallery_access_tokens_guest_access_mode_check;
+alter table private.gallery_access_tokens add constraint gallery_access_tokens_guest_access_mode_check
+  check (guest_access_mode in ('selfie-only','all-photos','selected-folders'));
+
+create index if not exists gallery_access_tokens_parent_idx
+  on private.gallery_access_tokens(parent_token_id) where parent_token_id is not null;
+
 create or replace function public.lens_create_gallery_access_link(
   p_event_id uuid,
   p_link_kind text,
@@ -133,25 +152,6 @@ begin
   return v_revoked_count;
 end;
 $function$;
-
-alter table private.gallery_access_tokens
-  add column if not exists link_kind text not null default 'guest',
-  add column if not exists guest_access_mode text not null default 'selfie-only',
-  add column if not exists parent_token_id uuid references private.gallery_access_tokens(id) on delete cascade;
-
-update private.gallery_access_tokens
-   set link_kind = case when access_type='client' then 'client' else 'guest' end
- where link_kind='guest' and access_type='client';
-
-alter table private.gallery_access_tokens drop constraint if exists gallery_access_tokens_link_kind_check;
-alter table private.gallery_access_tokens add constraint gallery_access_tokens_link_kind_check
-  check (link_kind in ('client','guest','full-guest','vip'));
-alter table private.gallery_access_tokens drop constraint if exists gallery_access_tokens_guest_access_mode_check;
-alter table private.gallery_access_tokens add constraint gallery_access_tokens_guest_access_mode_check
-  check (guest_access_mode in ('selfie-only','all-photos','selected-folders'));
-
-create index if not exists gallery_access_tokens_parent_idx
-  on private.gallery_access_tokens(parent_token_id) where parent_token_id is not null;
 
 revoke all on function public.lens_create_gallery_access_link(uuid,text,text,uuid,text,timestamptz) from public,anon,authenticated;
 revoke all on function public.lens_revoke_gallery_access_link(uuid,text,uuid) from public,anon,authenticated;
