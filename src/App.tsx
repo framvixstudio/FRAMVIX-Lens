@@ -165,19 +165,21 @@ function Workspace() {
         const localEvent = localById.get(cloudEvent.id);
         if (!localEvent) return cloudEvent;
         localById.delete(cloudEvent.id);
+
+        const localUpdatedAt = Date.parse(localEvent.updatedAt || '');
+        const cloudUpdatedAt = Date.parse(cloudEvent.updatedAt || '');
+        const localIsNewer = Number.isFinite(localUpdatedAt) && localUpdatedAt > (Number.isFinite(cloudUpdatedAt) ? cloudUpdatedAt : 0);
+        const latestEvent = localIsNewer
+          ? { ...cloudEvent, ...localEvent }
+          : { ...localEvent, ...cloudEvent };
+
+        // Raw bearer tokens are intentionally browser-local and never stored in cloud rows.
+        // For cloud-backed fields, keep whichever full event snapshot was updated last;
+        // this prevents a failed offline/cloud save from being overwritten by stale data.
         return {
-          ...localEvent,
-          ...cloudEvent,
-          // Raw bearer tokens stay in this studio browser. Enablement flags come from
-          // the cloud event row so pause/revoke changes stay consistent across devices.
+          ...latestEvent,
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
-          clientShareEnabled: cloudEvent.clientShareEnabled,
-          guestShareEnabled: cloudEvent.guestShareEnabled,
-          coverMediaId: localEvent.coverMediaId,
-          watermark: cloudEvent.watermark ?? localEvent.watermark,
-          driveFolder: cloudEvent.driveFolder ?? localEvent.driveFolder,
-          driveDestination: cloudEvent.driveDestination ?? localEvent.driveDestination,
         };
       });
       const localMediaById = new Map(local.media.map((asset) => [asset.id, asset]));
