@@ -223,7 +223,7 @@ function CloudClientGallery({
   const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
   if (gallery.event.instagram_follow_required && !instagramConfirmed) {
     return <InstagramFollowGate
-      profileUrl={gallery.event.instagram_profile_url}
+      profileUrl={gallery.event.instagram_profile_url ?? ''}
       eventName={gallery.event.title}
       onContinue={() => {
         sessionStorage.setItem('framvix-lens:instagram-confirmed:client:' + token, '1');
