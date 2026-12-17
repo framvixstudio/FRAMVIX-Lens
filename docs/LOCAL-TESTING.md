@@ -81,7 +81,7 @@ Now create \`supabase/.env.drive.local\` (never commit it) with the Google serve
 \`\`\`dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
+GOOGLE_ALLOWED_REDIRECT_ORIGINS=http://localhost:5173
 \`\`\`
 
 Register the exact redirect URI above in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add \`http://localhost:5173\` under Authorized JavaScript origins.
@@ -102,7 +102,7 @@ VITE_GOOGLE_API_KEY=your-restricted-google-api-key
 VITE_GOOGLE_APP_ID=123456789012
 \`\`\`
 
-The local frontend will call the local Supabase Edge Functions at the local project URL. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
+The local frontend will call the local Supabase Edge Functions at the local project URL. The OAuth callback origin is derived from the browser request and restricted to the local allowlist. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
 
 **Alternative: hosted Supabase.** To test against the hosted FRAMVIX Lens project, you must intentionally apply the three migrations and deploy the three additive functions to that project first, then set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
 
