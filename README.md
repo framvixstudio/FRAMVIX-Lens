@@ -77,11 +77,19 @@ Every `VITE_*` value is delivered to the browser bundle. Only use the Supabase p
 
 Use `lens.framvix.in` as the Lens app hostname and keep the apex `framvix.in` available for the public FRAMVIX website.
 
-After the first successful Pages deployment:
+You can attach `lens.framvix.in` without deploying the main `framvix.in` website and without moving the apex domain to Cloudflare. A subdomain can use an external DNS provider.
 
-1. Open the Pages project → **Custom domains** → **Set up a domain**.
-2. Add `lens.framvix.in` and complete the DNS activation shown by Cloudflare.
-3. If DNS is managed by Cloudflare, approve the CNAME record it proposes. If DNS is managed elsewhere, create the CNAME for `lens` pointing to the Pages project's `<project>.pages.dev` hostname, after associating the custom domain in the Pages dashboard.
+1. In the Lens Pages project, open **Custom domains** → **Set up a domain** and add `lens.framvix.in`.
+2. If `framvix.in` DNS is managed outside Cloudflare, add this record at the current DNS provider:
+
+   | Type | Name | Target |
+   | --- | --- | --- |
+   | CNAME | `lens` | `<your-pages-project>.pages.dev` |
+
+3. If DNS is already managed in the same Cloudflare zone as the Pages project, complete the DNS activation in the Cloudflare dashboard instead.
+4. Leave the apex `@` and any existing `www` records unchanged.
+
+The exact `pages.dev` target is shown in the Pages project overview. Add the custom domain in Pages before adding only the DNS CNAME; the hostname will not serve the app until a production deployment exists.3. If DNS is managed by Cloudflare, approve the CNAME record it proposes. If DNS is managed elsewhere, create the CNAME for `lens` pointing to the Pages project's `<project>.pages.dev` hostname, after associating the custom domain in the Pages dashboard.
 
 Do not point the root `framvix.in` record at the Lens app. For an apex domain, Cloudflare requires the domain's zone and nameservers to be configured on Cloudflare; the Lens subdomain avoids taking over the portfolio hostname.
 
