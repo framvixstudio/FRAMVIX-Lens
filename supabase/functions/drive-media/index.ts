@@ -210,7 +210,15 @@ async function mediaHandler(req: Request, ctx: Context) {
     eventId = access.event_id;
     const permissions = access.permissions ?? {};
     if (access.access_type === 'guest') {
-      return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
+      // Before registration, a guest event link may fetch only the studio-selected cover thumbnail.
+      const coverId = typeof access.event?.cover_media_id === 'string' ? access.event.cover_media_id : '';
+      const isSelectedCover = variant === 'thumbnail' &&
+        isUuid(body.media_asset_id) &&
+        coverId.length > 0 &&
+        body.media_asset_id === coverId;
+      if (!isSelectedCover) {
+        return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
+      }
     }
     if (access.access_type === 'individual') {
       if (permissions.access_mode === 'selected-folders') {
