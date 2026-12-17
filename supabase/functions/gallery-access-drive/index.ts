@@ -3,6 +3,7 @@ import {
   generateGalleryToken,
   hashGalleryToken,
   isGalleryToken,
+  isGalleryLinkKind,
   isUuid,
 } from './helpers.ts';
 
@@ -21,7 +22,6 @@ const corsHeaders = {
 };
 
 type AccessType = 'client' | 'guest';
-type GalleryLinkKind = 'client' | 'guest' | 'full-guest' | 'vip';
 
 type RequestBody = {
   action?: unknown;
@@ -117,10 +117,6 @@ function jsonResponse(payload: unknown, status = 200): Response {
 
 function isAccessType(value: unknown): value is AccessType {
   return value === 'client' || value === 'guest';
-}
-
-function isGalleryLinkKind(value: unknown): value is GalleryLinkKind {
-  return value === 'client' || value === 'guest' || value === 'full-guest' || value === 'vip';
 }
 
 function getActorId(ctx: Pick<EdgeContext, 'userClaims' | 'jwtClaims'>): string | null {
