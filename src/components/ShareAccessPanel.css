@@ -111,3 +111,36 @@
   border-radius: 99px;
   padding: 0 20px;
 }
+
+
+.share-access-panel .share-access-grid{display:flex;flex-direction:column;gap:14px}
+.share-access-panel .share-link-card{display:grid;grid-template-columns:minmax(0,1fr) 148px;gap:14px;align-items:stretch;border:1px solid rgba(118,94,72,.16);border-radius:18px;padding:16px;background:#fffdfa;box-shadow:0 8px 22px rgba(52,39,27,.045)}
+.share-link-card-client{border-left:4px solid #7048cc!important}
+.share-link-card-guest{border-left:4px solid #12815c!important}
+.share-link-main{min-width:0}
+.share-link-main .share-access-head{margin-bottom:12px}
+.share-link-main .share-access-copy strong{color:#28233b;font-size:14px}
+.share-link-main .share-access-copy small{max-width:520px;font-size:10px;line-height:1.5}
+.share-link-main .share-url-row{margin-top:10px}
+.share-link-main .share-access-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.share-link-main .share-access-actions button{min-height:37px;border-radius:10px;padding-inline:11px;font-size:10px}
+.share-link-qr{display:flex;min-width:0;align-items:center;justify-content:center;flex-direction:column;gap:9px;border-left:1px dashed rgba(111,91,72,.2);padding-left:12px}
+.share-link-qr-code{display:grid;width:120px;min-height:120px;place-items:center;border:1px solid rgba(95,77,59,.1);border-radius:12px;padding:4px;background:#fff}
+.share-link-qr-code svg{display:block;width:100%;height:auto}
+.share-link-qr-download{display:inline-flex;min-height:34px;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(111,91,72,.22);border-radius:10px;padding:0 10px;color:#40362d;background:#fff;font-size:10px;font-weight:750;cursor:pointer}
+.share-link-qr-empty{color:#9a8d80;font-size:9px;text-align:center}
+.share-link-qr-empty svg{opacity:.55}
+.share-panel-intro{margin-bottom:14px}
+@media(max-width:680px){
+ .share-access-panel .share-link-card{grid-template-columns:minmax(0,1fr) 105px;gap:8px;padding:12px;border-radius:14px}
+ .share-link-qr{padding-left:7px}
+ .share-link-qr-code{width:90px;min-height:90px;padding:3px}
+ .share-link-main .share-access-copy strong{font-size:12px}
+ .share-link-main .share-access-copy small{font-size:9px}
+ .share-link-main .share-access-actions button{min-height:34px;padding-inline:8px;font-size:9px}
+ .share-link-qr-download{min-height:30px;padding-inline:6px;font-size:8px}
+}
+@media(max-width:360px){
+ .share-access-panel .share-link-card{grid-template-columns:1fr}
+ .share-link-qr{border-top:1px dashed rgba(111,91,72,.2);border-left:0;padding:12px 0 0}
+}
