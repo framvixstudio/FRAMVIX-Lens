@@ -21,11 +21,13 @@ const corsHeaders = {
 };
 
 type AccessType = 'client' | 'guest';
+type GalleryLinkKind = 'client' | 'guest' | 'full-guest' | 'vip';
 
 type RequestBody = {
   action?: unknown;
   event_id?: unknown;
   access_type?: unknown;
+  link_kind?: unknown;
   token?: unknown;
   password?: unknown;
   password_session?: unknown;
@@ -115,6 +117,10 @@ function jsonResponse(payload: unknown, status = 200): Response {
 
 function isAccessType(value: unknown): value is AccessType {
   return value === 'client' || value === 'guest';
+}
+
+function isGalleryLinkKind(value: unknown): value is GalleryLinkKind {
+  return value === 'client' || value === 'guest' || value === 'full-guest' || value === 'vip';
 }
 
 function getActorId(ctx: Pick<EdgeContext, 'userClaims' | 'jwtClaims'>): string | null {
@@ -258,8 +264,10 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to create gallery links.' }, 401);
   const actorId = getActorId(ctx);
   if (!actorId) return jsonResponse({ error: 'The signed-in user could not be verified.' }, 401);
-  if (!isUuid(body.event_id) || !isAccessType(body.access_type)) {
-    return jsonResponse({ error: 'Provide a valid event_id and access_type.' }, 400);
+  const linkKind = isGalleryLinkKind(body.link_kind) ? body.link_kind : null;
+  const legacyAccessType = isAccessType(body.access_type) ? body.access_type : null;
+  if (!isUuid(body.event_id) || (!linkKind && !legacyAccessType)) {
+    return jsonResponse({ error: 'Provide a valid event_id and gallery link type.' }, 400);
   }
 
   let expiresAt: string | null = null;
@@ -283,14 +291,23 @@ async function handleCreate(body: RequestBody, ctx: EdgeContext) {
   const token = generateGalleryToken();
   const tokenHash = await hashGalleryToken(token);
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
-  const { data, error } = await admin.rpc('lens_create_gallery_access_token', {
-    p_event_id: body.event_id,
-    p_access_type: body.access_type,
-    p_token_hash: tokenHash,
-    p_actor_id: actorId,
-    p_label: label || null,
-    p_expires_at: expiresAt,
-  });
+  const { data, error } = linkKind
+    ? await admin.rpc('lens_create_gallery_access_link', {
+        p_event_id: body.event_id,
+        p_link_kind: linkKind,
+        p_token_hash: tokenHash,
+        p_actor_id: actorId,
+        p_label: label || null,
+        p_expires_at: expiresAt,
+      })
+    : await admin.rpc('lens_create_gallery_access_token', {
+        p_event_id: body.event_id,
+        p_access_type: legacyAccessType,
+        p_token_hash: tokenHash,
+        p_actor_id: actorId,
+        p_label: label || null,
+        p_expires_at: expiresAt,
+      });
 
   if (error) {
     const mapped = mapRpcError(error);
@@ -347,9 +364,24 @@ async function handleRevoke(body: RequestBody, ctx: EdgeContext) {
   }
 
   const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const linkKind = isGalleryLinkKind(body.link_kind) ? body.link_kind : null;
+  if (linkKind) {
+    const { data, error } = await admin.rpc('lens_revoke_gallery_access_link', {
+      p_event_id: body.event_id,
+      p_link_kind: linkKind,
+      p_actor_id: actorId,
+    });
+    if (error) {
+      const mapped = mapRpcError(error);
+      console.error('gallery access link revoke failed:', error.code ?? 'unknown');
+      return jsonResponse({ error: mapped.message }, mapped.status);
+    }
+    return jsonResponse({ revoked_count: Number(data ?? 0), link_kind: linkKind });
+  }
+  if (!legacyAccessType) return jsonResponse({ error: 'Provide a valid gallery link type.' }, 400);
   const { data, error } = await admin.rpc('lens_revoke_gallery_access_tokens', {
     p_event_id: body.event_id,
-    p_access_type: body.access_type,
+    p_access_type: legacyAccessType,
     p_actor_id: actorId,
   });
   if (error) {
