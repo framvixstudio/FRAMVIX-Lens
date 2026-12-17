@@ -398,6 +398,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   const [cloudState, setCloudState] = useState<'loading' | 'password' | 'ready' | 'unavailable'>('loading');
   const [cloudRefresh, setCloudRefresh] = useState(0);
   const [passwordDraft, setPasswordDraft] = useState('');
+  const passwordDraftRef = useRef('');
   const [passwordSession, setPasswordSession] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const secureTokenFormat = /^[A-Za-z0-9_-]{43}$/.test(token);
@@ -440,7 +441,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
       body: {
         action: 'resolve',
         token,
-        ...(passwordDraft ? { password: passwordDraft } : {}),
+        ...(passwordDraftRef.current ? { password: passwordDraftRef.current } : {}),
       },
     })
       .then(({ data, error }) => {
@@ -501,7 +502,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
           <div className="eyebrow">PASSWORD-PROTECTED GALLERY</div>
           <h1>This collection is private.</h1>
           <p>Enter the password shared by FRAMVIX Studio to view this gallery.</p>
-          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => setPasswordDraft(change.target.value)} placeholder="Gallery password" required />
+          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => { passwordDraftRef.current = change.target.value; setPasswordDraft(change.target.value); }} placeholder="Gallery password" required />
           {passwordError && <small role="alert">{passwordError}</small>}
           <button className="btn-primary" type="submit" disabled={passwordDraft.length < 8}>Unlock gallery <ArrowRight size={14} /></button>
         </form>
