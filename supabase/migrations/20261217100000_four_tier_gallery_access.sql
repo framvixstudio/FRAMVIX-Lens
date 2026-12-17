@@ -39,6 +39,7 @@ declare
   v_download_mode text;
   v_token_id uuid;
   v_guest_id uuid;
+  v_revoked_count integer;
   v_access_type text;
   v_guest_access_mode text;
 begin
@@ -72,23 +73,29 @@ begin
   end if;
 
   -- Regenerating one access type revokes only that type and its own registered guest tokens.
-  update private.gallery_access_tokens t
-     set revoked_at=pg_catalog.clock_timestamp()
-   where t.event_id=p_event_id and t.revoked_at is null
-     and (t.link_kind=p_link_kind or t.parent_token_id in (
-       select root.id from private.gallery_access_tokens root
-       where root.event_id=p_event_id and root.link_kind=p_link_kind
-     ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind));
-
-  update public.event_guest_access g
-     set blocked=true
-   where g.owner_id=v_owner_id and g.event_id=p_event_id
-     and exists (
-       select 1 from private.gallery_access_tokens t
-       where t.owner_id=g.owner_id and t.event_id=g.event_id
-         and t.guest_access_id=g.id and t.link_kind=p_link_kind
-         and t.revoked_at is not null
-     );
+  -- Block only guest records whose own tokens were revoked in this operation.
+  -- This avoids old revoked tokens accidentally blocking later registrations.
+  with revoked_tokens as (
+    update private.gallery_access_tokens t
+       set revoked_at=pg_catalog.clock_timestamp()
+     where t.event_id=p_event_id and t.revoked_at is null
+       and (t.link_kind=p_link_kind or t.parent_token_id in (
+         select root.id from private.gallery_access_tokens root
+         where root.event_id=p_event_id and root.link_kind=p_link_kind
+       ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind))
+     returning t.guest_access_id
+  ),
+  blocked_guests as (
+    update public.event_guest_access g
+       set blocked=true
+      from revoked_tokens r
+     where r.guest_access_id=g.id
+       and g.owner_id=v_owner_id and g.event_id=p_event_id
+     returning g.id
+  )
+  select count(*) into v_revoked_count
+    from revoked_tokens r
+    left join blocked_guests b on b.id=r.guest_access_id;
 
   if p_link_kind='vip' then
     insert into public.event_guest_access(
@@ -151,14 +158,28 @@ begin
       and tm.user_id=p_actor_id and tm.status='active' and tm.role='admin'
   ) then raise exception 'Not authorized to manage gallery links' using errcode = '42501'; end if;
 
-  update private.gallery_access_tokens t
-     set revoked_at=pg_catalog.clock_timestamp()
-   where t.event_id=p_event_id and t.revoked_at is null
-     and (t.link_kind=p_link_kind or t.parent_token_id in (
-       select root.id from private.gallery_access_tokens root
-       where root.event_id=p_event_id and root.link_kind=p_link_kind
-     ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind));
-  get diagnostics v_revoked_count = row_count;
+  -- Revoke the link family and block only guest records affected by this operation.
+  with revoked_tokens as (
+    update private.gallery_access_tokens t
+       set revoked_at=pg_catalog.clock_timestamp()
+     where t.event_id=p_event_id and t.revoked_at is null
+       and (t.link_kind=p_link_kind or t.parent_token_id in (
+         select root.id from private.gallery_access_tokens root
+         where root.event_id=p_event_id and root.link_kind=p_link_kind
+       ) or (p_link_kind in ('guest','full-guest') and t.access_type='individual' and t.parent_token_id is null and t.link_kind=p_link_kind))
+     returning t.guest_access_id
+  ),
+  blocked_guests as (
+    update public.event_guest_access g
+       set blocked=true
+      from revoked_tokens r
+     where r.guest_access_id=g.id
+       and g.owner_id=v_owner_id and g.event_id=p_event_id
+     returning g.id
+  )
+  select count(*) into v_revoked_count
+    from revoked_tokens r
+    left join blocked_guests b on b.id=r.guest_access_id;
   return v_revoked_count;
 end;
 $function$;
