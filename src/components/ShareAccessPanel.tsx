@@ -87,14 +87,14 @@ function getToken(event: LensEvent, kind: AccessKind) {
 
 function isEnabled(event: LensEvent, kind: AccessKind) {
   if (kind === 'client') return Boolean(event.clientShareEnabled);
-  if (kind === 'guest') return Boolean(event.guestShareEnabled && event.guestShareToken);
+  if (kind === 'guest') return Boolean((event.guestDiscoveryLinkEnabled ?? event.guestShareEnabled) && event.guestShareToken);
   if (kind === 'full-guest') return Boolean(event.fullGuestShareEnabled);
   return Boolean(event.vipShareEnabled);
 }
 
 function withToken(event: LensEvent, kind: AccessKind, token: string, enabled: boolean): LensEvent {
   if (kind === 'client') return { ...event, clientShareToken: token, clientShareEnabled: enabled };
-  if (kind === 'guest') return { ...event, guestShareToken: token, guestShareEnabled: enabled };
+  if (kind === 'guest') return { ...event, guestShareToken: token, guestShareEnabled: true, guestDiscoveryLinkEnabled: enabled };
   if (kind === 'full-guest') return { ...event, fullGuestShareToken: token, fullGuestShareEnabled: enabled, guestShareEnabled: true };
   return { ...event, vipShareToken: token, vipShareEnabled: enabled, guestShareEnabled: true };
 }
@@ -308,12 +308,12 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
               {isBusy ? 'Creating…' : !cloudShareAvailable ? 'Cloud sync required' : token && secure ? 'Generate fresh link' : 'Create secure link'} <ExternalLink size={13} />
             </button>}
           </div>
-          {showToken && <div className="share-link-qr">
-            <div className="share-link-qr-code"><QRCodeSVG value={url} size={112} level="H" includeMargin /></div>
-            <button className="share-link-qr-download" onClick={() => downloadQr(kind)}><Download size={13} /> Download QR</button>
-          </div>}
           <div className="share-security-note"><ShieldCheck size={14} /><span>Private, revocable link · access permissions enforced by the Lens backend.</span></div>
         </div>
+        {showToken && <aside className="share-link-qr">
+          <div className="share-link-qr-code"><QRCodeSVG value={url} size={112} level="H" includeMargin /></div>
+          <button className="share-link-qr-download" onClick={() => downloadQr(kind)}><Download size={13} /> Download QR</button>
+        </aside>}
       </article>
     );
   };
