@@ -81,6 +81,7 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       watermark: event.watermark ? event.watermark as unknown as Json : null,
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
+      instagramProfileUrl: settings.instagramProfileUrl ?? 'https://www.instagram.com/framvix_studio/',
     },
     cover_media_id: event.coverMediaId && isDatabaseUuid(event.coverMediaId) ? event.coverMediaId : null,
     gallery_views: event.galleryViews ?? 0,
@@ -275,6 +276,7 @@ function mapEventFromRow(
     watermark?: Partial<WatermarkSettings>;
     driveFolder?: DriveFolderConnection;
     driveDestination?: DriveDestination;
+    instagramProfileUrl?: string;
   };
   const settings: LensEvent['settings'] = {
     published: row.published,
@@ -286,6 +288,7 @@ function mapEventFromRow(
     downloadPasswordEnabled: row.download_password_enabled,
     screenshotWatermark: row.screenshot_watermark,
     instagramFollowRequired: row.instagram_follow_required,
+    instagramProfileUrl: customSettings.instagramProfileUrl ?? 'https://www.instagram.com/framvix_studio/',
     guestRegistrationRequired: row.guest_registration_required,
     guestRequireName: row.guest_require_name,
     guestRequirePhone: row.guest_require_phone,
