@@ -192,6 +192,7 @@ function CloudClientGallery({
   });
   const cover = (gallery.event.cover_media_id && mediaItems.find((asset) => asset.id === gallery.event.cover_media_id)) || mediaItems.find((asset) => asset.media_type === 'photo');
   const photos = mediaItems.filter((asset) => asset.media_type === 'photo');
+  const coverFallbackMediaAssetIds = useMemo(() => photos.filter((asset) => asset.id !== cover?.id).slice(0, 6).map((asset) => asset.id), [photos, cover?.id]);
   const favorites = photos.filter((asset) => Boolean(asset.client_favorited));
   const selected = photos.filter((asset) => Boolean(asset.client_selected));
   const filtered = filter === 'favorites'
@@ -288,7 +289,7 @@ function CloudClientGallery({
         <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
           {cover ? (
             <div className="client-cover-image">
-              <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={cover.id} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
+              <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={cover.id} fallbackMediaAssetIds={coverFallbackMediaAssetIds} variant="thumbnail" alt={cover.name} className="client-cover-drive-image" loading="eager" />
               {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
             </div>
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
