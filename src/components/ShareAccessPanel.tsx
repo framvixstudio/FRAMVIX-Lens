@@ -10,7 +10,6 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   Users,
   X,
 } from 'lucide-react';
