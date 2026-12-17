@@ -258,6 +258,7 @@ export default function GuestGalleryPage(props: Props) {
   const [error, setError] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState('');
+  const passwordDraftRef = useRef('');
   const [passwordAttempt, setPasswordAttempt] = useState(0);
   const [passwordSession, setPasswordSession] = useState('');
   const [passwordRequired, setPasswordRequired] = useState(false);
@@ -318,7 +319,7 @@ export default function GuestGalleryPage(props: Props) {
           body: {
             action: 'resolve',
             token,
-            ...(passwordDraft ? { password: passwordDraft } : {}),
+            ...(passwordDraftRef.current ? { password: passwordDraftRef.current } : {}),
             ...(savedPasswordSession ? { password_session: savedPasswordSession } : {}),
           },
         });
@@ -578,7 +579,7 @@ export default function GuestGalleryPage(props: Props) {
         <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setError(''); setLoading(true); setPasswordAttempt((value) => value + 1); }}>
           <span><LockKeyhole size={25} /></span><div className="eyebrow">PASSWORD-PROTECTED EVENT</div>
           <h1>Unlock your event gallery.</h1><p>Enter the password shared by FRAMVIX Studio.</p>
-          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => setPasswordDraft(change.target.value)} placeholder="Event gallery password" required />
+          <input type="password" autoComplete="current-password" minLength={8} maxLength={128} value={passwordDraft} onChange={(change) => { passwordDraftRef.current = change.target.value; setPasswordDraft(change.target.value); }} placeholder="Event gallery password" required />
           {error && <small role="alert">{error}</small>}
           <button className="btn-primary" type="submit" disabled={passwordDraft.length < 8}>Continue securely <ArrowRight size={14} /></button>
         </form>
