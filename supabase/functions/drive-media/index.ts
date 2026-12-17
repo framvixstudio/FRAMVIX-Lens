@@ -1,4 +1,5 @@
 import { withSupabase } from '@supabase/server';
+import { canServeDriveOriginal, parseDriveMediaVariant } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -169,7 +170,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     return json({ error: 'Unsupported Drive media action.' }, 400);
   }
 
-  const variant = body.variant === 'thumbnail' || body.variant === 'original' || body.variant === 'download' || body.variant === 'watermark' ? body.variant : 'preview';
+  const variant = parseDriveMediaVariant(body.variant);
   const admin = ctx.supabaseAdmin as AdminClient;
   let ownerId = '';
   let eventId = '';
@@ -263,7 +264,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     studioRequest = true;
   }
 
-  if (variant === 'original' && !studioRequest) {
+  if (!canServeDriveOriginal(variant, studioRequest)) {
     return json({ error: 'Full-resolution originals are available only inside the signed-in studio workspace.' }, 403);
   }
 
