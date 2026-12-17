@@ -269,6 +269,7 @@ export default function GuestGalleryPage(props: Props) {
   const event = guestAccess?.event ?? eventTokenResponse?.event;
   const permissions = guestAccess?.permissions ?? {};
   const registered = Boolean(individualToken && guestAccess?.access_type === 'individual');
+  const linkKind = guestAccess?.link_kind ?? eventTokenResponse?.link_kind ?? 'guest';
   const allPhotos = permissions.all_photos_allowed && permissions.access_mode === 'all-photos'
     ? guestAccess?.media ?? []
     : [];
@@ -283,6 +284,7 @@ export default function GuestGalleryPage(props: Props) {
   const visiblePhotos = selectedFolder === 'all'
     ? allPhotoMatches
     : allPhotoMatches.filter((asset) => asset.folder_id === selectedFolder);
+  const coverFallbackMediaAssetIds = useMemo(() => allPhotos.filter((asset) => asset.id !== event?.cover_media_id).slice(0, 6).map((asset) => asset.id), [allPhotos, event?.cover_media_id]);
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
     mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
@@ -356,6 +358,7 @@ export default function GuestGalleryPage(props: Props) {
             if (!active) return;
             setIndividualToken(savedToken);
             setGuestAccess(individualData as GuestResponse);
+            setGuestName(typeof individualData.guest_name === 'string' && individualData.guest_name.trim() ? individualData.guest_name : 'Guest');
             setSessionId(getSessionId(token));
             setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + savedToken) === '1');
           } else {
@@ -596,23 +599,26 @@ export default function GuestGalleryPage(props: Props) {
       <div className="guest-portal-shell guest-landing-shell">
         <header className="guest-landing-header">
           <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-          <span>PRIVATE EVENT GALLERY</span>
+          <div className="guest-landing-header-right"><span><ShieldCheck size={13} /> SECURE EVENT GALLERY</span><span className="guest-landing-avatar">{(event.client_name || 'F').slice(0,1).toUpperCase()}</span></div>
         </header>
         <main className="guest-event-landing" style={landingImage ? { backgroundImage: 'url(' + landingImage + ')' } : undefined}>
-          {event.cover_media_id && <div className="guest-landing-photo"><DriveMediaImage token={token} mediaAssetId={event.cover_media_id} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" /></div>}
+          {event.cover_media_id && <div className="guest-landing-photo"><DriveMediaImage token={token} mediaAssetId={event.cover_media_id} fallbackMediaAssetIds={coverFallbackMediaAssetIds} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" /></div>}
           <div className="guest-landing-shade" />
           <div className="guest-landing-content">
-            <div className="guest-landing-camera"><Camera size={52} strokeWidth={1.5} /></div>
-            <div className="guest-landing-brand">FRAMVIX STUDIO</div>
-            <div className="guest-landing-social"><span>f</span><span>◎</span><span>▶</span><span>⌘</span></div>
-            <div className="eyebrow">A COLLECTION OF YOUR MEMORIES</div>
-            <h1>{event.title}</h1>
-            {event.event_date && <p className="guest-landing-date">{formatDate(event.event_date)}</p>}
-            {event.venue && <p className="guest-landing-venue">{event.venue}</p>}
-            <button type="button" className="guest-view-gallery-button" onClick={() => setRegistrationOpen(true)}>VIEW GALLERY <ArrowRight size={19} /></button>
-            <small>POWERED BY FRAMVIX LENS</small>
+            <div className="eyebrow">FRAMVIX STUDIO · PRIVATE COLLECTION</div>
+            <h1>{event.client_name || event.title}</h1>
+            <p className="guest-landing-message">{event.welcome_message || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
+            {(event.event_date || event.venue) && <div className="guest-landing-meta">{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>}
+            <button type="button" className="guest-view-gallery-button" onClick={() => setRegistrationOpen(true)}>EXPLORE GALLERY <ArrowRight size={17} /></button>
           </div>
+          <div className="guest-landing-index">FRAMVIX STUDIO <strong>01 / MOMENTS</strong></div>
         </main>
+        <section className="guest-landing-intro">
+          <div className="eyebrow">THE COLLECTION</div>
+          <h2>Every moment, remembered.</h2>
+          <p>Secure previews, delivered privately by FRAMVIX Studio.</p>
+          <div className="guest-landing-access-note"><ShieldCheck size={15} /><span>{linkKind === 'full-guest' ? 'Register once to browse every photograph in this event.' : 'Register to open your private event photo experience.'}</span></div>
+        </section>
         {registrationOpen && (
           <div className="guest-sheet-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setRegistrationOpen(false); }}>
             <section className="guest-registration-sheet" role="dialog" aria-modal="true" aria-labelledby="guest-registration-title">
@@ -647,6 +653,17 @@ export default function GuestGalleryPage(props: Props) {
         <button type="button" className="guest-profile-button" title="Guest profile"><span>{displayName.slice(0,1).toUpperCase()}</span><small>Profile</small></button>
       </header>
       <main className="guest-dashboard-main">
+        <section className="guest-dashboard-hero">
+          {event.cover_media_id && <DriveMediaImage token={token} mediaAssetId={event.cover_media_id} fallbackMediaAssetIds={coverFallbackMediaAssetIds} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" />}
+          <div className="guest-dashboard-hero-shade" />
+          <div className="guest-dashboard-hero-copy">
+            <div className="eyebrow">{linkKind === 'vip' ? 'VIP PRIVATE ACCESS' : linkKind === 'full-guest' ? 'FULL EVENT COLLECTION' : allPhotosMode ? 'GUEST GALLERY' : 'FRAMVIX CATEYE AI'}</div>
+            <h1>{event.client_name || event.title}</h1>
+            <p>{event.welcome_message || 'Every moment, thoughtfully captured.'}</p>
+            {(event.event_date || event.venue) && <div>{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>}
+          </div>
+          <span className="guest-dashboard-hero-index">FRAMVIX STUDIO <strong>01 / MOMENTS</strong></span>
+        </section>
         <section className="guest-dashboard-welcome">
           <div className="eyebrow">WELCOME,</div>
           <h1>{displayName}</h1>
