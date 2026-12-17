@@ -191,7 +191,7 @@ function CloudClientGallery({
     welcomeMessage: typeof savedDesign.welcomeMessage === 'string' && savedDesign.welcomeMessage ? savedDesign.welcomeMessage : (gallery.event.welcome_message || DEFAULT_GALLERY_DESIGN.welcomeMessage),
   });
   const cover = (gallery.event.cover_media_id && mediaItems.find((asset) => asset.id === gallery.event.cover_media_id)) || mediaItems.find((asset) => asset.media_type === 'photo');
-  const photos = mediaItems.filter((asset) => asset.media_type === 'photo');
+  const photos = useMemo(() => mediaItems.filter((asset) => asset.media_type === 'photo'), [mediaItems]);
   const coverFallbackMediaAssetIds = useMemo(() => photos.filter((asset) => asset.id !== cover?.id).slice(0, 6).map((asset) => asset.id), [photos, cover?.id]);
   const favorites = photos.filter((asset) => Boolean(asset.client_favorited));
   const selected = photos.filter((asset) => Boolean(asset.client_selected));
