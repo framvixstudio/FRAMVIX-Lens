@@ -387,7 +387,11 @@ export default function GuestGalleryPage(props: Props) {
       }
       sessionStorage.setItem('framvix-lens:individual-token:' + token, data.token);
       setIndividualToken(data.token);
-      setGuestAccess(data as GuestResponse);
+      const registeredResponse: GuestResponse = {
+        ...(data as GuestResponse),
+        event: { ...eventTokenResponse.event, ...(data.event as GuestEvent) },
+      };
+      setGuestAccess(registeredResponse);
       setSessionId(getSessionId(token));
       setMatches([]);
       setConsent(false);
