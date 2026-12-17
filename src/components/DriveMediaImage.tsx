@@ -6,6 +6,7 @@ import './DriveMediaImage.css';
 type Props = {
   token: string;
   mediaAssetId?: string;
+  fallbackMediaAssetIds?: string[];
   alt: string;
   variant?: DriveMediaVariant;
   sessionId?: string;
@@ -20,6 +21,7 @@ type Props = {
 export default function DriveMediaImage({
   token,
   mediaAssetId,
+  fallbackMediaAssetIds = [],
   alt,
   variant = 'thumbnail',
   sessionId,
@@ -45,21 +47,29 @@ export default function DriveMediaImage({
     setErrorMessage('');
 
     const load = async () => {
-      try {
-        const blob = await fetchDriveMediaBlob(token, mediaAssetId, variant, {
-          sessionId,
-          noticeVersion,
-          passwordSession,
-          ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
-        });
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      } catch (error) {
-        if (active) {
-          setFailed(true);
-          setErrorMessage(error instanceof Error ? error.message : 'The private Drive preview could not be loaded.');
+      const candidates = [mediaAssetId, ...fallbackMediaAssetIds].filter((value, index, all): value is string =>
+        Boolean(value) && all.indexOf(value) === index
+      );
+      let lastError: unknown = null;
+      for (const candidate of candidates) {
+        try {
+          const blob = await fetchDriveMediaBlob(token, candidate, variant, {
+            sessionId,
+            noticeVersion,
+            passwordSession,
+            ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
+          });
+          if (!active) return;
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+          return;
+        } catch (error) {
+          lastError = error;
         }
+      }
+      if (active) {
+        setFailed(true);
+        setErrorMessage(lastError instanceof Error ? lastError.message : 'The private Drive preview could not be loaded.');
       }
     };
 
@@ -83,7 +93,7 @@ export default function DriveMediaImage({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
+  }, [token, mediaAssetId, fallbackMediaAssetIds, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
 
   if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
 
