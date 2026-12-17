@@ -178,8 +178,11 @@ function Workspace() {
         // this prevents a failed offline/cloud save from being overwritten by stale data.
         return {
           ...latestEvent,
+          // Raw bearer tokens stay in this browser's IndexedDB and are never written to cloud rows.
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
+          fullGuestShareToken: localEvent.fullGuestShareToken,
+          vipShareToken: localEvent.vipShareToken,
         };
       });
       const localMediaById = new Map(local.media.map((asset) => [asset.id, asset]));
