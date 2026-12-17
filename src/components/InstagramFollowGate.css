@@ -1,0 +1,20 @@
+.instagram-follow-page{display:grid;min-height:min(78vh,900px);place-items:center;padding:clamp(18px,4vw,42px);background:radial-gradient(circle at 85% 10%,rgba(217,183,137,.24),transparent 32%),linear-gradient(145deg,#f5eee3,#eee4d7 55%,#f8f2e9)}
+.instagram-follow-card{width:min(540px,100%);overflow:hidden;border:1px solid rgba(108,82,57,.12);border-radius:20px;background:#242321;box-shadow:0 28px 80px rgba(54,38,24,.17)}
+.instagram-follow-brand{display:flex;align-items:baseline;justify-content:center;gap:8px;padding:18px;color:#fffaf1;font-weight:900;letter-spacing:.2em}
+.instagram-follow-brand small{color:#c9a878;font-size:9px;letter-spacing:.24em}
+.instagram-follow-gradient{padding:22px 18px;color:#fff;background:linear-gradient(105deg,#8538a7,#d42f72 58%,#f07839);font-size:20px;font-weight:800;text-align:center}
+.instagram-follow-gradient span{display:inline-block;margin-top:7px;font-size:13px;font-weight:500}
+.instagram-follow-content{display:flex;align-items:center;flex-direction:column;padding:clamp(26px,6vw,42px);color:#fffaf2;text-align:center}
+.instagram-follow-content>svg{margin-bottom:20px}
+.instagram-follow-content .eyebrow{color:#d7b983;font-size:9px;letter-spacing:.2em}
+.instagram-follow-content h1{margin:12px 0;color:#fffaf2;font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(38px,7vw,52px);font-weight:600}
+.instagram-follow-content p{max-width:390px;margin:0 0 25px;color:rgba(255,250,242,.72);font-size:14px;line-height:1.7}
+.instagram-follow-content p strong{color:#fff}
+.instagram-follow-open,.instagram-follow-continue{display:flex;width:100%;min-height:54px;align-items:center;justify-content:center;gap:12px;border:0;border-radius:11px;color:#fff;background:linear-gradient(105deg,#873bab,#da3473 58%,#f27839);font-size:14px;font-weight:800;text-decoration:none;cursor:pointer}
+.instagram-follow-continue{margin-top:12px;color:#28221b;background:#e6b95c}
+.instagram-follow-continue:disabled{opacity:.38;cursor:not-allowed}
+.instagram-follow-privacy{display:flex;align-items:flex-start;gap:9px;margin-top:22px;color:rgba(255,250,242,.57);font-size:10px;line-height:1.6;text-align:left}
+.instagram-follow-privacy svg{flex:0 0 auto;color:#c9ab77}
+.instagram-follow-warning{margin-bottom:12px;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:12px;color:#ffd5b9;font-size:12px;line-height:1.5}
+.instagram-follow-handle{margin-top:24px;color:rgba(255,250,242,.48);font-size:11px;letter-spacing:.08em}
+@media(max-width:520px){.instagram-follow-page{min-height:68vh;padding:12px}.instagram-follow-card{border-radius:15px}}
