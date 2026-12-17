@@ -171,6 +171,7 @@ export interface LensEvent {
   vipShareToken?: string;
   clientShareEnabled?: boolean;
   guestShareEnabled?: boolean;
+  guestDiscoveryLinkEnabled?: boolean;
   fullGuestShareEnabled?: boolean;
   vipShareEnabled?: boolean;
   clientDownloadsEnabled?: boolean;
