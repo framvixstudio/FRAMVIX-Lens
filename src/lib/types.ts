@@ -58,6 +58,7 @@ export interface EventSettings {
   downloadPassword?: string;
   screenshotWatermark: boolean;
   instagramFollowRequired: boolean;
+  instagramProfileUrl?: string;
   guestRegistrationRequired: boolean;
   guestRequireName: boolean;
   guestRequirePhone: boolean;
@@ -244,6 +245,7 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
   downloadPasswordEnabled: false,
   screenshotWatermark: true,
   instagramFollowRequired: false,
+  instagramProfileUrl: 'https://www.instagram.com/framvix_studio/',
   guestRegistrationRequired: false,
   guestRequireName: true,
   guestRequirePhone: false,
