@@ -16,6 +16,7 @@ import './GuestGalleryPage.css';
 
 const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
+const EMPTY_GUEST_MEDIA: GuestMedia[] = [];
 
 type Props = {
   events?: LensEvent[];
@@ -271,8 +272,8 @@ export default function GuestGalleryPage(props: Props) {
   const registered = Boolean(individualToken && guestAccess?.access_type === 'individual');
   const linkKind = guestAccess?.link_kind ?? eventTokenResponse?.link_kind ?? 'guest';
   const allPhotos = permissions.all_photos_allowed && permissions.access_mode === 'all-photos'
-    ? guestAccess?.media ?? []
-    : [];
+    ? guestAccess?.media ?? EMPTY_GUEST_MEDIA
+    : EMPTY_GUEST_MEDIA;
   const folders = guestAccess?.folders ?? [];
   const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
     ...asset,
