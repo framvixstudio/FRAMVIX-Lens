@@ -82,6 +82,9 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
       instagramProfileUrl: settings.instagramProfileUrl ?? 'https://www.instagram.com/framvix_studio/',
+      guestDiscoveryLinkEnabled: Boolean(event.guestDiscoveryLinkEnabled),
+      fullGuestShareEnabled: Boolean(event.fullGuestShareEnabled),
+      vipShareEnabled: Boolean(event.vipShareEnabled),
     },
     cover_media_id: event.coverMediaId && isDatabaseUuid(event.coverMediaId) ? event.coverMediaId : null,
     gallery_views: event.galleryViews ?? 0,
@@ -277,6 +280,9 @@ function mapEventFromRow(
     driveFolder?: DriveFolderConnection;
     driveDestination?: DriveDestination;
     instagramProfileUrl?: string;
+    guestDiscoveryLinkEnabled?: boolean;
+    fullGuestShareEnabled?: boolean;
+    vipShareEnabled?: boolean;
   };
   const settings: LensEvent['settings'] = {
     published: row.published,
@@ -306,6 +312,9 @@ function mapEventFromRow(
     clientPhone: row.client_phone ?? '',
     clientShareEnabled: row.client_gallery_enabled,
     guestShareEnabled: row.guest_discovery_enabled,
+    guestDiscoveryLinkEnabled: Boolean(customSettings?.guestDiscoveryLinkEnabled),
+    fullGuestShareEnabled: Boolean(customSettings?.fullGuestShareEnabled),
+    vipShareEnabled: Boolean(customSettings?.vipShareEnabled),
     notes: row.studio_notes ?? '',
     status: row.status as LensEvent['status'],
     galleryEnabled: row.published,
