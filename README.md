@@ -38,7 +38,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Studio exports can use the original file. For public downloads with watermarking enabled, the media proxy intentionally serves a private Drive thumbnail rendition instead of the original, then the browser applies the watermark. This blocks direct retrieval of the unwatermarked original through the public download route, but can reduce delivered resolution. Screenshots remain possible.
 - Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
-- The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure and verify `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` before connecting a studio Drive account. See `docs/GOOGLE-DRIVE.md`.
+- The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` before connecting a studio Drive account. The callback is derived from the requesting app origin, so a production Cloudflare session returns to `https://lens.framvix.in` rather than localhost. See `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
 
 ## Cloudflare Pages deployment
@@ -92,7 +92,7 @@ After the custom hostname is active, update the Google OAuth Web Client:
 - Authorized JavaScript origin: `https://lens.framvix.in`
 - Authorized redirect URI: `https://lens.framvix.in/drive/callback`
 
-Also add `https://lens.framvix.in/**` to the Lens project's Supabase Auth allowed redirect URLs so email-confirmation links can return to the production app.
+Set the Lens project's Supabase Auth Site URL to `https://lens.framvix.in` and add `https://lens.framvix.in/**` plus `http://localhost:5173/**` to allowed redirect URLs so email-confirmation links return to the app host that initiated signup.
 
 Cloudflare's Pages-specific `public/_headers` file sets the production Google popup-compatible COOP header and baseline browser security headers. CI verifies that Vite copies it into `dist/_headers`.
 
