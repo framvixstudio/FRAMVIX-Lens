@@ -54,21 +54,37 @@ Never put a Google client secret, Supabase secret/service-role key, database pas
 
 ## 4. Configure server-side Google OAuth secrets
 
-The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). For localhost testing, register this exact URI in the Google OAuth Web Client's **Authorized redirect URIs**:
+The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). The Edge Function now builds the callback from the **requesting browser origin** and checks it against `GOOGLE_ALLOWED_REDIRECT_ORIGINS`. This prevents a production Cloudflare session from being redirected to localhost, while still supporting local development.
+
+Register both exact callback URIs in the Google OAuth Web Client's **Authorized redirect URIs**:
 
 ```text
+https://lens.framvix.in/drive/callback
 http://localhost:5173/drive/callback
 ```
 
-For the live app, register its HTTPS app origin followed by `/drive/callback`. The `GOOGLE_REDIRECT_URI` server secret must exactly match the URI used by the browser. The callback route returns to Lens, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it.
+Also add these under **Authorized JavaScript origins**:
+
+```text
+https://lens.framvix.in
+http://localhost:5173
+```
 
 Create a private env file outside Git, for example `supabase/.env.drive.local`:
 
 ```dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:5173/drive/callback
+GOOGLE_ALLOWED_REDIRECT_ORIGINS=http://localhost:5173
 ```
+
+For the hosted Supabase Edge Function, set `GOOGLE_ALLOWED_REDIRECT_ORIGINS` to the comma-separated production and local origins:
+
+```text
+https://lens.framvix.in,http://localhost:5173
+```
+
+Add any Cloudflare Pages preview origin explicitly if you intend to test OAuth from that preview. Unlisted domains are rejected. The callback route returns to the same Lens host that started OAuth, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it. The old `GOOGLE_REDIRECT_URI` secret is no longer used by the updated function.
 
 Use the project-scoped Supabase CLI v3 through `npx` on Windows (run from the repository root):
 
@@ -79,7 +95,7 @@ npx supabase secrets set --env-file supabase/.env.drive.local --remote=phxlwsiap
 npx supabase secrets list --remote=phxlwsiapmyyotvgnvrb
 ```
 
-The list command shows secret names only, never their values. Confirm that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` appear after setting them. Do not paste the `.env.drive.local` contents into chat or commit this file. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
+The list command shows secret names only, never their values. Confirm that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` appear after setting them. Do not paste the `.env.drive.local` contents into chat or commit this file. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
