@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Camera, CircleAlert,
+  ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert,
   Download, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck,
   Smartphone, Sparkles, UserRound, X, XCircle, ZoomIn,
 } from 'lucide-react';
@@ -303,7 +303,7 @@ export default function GuestGalleryPage(props: Props) {
     };
     window.addEventListener('keydown', handleViewerKeys);
     return () => window.removeEventListener('keydown', handleViewerKeys);
-  }, [activePhoto?.id, navigateViewerPhoto]);
+  }, [activePhoto, navigateViewerPhoto]);
   const coverFallbackMediaAssetIds = useMemo(() => allPhotos.filter((asset) => asset.id !== event?.cover_media_id).slice(0, 6).map((asset) => asset.id), [allPhotos, event?.cover_media_id]);
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
