@@ -12,7 +12,7 @@ import './ShareAccessPanel.css';
 type Props = {
   event: LensEvent;
   media: MediaAsset[];
-  onSave: (event: LensEvent) => Promise<void>;
+  onSave: (event: LensEvent, action?: string) => Promise<void>;
 };
 
 type AccessKind = 'guest' | 'client' | 'full-guest' | 'vip';
@@ -144,7 +144,24 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           : {}),
       },
     });
-    if (invokeError) throw new Error(invokeError.message || 'The secure gallery service could not be reached.');
+    if (invokeError) {
+      const context = (invokeError as { context?: Response }).context;
+      let status = 0;
+      let serverMessage = '';
+      if (context && typeof context.clone === 'function') {
+        status = context.status;
+        try {
+          const payload = await context.clone().json() as { error?: unknown };
+          if (typeof payload.error === 'string') serverMessage = payload.error;
+        } catch {
+          // Keep the SDK's message when the edge response is not JSON.
+        }
+      }
+      if (status === 400 && (serverMessage.toLowerCase().includes('access_type') || !serverMessage)) {
+        throw new Error('The live gallery backend is outdated. Apply the two gallery migrations and deploy the latest gallery-access-drive Edge Function before generating links. Your sharing settings were saved, but no link was created.');
+      }
+      throw new Error(serverMessage || invokeError.message || 'The secure gallery service could not be reached.');
+    }
     if (data?.error) throw new Error(String(data.error));
     return data as { token?: string; password_protected?: boolean; revoked_count?: number } | null;
   };
@@ -181,23 +198,28 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
           throw new Error('Choose an expiry date and time for this link.');
         }
 
-        // Guest link kinds share the event-level guest feature gate, but each link has its own revocation scope.
-        if (kind === 'client') await onSave({ ...event, clientShareEnabled: true });
-        else await onSave({ ...event, guestShareEnabled: true });
+        // Enable the server-side event gate before asking the Edge Function to create the link.
+        // Save silently here: this is a prerequisite, not a successful link creation.
+        const gateEvent = kind === 'client'
+          ? { ...event, clientShareEnabled: true, updatedAt: new Date().toISOString() }
+          : { ...event, guestShareEnabled: true, updatedAt: new Date().toISOString() };
+        await onSave(gateEvent, '');
 
         const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
         if (!result?.token || !isSecureGalleryToken(result.token)) {
           throw new Error('The server did not return a valid secure gallery token.');
         }
-        await onSave(withToken(event, kind, result.token, true));
+        const savedEvent = withToken(gateEvent, kind, result.token, true);
+        savedEvent.updatedAt = new Date().toISOString();
+        await onSave(savedEvent, accessCards.find((card) => card.kind === kind)!.title + ' link created');
         setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
         if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
         return;
       }
 
       const result = await invokeGalleryAccess('revoke', kind);
-      await onSave(withToken(event, kind, token, false));
-      if (!result || result.revoked_count === 0) setError('The link is already revoked. Generate a fresh link before sharing again.');
+      await onSave(withToken(event, kind, token, false), accessCards.find((card) => card.kind === kind)!.title + ' link paused');
+      if (!result || result.revoked_count === 0) setError('The link was already revoked. Generate a fresh link before sharing again.');
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'Could not update gallery access.');
     } finally {
@@ -240,7 +262,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(objectUrl);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   };
 
   const renderAccessCard = (kind: AccessKind) => {
