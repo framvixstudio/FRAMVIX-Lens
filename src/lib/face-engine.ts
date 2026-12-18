@@ -1,7 +1,11 @@
 import * as faceapi from '@vladmandic/face-api';
 
-const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
+const MODEL_URLS = [
+  'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/',
+  'https://unpkg.com/@vladmandic/face-api@1.7.15/model/',
+] as const;
 let modelLoadPromise: Promise<void> | null = null;
+const loadedModels = { detector: false, landmarks: false, recognition: false };
 
 export interface FaceScanResult {
   descriptors: number[][];
@@ -16,12 +20,34 @@ export interface FaceCandidate {
 export async function loadFaceModels(onProgress?: (message: string) => void) {
   if (!modelLoadPromise) {
     modelLoadPromise = (async () => {
-      onProgress?.('Loading face detection model…');
-      await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
-      onProgress?.('Loading face landmarks…');
-      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
-      onProgress?.('Loading face recognition model…');
-      await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+      let lastError: unknown = null;
+      for (let sourceIndex = 0; sourceIndex < MODEL_URLS.length; sourceIndex += 1) {
+        const modelUrl = MODEL_URLS[sourceIndex];
+        try {
+          const sourceLabel = sourceIndex === 0 ? 'primary model CDN' : 'backup model CDN';
+          if (!loadedModels.detector) {
+            onProgress?.('Loading face detection model from the ' + sourceLabel + '…');
+            await faceapi.nets.ssdMobilenetv1.loadFromUri(modelUrl);
+            loadedModels.detector = true;
+          }
+          if (!loadedModels.landmarks) {
+            onProgress?.('Loading face landmarks…');
+            await faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl);
+            loadedModels.landmarks = true;
+          }
+          if (!loadedModels.recognition) {
+            onProgress?.('Loading face recognition model…');
+            await faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl);
+            loadedModels.recognition = true;
+          }
+          return;
+        } catch (error) {
+          lastError = error;
+          onProgress?.('A model source could not be reached. Trying the backup source…');
+        }
+      }
+      const detail = lastError instanceof Error ? lastError.message : String(lastError ?? 'Unknown model loading error');
+      throw new Error('CatEye AI could not download its face models. Check your internet connection or allow cdn.jsdelivr.net / unpkg.com in your browser. Details: ' + detail);
     })().catch((error) => {
       modelLoadPromise = null;
       throw error;
@@ -50,7 +76,7 @@ export async function extractFaceDescriptors(blob: Blob): Promise<FaceScanResult
   const { image, url } = await decodeImage(blob);
   try {
     const detections = await faceapi
-      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 }))
+      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35, maxResults: 100 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
     return {
