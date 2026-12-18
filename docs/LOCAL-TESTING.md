@@ -63,7 +63,7 @@ Use the FRAMVIX Lens **publishable** key only. Do not put a Supabase secret/serv
 
 ## 3. Start a local Supabase backend (recommended)
 
-**Do not run \`supabase db push\` or deploy functions to the hosted FRAMVIX Lens project just to test localhost.** This branch adds `20261217090000_guest_portal_metadata.sql` and updates the existing `drive-connect` OAuth function, along with the frontend guest portal. Use the local Supabase stack so your test stays isolated; keep hosted migration/function changes for after local QA.
+**Do not run \`supabase db push\` or deploy functions to the hosted FRAMVIX Lens project just to test localhost.** This branch adds `20261217090000_guest_portal_metadata.sql` and `20261217100000_four_tier_gallery_access.sql`, and updates `gallery-access-drive` plus `drive-media`. Use the local Supabase stack so your test stays isolated; keep hosted migration/function changes for after local QA.
 
 Docker Desktop must be running. From the repository root:
 
@@ -104,7 +104,7 @@ VITE_GOOGLE_APP_ID=123456789012
 
 The local frontend will call the local Supabase Edge Functions at the local project URL. The OAuth callback origin is derived from the browser request and restricted to the local allowlist. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
 
-**Alternative: hosted Supabase.** To test against the hosted FRAMVIX Lens project, you must intentionally apply the pending guest-portal migration and deploy the updated `drive-connect` function to that project first, then set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
+**Alternative: hosted Supabase.** The hosted project currently has `gallery-access-drive` v4, which only accepts legacy `access_type`; the four-tier UI sends `link_kind`, so link creation returns HTTP 400 until both pending migrations are applied and the updated `gallery-access-drive` function is deployed. The full-resolution studio preview and cover fallback also require the updated `drive-media` function. Do not point localhost at the hosted project for four-tier link testing until those backend changes are intentionally deployed after local QA. To test against the hosted project, apply the migrations and deploy both functions first; this changes the hosted backend. Set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
 
 
 ## 4. Run static checks and start localhost
@@ -131,7 +131,21 @@ Open http://localhost:5173 and sign in with the FRAMVIX Lens owner account.
 
 The server stores the refresh token encrypted in Supabase Vault. The browser never receives that token.
 
-## 6. Verify Drive-native photo gallery
+## 6. Verify sharing links and the public portals
+
+With the local Supabase URL/key active and the local Edge Functions running, open a published test event that has a Drive folder and synced photos.
+
+1. Create a **Guest Discovery** link. Confirm the success message appears only after the server returns a token and the URL appears on the card.
+2. Verify that the generated card exposes Copy link, QR, WhatsApp, Preview, Download QR, Downloads, Pause and Regenerate controls.
+3. Repeat for **Client Photo Selection**, **Full Guest**, and **VIP**.
+4. Open Client, Guest, Full Guest and VIP URLs in an incognito/second browser. Confirm each visitor portal loads the correct event-specific landing page and mobile layout.
+5. Verify that Guest Discovery requires registration and consented selfie matching, Full Guest requires registration then opens all event photos, VIP opens directly, and Client shows the selection/favourites experience.
+6. Check password protection and expiry on a fresh link, then pause/revoke and regenerate the same profile.
+7. Confirm a failed backend call displays an error and never a false “link created” success message.
+
+> The hosted Supabase project is still on the legacy `gallery-access-drive` v4 API until the pending migrations and updated Edge Functions are deployed. A local frontend pointed at that hosted backend will return HTTP 400 for four-tier link generation.
+
+## 7. Verify Drive-native photo gallery
 
 1. Use a test event and a small number of sample JPG/PNG/WebP photos.
 2. Upload one new photo. Verify that the original appears in the event's Google Drive destination folder.
@@ -149,7 +163,7 @@ The browser gallery calls the private `drive-media` proxy. The Drive file ID rem
 
 **Share-token storage note:** The raw Client, Guest, Full Guest and VIP bearer URLs are retained in the studio browser's IndexedDB only; Supabase stores only token hashes. Keep and use the same studio browser profile for link management. When moving to another workstation/browser profile, generate a fresh link there rather than expecting the raw URL to sync from the cloud.
 
-## 7. Verify watermark and quality controls
+## 8. Verify watermark and quality controls
 
 Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent background.
 
@@ -164,7 +178,7 @@ Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent
 
 If watermarking is enabled without a configured logo file, the download should stop with a clear error rather than silently delivering an unwatermarked file.
 
-## 8. Verify Supabase is metadata-only for media
+## 9. Verify Supabase is metadata-only for media
 
 In Supabase Dashboard → Storage, the legacy `lens-previews` bucket should not receive new photo, thumbnail, video or watermark-logo objects.
 
@@ -175,7 +189,7 @@ The production audit on 16 Dec 2026 found:
 
 Do not run a legacy preview backfill. Drive is the media source.
 
-## 9. Current limitations and QA notes
+## 10. Current limitations and QA notes
 
 - Google Drive is the archive of record. The studio's IndexedDB working cache is populated by explicit Drive import/sync; it is not a second server media store.
 - Client/guest galleries fetch photos on demand through the Drive proxy. Google Drive thumbnails may be unavailable for some file types; the proxy falls back to the original photo.
