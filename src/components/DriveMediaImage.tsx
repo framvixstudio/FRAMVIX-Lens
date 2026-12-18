@@ -104,7 +104,7 @@ export default function DriveMediaImage({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, fallbackMediaAssetIdsKey, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
+  }, [token, mediaAssetId, fallbackMediaAssetIdsKey, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading, mimeType]);
 
   if (url) return (
     <img
