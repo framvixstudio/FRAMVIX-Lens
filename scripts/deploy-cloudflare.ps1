@@ -31,7 +31,7 @@ $requiredVariables = @(
 $missing = @()
 foreach ($name in $requiredVariables) {
   $fromProcess = [Environment]::GetEnvironmentVariable($name)
-  $pattern = '(?m)^\s*' + [regex]::Escape($name) + '\s*=\s*\S.*
+$pattern = '(?m)^\s*' + [regex]::Escape($name) + '\s*=\s*\S.*$'
   if ([string]::IsNullOrWhiteSpace($fromProcess) -and $dotenv -notmatch $pattern) {
     $missing += $name
   }
