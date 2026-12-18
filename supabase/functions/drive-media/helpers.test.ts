@@ -1,4 +1,4 @@
-import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, canAccessGalleryMediaType, parseDriveMediaVariant } from './helpers.ts';
+import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension } from './helpers.ts';
 
 Deno.test('Drive media variant parser recognises the studio original variant', () => {
   if (parseDriveMediaVariant('original') !== 'original') {
@@ -55,5 +55,39 @@ Deno.test('root guest tokens can access only the selected landing cover', () => 
   }
   if (canAccessGalleryMediaType('unknown', true)) {
     throw new Error('Unknown access types must remain denied.');
+  }
+});
+
+
+Deno.test('client and registered guest photo viewers follow the Studio preview quality', () => {
+  if (!shouldUseOriginalGalleryPreview('preview', 'client', 'original')) {
+    throw new Error('Client viewers should receive original previews when the Studio selects Original quality.');
+  }
+  if (!shouldUseOriginalGalleryPreview('preview', 'individual', 'original')) {
+    throw new Error('Registered guest viewers should receive original previews when the Studio selects Original quality.');
+  }
+  if (shouldUseOriginalGalleryPreview('preview', 'client', 'compressed')) {
+    throw new Error('Compressed Studio settings must not send original previews.');
+  }
+  if (shouldUseOriginalGalleryPreview('preview', 'guest', 'original')) {
+    throw new Error('A root guest token must not receive an original preview before registration.');
+  }
+  if (shouldUseOriginalGalleryPreview('thumbnail', 'client', 'original')) {
+    throw new Error('Grid thumbnails must remain thumbnails even when Original quality is selected.');
+  }
+});
+
+Deno.test('compressed gallery previews use the configured bounded max dimension', () => {
+  if (getCompressedPreviewMaxDimension('preview', 'compressed', 3600) !== 3600) {
+    throw new Error('The configured compressed preview dimension was not preserved.');
+  }
+  if (getCompressedPreviewMaxDimension('preview', 'compressed', 99999) !== 6000) {
+    throw new Error('Compressed preview dimensions must be clamped to the maximum.');
+  }
+  if (getCompressedPreviewMaxDimension('preview', 'compressed', 20) !== 1200) {
+    throw new Error('Compressed preview dimensions must be clamped to the minimum.');
+  }
+  if (getCompressedPreviewMaxDimension('thumbnail', 'compressed', 2400) !== undefined) {
+    throw new Error('Thumbnail grid requests must not be enlarged.');
   }
 });
