@@ -26,7 +26,7 @@ import './ClientGalleryPage.css';
 import './ClientGalleryCustomization.css';
 import { supabase } from '../lib/supabase';
 
-const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
+const BRAND_LOGO = 'https://raw.githubusercontent.com/framvixstudio/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
 type Props = {
   events: LensEvent[];
@@ -43,14 +43,14 @@ function slugify(value: string) {
 
 function galleryDesignStyle(design: GalleryDesign): CSSProperties {
   return {
-    '--gallery-bg': design.backgroundColor,
-    '--gallery-surface': design.surfaceColor,
-    '--gallery-text': design.textColor,
-    '--gallery-muted': design.mutedColor,
-    '--gallery-accent': design.accentColor,
-    '--gallery-header-bg': design.headerBackgroundColor,
-    '--gallery-button-bg': design.buttonColor,
-    '--gallery-button-text': design.buttonTextColor,
+    '--gallery-bg': '#0b0d10',
+    '--gallery-surface': '#15181d',
+    '--gallery-text': '#f3eee6',
+    '--gallery-muted': '#a29a90',
+    '--gallery-accent': '#d3a66e',
+    '--gallery-header-bg': '#101317',
+    '--gallery-button-bg': '#d3a66e',
+    '--gallery-button-text': '#17130f',
     '--gallery-heading-font': ({
       cormorant: "'Cormorant Garamond', Georgia, serif",
       playfair: "'Playfair Display', Georgia, serif",
@@ -76,6 +76,7 @@ function galleryDesignStyle(design: GalleryDesign): CSSProperties {
 function galleryDesignClasses(design: GalleryDesign) {
   return [
     'client-gallery-shell',
+    'client-portal-dark',
     'client-theme-' + design.template,
     'client-shape-' + design.photoShape,
     'client-background-' + design.backgroundStyle,
@@ -212,7 +213,6 @@ function CloudClientGallery({
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
   const showWatermark = Boolean((watermarkSettings.enabled || gallery.event.screenshot_watermark || gallery.permissions?.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   const designStyle = galleryDesignStyle(design);
-  const brandLogoAvailable = Boolean(watermarkSettings.logoDriveFileId);
   useEffect(() => {
     if (!supabase) return;
     void supabase.functions.invoke('gallery-access-drive', {
@@ -347,15 +347,10 @@ function CloudClientGallery({
 
   return (
     <div className={galleryDesignClasses(design)} style={designStyle}>
-      {design.showHeader && (
-        <header className="client-gallery-header">
-          {design.showLogo && (brandLogoAvailable
-            ? <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt={design.brandName + ' logo'} className="client-brand-logo" />
-            : <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />)}
-          {design.showLogo && <span className="client-brand-name">{design.brandName}</span>}
-          <div className="client-header-right"><span><ShieldCheck size={13} /> SECURE CLIENT GALLERY</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
-        </header>
-      )}
+      <header className="client-gallery-header">
+        <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+        <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT COLLECTION</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
+      </header>
       <main className="client-gallery-main">
         <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
           {cover ? (
@@ -366,7 +361,7 @@ function CloudClientGallery({
           ) : <div className="client-cover-empty"><Aperture size={57} /><span>FRAMVIX / YOUR STORY</span></div>}
           <div className="client-cover-shade" style={{ opacity: Number(design.coverOverlay ?? 45) / 100 }} />
           <div className="client-cover-content">
-            {design.showLogo && <div className="client-cover-kicker"><span /> {design.brandTagline}</div>}
+            <div className="client-cover-kicker"><span /> FRAMVIX STUDIO <i /> PRIVATE CLIENT COLLECTION</div>
             <h1>{coverTitle}</h1>
             {design.welcomeMessage && <p>{welcome}</p>}
             {(design.showDate || design.showVenue) && (
@@ -375,17 +370,23 @@ function CloudClientGallery({
                 {design.showVenue && gallery.event.venue && <span>{gallery.event.venue}</span>}
               </div>
             )}
-            {design.showCoverButton && <a className="client-cover-cta" href="#client-collection">{design.buttonLabel} <ArrowRight size={14} /></a>}
+            <a className="client-cover-cta" href="#client-collection">VIEW YOUR COLLECTION <ArrowRight size={14} /></a>
           </div>
-          <div className="client-cover-index">{design.brandName} <b>01 / MOMENTS</b></div>
+          <div className="client-cover-index">FRAMVIX STUDIO <b>01 / MOMENTS</b></div>
         </section>
 
-        {(design.showCollectionIntro || design.showStats) && (
-          <section className="client-gallery-intro">
-            {design.showCollectionIntro && <div><div className="eyebrow">{design.collectionEyebrow}</div><h2>{design.collectionTitle}</h2><p>{design.collectionDescription}</p></div>}
-            {design.showStats && <div className="client-gallery-counts"><div><strong>{photos.length}</strong><span>PHOTOGRAPHS</span></div><div><strong>{favorites.length}</strong><span>FAVOURITES</span></div><div><strong>{selected.length}</strong><span>SELECTED</span></div></div>}
-          </section>
-        )}
+        <section className="client-gallery-intro">
+          <div>
+            <div className="eyebrow">{design.collectionEyebrow || 'THE COLLECTION'}</div>
+            <h2>{design.collectionTitle || 'Your story, beautifully remembered.'}</h2>
+            <p>{design.collectionDescription || 'A private collection of moments, carefully captured and brought together for you.'}</p>
+          </div>
+          <div className="client-gallery-counts">
+            <div><strong>{photos.length}</strong><span>PHOTOGRAPHS</span></div>
+            <div><strong>{favorites.length}</strong><span>FAVOURITES</span></div>
+            <div><strong>{selected.length}</strong><span>SELECTED</span></div>
+          </div>
+        </section>
 
         {design.showFilters && gallery.folders.length > 0 && (
           <div className="client-event-folders">
@@ -475,9 +476,11 @@ function CloudClientGallery({
         )}
       </main>
 
-      {design.showFooter && <footer className="client-gallery-footer">{design.showLogo && (brandLogoAvailable
-        ? <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt={design.brandName + ' logo'} className="client-brand-logo" />
-        : <img src={BRAND_LOGO} alt={design.brandName || 'FRAMVIX Studio'} />)}<span>{design.footerText}</span><small>© {new Date().getFullYear()} {design.brandName}</small></footer>}
+      <footer className="client-gallery-footer">
+        <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+        <span>EVERY FRAME. KEPT CLOSE.</span>
+        <small>© {new Date().getFullYear()} FRAMVIX Studio</small>
+      </footer>
 
       {activePhoto && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
