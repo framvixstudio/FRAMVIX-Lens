@@ -38,3 +38,34 @@ export function canAccessGalleryMediaType(accessType: string | undefined, isGues
     accessType === 'individual' ||
     (accessType === 'guest' && isGuestLandingCover);
 }
+
+
+/**
+ * Client and registered guest viewers may receive a full-resolution preview
+ * only when the Studio's shared delivery setting is Original. A compressed
+ * Studio setting keeps previews on Google's resized thumbnail rendition.
+ * Root guest links never receive full-resolution media before registration.
+ */
+export function shouldUseOriginalGalleryPreview(
+  variant: string,
+  accessType: string | undefined,
+  downloadQuality: unknown,
+): boolean {
+  return variant === 'preview' &&
+    (accessType === 'client' || accessType === 'individual') &&
+    downloadQuality !== 'compressed';
+}
+
+/** Return the configured compressed preview size, clamped to the Studio UI limits. */
+export function getCompressedPreviewMaxDimension(
+  variant: string,
+  downloadQuality: unknown,
+  configuredMaxDimension: unknown,
+): number | undefined {
+  if (variant !== 'preview' || downloadQuality !== 'compressed') return undefined;
+  const parsed = typeof configuredMaxDimension === 'number'
+    ? configuredMaxDimension
+    : Number(configuredMaxDimension);
+  const value = Number.isFinite(parsed) && parsed > 0 ? parsed : 2400;
+  return Math.max(1200, Math.min(6000, Math.round(value)));
+}
