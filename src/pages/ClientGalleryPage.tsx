@@ -226,6 +226,9 @@ function CloudClientGallery({
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
   const selectionOpen = selectionPhase === 'final' && !selectionExpired;
+  const swipeModeOpen = selectionPhase !== 'locked' && !(selectionPhase === 'final' && selectionExpired);
+  const swipeAction: 'favorite' | 'selection' = selectionPhase === 'final' ? 'selection' : 'favorite';
+  const swipeCount = swipeAction === 'selection' ? selected.length : favorites.length;
   const maxSelections = Number(gallery.event.max_photo_selection ?? 0);
   const canDownload = Boolean((gallery.permissions?.download_allowed ?? gallery.event.client_downloads_enabled) && gallery.event.download_mode !== 'disabled' && gallery.event.download_mode !== 'paid');
   const activePhotoIndex = activePhoto ? photos.findIndex((asset) => asset.id === activePhoto.id) : -1;
@@ -238,16 +241,21 @@ function CloudClientGallery({
   const selectionDeckPhoto = photos[Math.min(selectionDeckIndex, Math.max(0, photos.length - 1))] ?? null;
   const decideSelectionDeck = async (select: boolean) => {
     if (!selectionDeckPhoto) return;
-    if (select && !selectionDeckPhoto.client_selected) {
-      if (!selectionOpen) {
-        setActionError('Final photo selection has not been opened by the studio yet.');
+    const alreadyChosen = swipeAction === 'selection'
+      ? Boolean(selectionDeckPhoto.client_selected)
+      : Boolean(selectionDeckPhoto.client_favorited);
+    if (select && !alreadyChosen) {
+      if (!swipeModeOpen) {
+        setActionError(selectionPhase === 'locked'
+          ? 'The studio has locked client photo selections.'
+          : 'The final selection deadline has passed.');
         return;
       }
-      if (maxSelections > 0 && selected.length >= maxSelections) {
-        setActionError('You have reached the maximum of ' + maxSelections + ' selected photos.');
+      if (swipeAction === 'selection' && maxSelections > 0 && selected.length >= maxSelections) {
+        setActionError('You have reached the maximum of ' + maxSelections + ' final selections.');
         return;
       }
-      const saved = await updatePhotoAction(selectionDeckPhoto, 'selection', true);
+      const saved = await updatePhotoAction(selectionDeckPhoto, swipeAction, true);
       if (!saved) return;
     }
     setSelectionDeckIndex((index) => Math.min(index + 1, photos.length));
@@ -395,18 +403,18 @@ function CloudClientGallery({
             </div>
             <div className="client-toolbar-tools">
               <span className="client-results-count">{selectionMode ? Math.min(selectionDeckIndex, photos.length) + ' / ' + photos.length + ' REVIEWED' : visible.length + ' MOMENTS'}</span>
-              <button type="button" className={'client-swipe-mode-toggle' + (selectionMode ? ' is-active' : '')} disabled={!selectionOpen && !selectionMode} onClick={() => { setSelectionMode((current) => !current); setSelectionDeckIndex(0); setSelectionDragX(0); }}>
-                <Sparkles size={14} /> {selectionMode ? 'Exit swipe selection' : 'Swipe to select'}
+              <button type="button" className={'client-swipe-mode-toggle' + (selectionMode ? ' is-active' : '')} disabled={!swipeModeOpen && !selectionMode} onClick={() => { setSelectionMode((current) => !current); setSelectionDeckIndex(0); setSelectionDragX(0); }}>
+                <Sparkles size={14} /> {selectionMode ? 'Exit swipe mode' : selectionPhase === 'final' ? 'Swipe final selection' : selectionPhase === 'locked' ? 'Selection locked' : 'Swipe to shortlist'}
               </button>
             </div>
           </div>}
           {selectionMode ? (
             <section className="client-swipe-selection">
               <div className="client-swipe-heading">
-                <div><span className="eyebrow">QUICK SELECTION · ONE PHOTO AT A TIME</span><h3>Keep the moments that matter.</h3><p>Swipe right to select, swipe left to skip. You can still change any choice later.</p></div>
-                <div className="client-swipe-counter"><strong>{selected.length}{maxSelections > 0 ? ' / ' + maxSelections : ''}</strong><span>SELECTED</span></div>
+                <div><span className="eyebrow">QUICK {swipeAction === 'selection' ? 'FINAL SELECTION' : 'SHORTLIST'} · ONE PHOTO AT A TIME</span><h3>{swipeAction === 'selection' ? 'Choose your final photographs.' : 'Keep the moments that matter.'}</h3><p>Swipe right to {swipeAction === 'selection' ? 'select for delivery' : 'add to your shortlist'}, swipe left to skip. You can still change choices later.</p></div>
+                <div className="client-swipe-counter"><strong>{swipeCount}{swipeAction === 'selection' && maxSelections > 0 ? ' / ' + maxSelections : ''}</strong><span>{swipeAction === 'selection' ? 'FINAL PICKS' : 'SHORTLISTED'}</span></div>
               </div>
-              {!selectionOpen && <div className="client-selection-hint">The studio will open final selection before you can confirm photographs.</div>}
+              {!swipeModeOpen && <div className="client-selection-hint">{selectionPhase === 'locked' ? 'The studio has locked this selection.' : 'The final selection deadline has passed.'}</div>}
               {selectionDeckPhoto && selectionDeckIndex < photos.length ? (
                 <div className="client-swipe-deck">
                   <div
@@ -422,18 +430,18 @@ function CloudClientGallery({
                     {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" />}
                     <div className="client-swipe-photo-shade" />
                     <span className={'client-swipe-stamp' + (selectionDragX > 24 ? ' is-select' : selectionDragX < -24 ? ' is-skip' : '')}>{selectionDragX > 24 ? 'SELECT' : selectionDragX < -24 ? 'SKIP' : 'YOUR PICK'}</span>
-                    <div className="client-swipe-photo-meta"><span>PHOTO {selectionDeckIndex + 1} / {photos.length}</span><strong>{selectionDeckPhoto.name}</strong><small>{selectionDeckPhoto.client_selected ? 'Already in your selection' : 'A moment from your event'}</small></div>
+                    <div className="client-swipe-photo-meta"><span>PHOTO {selectionDeckIndex + 1} / {photos.length}</span><strong>{selectionDeckPhoto.name}</strong><small>{(swipeAction === 'selection' ? selectionDeckPhoto.client_selected : selectionDeckPhoto.client_favourited) ? (swipeAction === 'selection' ? 'Already selected for delivery' : 'Already on your shortlist') : 'A moment from your event'}</small></div>
                   </div>
                   <div className="client-swipe-actions">
                     <button type="button" className="client-swipe-skip" onClick={() => void decideSelectionDeck(false)}><X size={19} /> Skip</button>
-                    <button type="button" className="client-swipe-select" onClick={() => void decideSelectionDeck(true)} disabled={!selectionOpen || (!selectionDeckPhoto.client_selected && maxSelections > 0 && selected.length >= maxSelections)}><Check size={19} /> {selectionDeckPhoto.client_selected ? 'Keep selected' : 'Select photo'}</button>
+                    <button type="button" className="client-swipe-select" onClick={() => void decideSelectionDeck(true)} disabled={!swipeModeOpen || (swipeAction === 'selection' && !selectionDeckPhoto.client_selected && maxSelections > 0 && selected.length >= maxSelections)}><Check size={19} /> {swipeAction === 'selection' ? (selectionDeckPhoto.client_selected ? 'Already selected' : 'Select for delivery') : (selectionDeckPhoto.client_favourited ? 'Already shortlisted' : 'Add to shortlist')}</button>
                   </div>
                   {selectionDeckIndex > 0 && <button type="button" className="client-swipe-back" onClick={() => { setSelectionDeckIndex((index) => Math.max(0, index - 1)); setSelectionDragX(0); }}>Review previous photo</button>}
                 </div>
               ) : (
                 <div className="client-swipe-complete"><Check size={30} /><strong>You've reviewed every photograph.</strong><span>Your selections are saved as you go. You can revisit the full collection or your selected photos anytime.</span><button type="button" onClick={() => { setSelectionMode(false); setFilter('selected'); }}>Review selected photos</button></div>
               )}
-              <div className="client-swipe-instructions"><span><ChevronLeft size={14} /> Swipe left to skip</span><span>Swipe right to select <ChevronRight size={14} /></span></div>
+              <div className="client-swipe-instructions"><span><ChevronLeft size={14} /> Swipe left to skip</span><span>Swipe right to {swipeAction === 'selection' ? 'select' : 'shortlist'} <ChevronRight size={14} /></span></div>
             </section>
           ) : visible.length === 0 ? (
             <div className="client-gallery-empty"><Images size={27} /><strong>{photos.length ? 'Nothing in this collection yet.' : 'Your collection is being prepared.'}</strong><span>{photos.length ? 'Choose another filter or collection.' : 'Only synced private photo previews can be shown here.'}</span></div>
