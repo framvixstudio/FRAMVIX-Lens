@@ -133,6 +133,7 @@ function EventToggle({
   value,
   onChange,
   tone = 'orange',
+  disabled = false,
 }: {
   icon: LucideIcon;
   title: string;
@@ -140,6 +141,7 @@ function EventToggle({
   value: boolean;
   onChange: (value: boolean) => void;
   tone?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="event-toggle-row">
@@ -151,6 +153,7 @@ function EventToggle({
         role="switch"
         aria-checked={value}
         aria-label={title + ' ' + toggleValue(value)}
+        disabled={disabled}
         onClick={() => onChange(!value)}
       ><i /></button>
     </div>
@@ -420,12 +423,26 @@ export default function EventStudioWorkspace({
   const [guestRole, setGuestRole] = useState<'guest' | 'admin'>('guest');
   const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => normalizeGalleryDesign({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
   const [designSaved, setDesignSaved] = useState(true);
-  const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({ ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark }));
+  const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => {
+    const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    return { ...watermark, enabled: Boolean(watermark.enabled && watermark.logoDriveFileId) };
+  });
   const [watermarkSaved, setWatermarkSaved] = useState(true);
   const [watermarkUploading, setWatermarkUploading] = useState(false);
   const [watermarkUploadError, setWatermarkUploadError] = useState('');
   const [watermarkLogoPreview, setWatermarkLogoPreview] = useState('');
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
+
+  useEffect(() => {
+    const next = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    setWatermarkDraft({ ...next, enabled: Boolean(next.enabled && next.logoDriveFileId) });
+    setWatermarkSaved(true);
+    setWatermarkUploadError('');
+    setWatermarkLogoPreview((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return '';
+    });
+  }, [event.id, event.watermark]);
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
   const folders = event.folders ?? [];
@@ -613,7 +630,9 @@ export default function EventStudioWorkspace({
             </div>
             <div className="event-toggle-grid">
               <EventToggle icon={CheckCircle2} title="Lock final selections" description="Prevent further client changes until the studio reopens selections." value={settings.selectionPhase === 'locked'} onChange={(value) => updateSelectionPhase(value ? 'locked' : 'final')} tone="violet" />
-              <EventToggle icon={CalendarDays} title="Instagram follow gate" description="Placeholder setting: follow verification needs a separate platform integration." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
+              <EventToggle icon={CalendarDays} title="Instagram follow step" description="Ask guests to open the studio Instagram profile before entering this gallery." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
+              <EventField label="Instagram profile URL" type="url" value={settings.instagramProfileUrl ?? "https://www.instagram.com/framvix_studio/"} onChange={(value) => updateSettings({ instagramProfileUrl: value.trim() }, "Instagram profile URL updated")} placeholder="https://www.instagram.com/your-account/" />
+              <div className="event-inline-note"><Info size={14} /> Instagram does not provide this gallery with a reliable follow-status check. Guests confirm after opening the profile; the app will not show a fake verification result.</div>
             </div>
             <div className="event-inline-note"><CircleAlert size={14} /> Auto archive moves an event out of active galleries; it never permanently deletes originals.</div>
           </div>
@@ -733,14 +752,8 @@ export default function EventStudioWorkspace({
               </div>
               <div className="event-watermark-logo-copy">
                 <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
-                <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive folder.</small>
-                {!event.driveDestination && (
-                  <div className="event-inline-note">
-                    <HardDrive size={14} /> Choose this event's Google Drive destination before uploading its watermark logo.
-                    <button className="btn-outline" type="button" onClick={() => setTab('drive')}>Set up Drive destination <ArrowRight size={13} /></button>
-                  </div>
-                )}
-                <label className="btn-outline">
+                <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive destination.</small>
+                <label className={'btn-outline' + (!event.driveDestination ? ' is-disabled' : '')}>
                   <Upload size={14} /> {watermarkUploading ? 'Uploading logo…' : 'Upload watermark logo'}
                   <input
                     type="file"
@@ -787,21 +800,28 @@ export default function EventStudioWorkspace({
               </div>
             </div>
 
+            {!event.driveDestination ? (
+              <div className="event-inline-note event-watermark-destination-note">
+                <CircleAlert size={15} />
+                <span><strong>Google Drive upload destination required.</strong> Your read-only source folder is connected, but watermark files need a write destination. Choose the event’s Drive folder once, then upload the transparent logo.</span>
+                <button type="button" className="btn-outline" onClick={() => setTab('drive')}>Set up Drive destination <ArrowRight size={13} /></button>
+              </div>
+            ) : (
+              <div className="event-inline-note event-watermark-destination-ready">
+                <CheckCircle2 size={14} /> Watermark files will be stored in <strong>{event.driveDestination.folderName}</strong>.
+              </div>
+            )}
+
             <EventToggle
               icon={Stamp}
               title="Enable logo watermark on downloads"
-              description="Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
+              description={watermarkDraft.logoDriveFileId
+                ? "Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
+                : "Upload a transparent PNG or WebP logo before enabling watermarked downloads."}
               value={watermarkDraft.enabled}
-              onChange={(value) => {
-                if (value && !watermarkDraft.logoDriveFileId) {
-                  setWatermarkUploadError('Upload your transparent logo before enabling watermark downloads.');
-                  return;
-                }
-                setWatermarkDraft((current) => ({ ...current, enabled: value }));
-                setWatermarkUploadError('');
-                setWatermarkSaved(false);
-              }}
+              onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: Boolean(value && current.logoDriveFileId) })); setWatermarkSaved(false); }}
               tone="green"
+              disabled={!watermarkDraft.logoDriveFileId || !event.driveDestination}
             />
 
             <div className="event-config-grid">
@@ -845,22 +865,13 @@ export default function EventStudioWorkspace({
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  void save(
-                    { watermark: watermarkDraft },
-                    'Delivery watermark updated',
-                    (watermarkDraft.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + watermarkDraft.downloadQuality + ' quality',
-                  ).then(() => {
-                    setWatermarkSaved(true);
-                    setWatermarkUploadError('');
-                  }).catch((error: unknown) => {
-                    setWatermarkUploadError(error instanceof Error ? error.message : 'Could not save watermark settings.');
-                  });
-                }}
-                disabled={watermarkSaved || watermarkUploading}
-              ><Check size={14} /> Save watermark settings</button>
+              <button className="btn-primary" onClick={() => {
+                const safeWatermark = { ...watermarkDraft, enabled: Boolean(watermarkDraft.enabled && watermarkDraft.logoDriveFileId) };
+                void save({ watermark: safeWatermark }, 'Delivery watermark updated', (safeWatermark.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + safeWatermark.downloadQuality + ' quality').then(() => {
+                  setWatermarkDraft(safeWatermark);
+                  setWatermarkSaved(true);
+                });
+              }} disabled={watermarkSaved || watermarkUploading || (watermarkDraft.enabled && !watermarkDraft.logoDriveFileId)}><Check size={14} /> Save watermark settings</button>
             </div>
             <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>
@@ -1252,7 +1263,7 @@ export default function EventStudioWorkspace({
     face: renderFace,
     videos: renderVideos,
     selections: renderSelections,
-    sharing: () => <ShareAccessPanel event={event} media={assets} onSave={(next) => onUpdate(next, 'Sharing settings updated')} />,
+    sharing: () => <ShareAccessPanel event={event} media={assets} onSave={onUpdate} />,
     analytics: renderAnalytics,
     watermark: renderWatermark,
     drive: renderDrive,

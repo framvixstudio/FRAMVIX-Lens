@@ -3,9 +3,12 @@ import { ImageOff, LoaderCircle } from 'lucide-react';
 import { fetchDriveMediaBlob, type DriveMediaVariant } from '../lib/drive-delivery';
 import './DriveMediaImage.css';
 
+const EMPTY_FALLBACK_MEDIA_ASSET_IDS: string[] = [];
+
 type Props = {
   token: string;
   mediaAssetId?: string;
+  fallbackMediaAssetIds?: string[];
   alt: string;
   variant?: DriveMediaVariant;
   sessionId?: string;
@@ -15,11 +18,14 @@ type Props = {
   eventId?: string;
   className?: string;
   loading?: 'eager' | 'lazy';
+  mimeType?: string;
+  onImageLoad?: (width: number, height: number) => void;
 };
 
 export default function DriveMediaImage({
   token,
   mediaAssetId,
+  fallbackMediaAssetIds = EMPTY_FALLBACK_MEDIA_ASSET_IDS,
   alt,
   variant = 'thumbnail',
   sessionId,
@@ -29,12 +35,17 @@ export default function DriveMediaImage({
   eventId,
   className,
   loading = 'lazy',
+  mimeType,
+  onImageLoad,
 }: Props) {
   const placeholderRef = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const isOverlay = Boolean(className?.split(/\\s+/).includes('client-watermark-logo'));
+  const isOverlay = Boolean(className?.split(/\s+/).includes('client-watermark-logo'));
+  // Depend on the fallback IDs' contents, not the array identity. Inline arrays from callers
+  // must not tear down/revoke a live object URL and restart every thumbnail request on render.
+  const fallbackMediaAssetIdsKey = fallbackMediaAssetIds.join('|');
 
   useEffect(() => {
     let active = true;
@@ -45,21 +56,31 @@ export default function DriveMediaImage({
     setErrorMessage('');
 
     const load = async () => {
-      try {
-        const blob = await fetchDriveMediaBlob(token, mediaAssetId, variant, {
-          sessionId,
-          noticeVersion,
-          passwordSession,
-          ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
-        });
-        if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      } catch (error) {
-        if (active) {
-          setFailed(true);
-          setErrorMessage(error instanceof Error ? error.message : 'The private Drive preview could not be loaded.');
+      const fallbackIds = fallbackMediaAssetIdsKey ? fallbackMediaAssetIdsKey.split('|') : [];
+      const candidates = [mediaAssetId, ...fallbackIds].filter((value, index, all): value is string =>
+        Boolean(value) && all.indexOf(value) === index
+      );
+      let lastError: unknown = null;
+      for (const candidate of candidates) {
+        try {
+          const blob = await fetchDriveMediaBlob(token, candidate, variant, {
+            sessionId,
+            noticeVersion,
+            passwordSession,
+            ...(mimeType ? { expectedMimeType: mimeType } : {}),
+            ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
+          });
+          if (!active) return;
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+          return;
+        } catch (error) {
+          lastError = error;
         }
+      }
+      if (active) {
+        setFailed(true);
+        setErrorMessage(lastError instanceof Error ? lastError.message : 'The private Drive preview could not be loaded.');
       }
     };
 
@@ -83,9 +104,17 @@ export default function DriveMediaImage({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
+  }, [token, mediaAssetId, fallbackMediaAssetIdsKey, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading, mimeType]);
 
-  if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
+  if (url) return (
+    <img
+      className={className}
+      src={url}
+      alt={alt}
+      loading={loading}
+      onLoad={(event) => onImageLoad?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
+    />
+  );
 
   const detail = studioOwnerId ? errorMessage : 'Refresh the gallery or contact the studio.';
   return (

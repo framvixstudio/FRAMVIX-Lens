@@ -58,6 +58,7 @@ export interface EventSettings {
   downloadPassword?: string;
   screenshotWatermark: boolean;
   instagramFollowRequired: boolean;
+  instagramProfileUrl?: string;
   guestRegistrationRequired: boolean;
   guestRequireName: boolean;
   guestRequirePhone: boolean;
@@ -166,8 +167,13 @@ export interface LensEvent {
   galleryEnabled: boolean;
   clientShareToken?: string;
   guestShareToken?: string;
+  fullGuestShareToken?: string;
+  vipShareToken?: string;
   clientShareEnabled?: boolean;
   guestShareEnabled?: boolean;
+  guestDiscoveryLinkEnabled?: boolean;
+  fullGuestShareEnabled?: boolean;
+  vipShareEnabled?: boolean;
   clientDownloadsEnabled?: boolean;
   guestDownloadsEnabled?: boolean;
   coverMediaId?: string;
@@ -244,6 +250,7 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
   downloadPasswordEnabled: false,
   screenshotWatermark: true,
   instagramFollowRequired: false,
+  instagramProfileUrl: 'https://www.instagram.com/framvix_studio/',
   guestRegistrationRequired: false,
   guestRequireName: true,
   guestRequirePhone: false,

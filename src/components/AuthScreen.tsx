@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Aperture, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
-const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
+const BRAND_LOGO = 'https://raw.githubusercontent.com/framvixstudio/Framvix/main/public/brand/framvix-logo-horizontal.png';
 
 export default function AuthScreen() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -33,11 +33,7 @@ export default function AuthScreen() {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: {
-            // Keep confirmation links on the same host the user is currently using.
-            // Supabase's Site URL remains the fallback, but should not force localhost in production.
-            emailRedirectTo: window.location.origin,
-          },
+          options: { emailRedirectTo: window.location.origin + '/' },
         });
         if (signUpError) throw signUpError;
         if (!data.session) {
