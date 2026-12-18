@@ -15,6 +15,7 @@ type Query<T> = PromiseLike<SupabaseResult<T>> & {
   maybeSingle(): Promise<SupabaseResult<T>>;
 };
 type EventRow = { custom_settings: unknown };
+type StudioProfileRow = { brand_settings: unknown };
 type MediaRow = {
   id: string;
   owner_id: string;
@@ -31,6 +32,8 @@ type AdminClient = {
   rpc(name: string, args: Record<string, unknown>): Promise<SupabaseResult<unknown>>;
   from(table: 'media_assets'): Query<MediaRow>;
   from(table: 'events'): Query<EventRow>;
+  from(table: 'studio_profiles'): Query<StudioProfileRow>;
+  storage: { from(bucket: 'studio-brand-assets'): { download(path: string): Promise<SupabaseResult<Blob>> } };
 };
 type Access = {
   owner_id?: string;
@@ -282,12 +285,51 @@ async function mediaHandler(req: Request, ctx: Context) {
   let fileName = '';
   let mimeType = '';
   let isVideo = false;
+  let studioWatermark: Record<string, unknown> | null = null;
+
+  if (isLogo || (variant === 'download' && access)) {
+    const { data: profile, error: profileError } = await admin.from('studio_profiles')
+      .select('brand_settings')
+      .eq('owner_id', ownerId)
+      .maybeSingle();
+    if (profileError) return json({ error: 'Studio watermark settings could not be loaded.' }, 503);
+    const brandSettings = profile?.brand_settings;
+    const candidate = brandSettings && typeof brandSettings === 'object' && !Array.isArray(brandSettings)
+      ? (brandSettings as Record<string, unknown>).watermark
+      : null;
+    studioWatermark = candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+      ? candidate as Record<string, unknown>
+      : null;
+  }
 
   if (isLogo) {
-    let watermark: unknown;
-    if (access) {
-      watermark = access.event?.watermark;
-    } else if (studioRequest) {
+    const logoPath = studioWatermark?.logoStoragePath;
+    if (typeof logoPath === 'string' &&
+        logoPath.startsWith(ownerId + '/watermark/') &&
+        !logoPath.split('/').some((part) => part === '..')) {
+      const { data: logoBlob, error: logoError } = await admin.storage
+        .from('studio-brand-assets')
+        .download(logoPath);
+      if (logoError || !logoBlob) {
+        console.error('Studio watermark storage read failed:', logoError?.code ?? 'unknown');
+        return json({ error: 'The studio watermark logo could not be loaded. Re-upload it in Studio Watermark settings.' }, 404);
+      }
+      const savedMime = studioWatermark?.logoMimeType;
+      const logoMime = savedMime === 'image/webp' ? 'image/webp' : 'image/png';
+      return new Response(logoBlob, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': logoMime,
+          'Cache-Control': 'private, no-store, max-age=0',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Disposition': 'inline; filename="framvix-studio-watermark.' + (logoMime === 'image/webp' ? 'webp' : 'png') + '"',
+        },
+      });
+    }
+
+    let watermark: unknown = access?.event?.watermark;
+    if (!watermark && studioRequest) {
       const { data: eventRow, error: eventError } = await admin.from('events')
         .select('custom_settings')
         .eq('id', eventId)
@@ -300,11 +342,11 @@ async function mediaHandler(req: Request, ctx: Context) {
         : null;
     }
     if (!watermark || typeof watermark !== 'object' || Array.isArray(watermark)) {
-      return json({ error: 'This event does not have a watermark logo configured.' }, 404);
+      return json({ error: 'This studio does not have a watermark logo configured.' }, 404);
     }
     const logoId = (watermark as Record<string, unknown>).logoDriveFileId;
-    if (typeof logoId !== 'string' || !logoId || logoId.length > 200) {
-      return json({ error: 'This event does not have an uploaded watermark logo.' }, 404);
+    if (typeof logoId !== 'string' || !logoId || logoId.length > 200 || logoId === 'studio-storage') {
+      return json({ error: 'This studio does not have an uploaded watermark logo.' }, 404);
     }
     fileId = logoId;
     fileName = 'framvix-watermark.png';
@@ -339,7 +381,7 @@ async function mediaHandler(req: Request, ctx: Context) {
   }
 
   try {
-    const watermarkSettings = access?.event?.watermark;
+    const watermarkSettings = studioWatermark ?? access?.event?.watermark;
     const publicWatermarkedDownload = Boolean(
       variant === 'download' && access && watermarkSettings &&
       typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings) &&
