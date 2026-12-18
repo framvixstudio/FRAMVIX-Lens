@@ -1219,7 +1219,7 @@ export default function EventStudioWorkspace({
     face: renderFace,
     videos: renderVideos,
     selections: renderSelections,
-    sharing: () => <ShareAccessPanel event={event} media={assets} onSave={(next) => onUpdate(next, 'Sharing settings updated')} />,
+    sharing: () => <ShareAccessPanel event={event} media={assets} onSave={onUpdate} />,
     analytics: renderAnalytics,
     watermark: renderWatermark,
     drive: renderDrive,
