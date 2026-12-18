@@ -73,6 +73,7 @@ import {
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import type { Session } from '@supabase/supabase-js';
+import type { Json } from './lib/database.types';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
@@ -96,6 +97,7 @@ import {
   type LensEvent,
   type MediaAsset,
   type WorkspaceSnapshot,
+  type WatermarkSettings,
 } from './lib/types';
 import { loadGoogleIdentityServices, requestGoogleDriveAccess, uploadGoogleDriveOriginal, type GoogleDriveFile, type GoogleDriveImportItem } from './lib/google-drive';
 
@@ -136,16 +138,18 @@ function Workspace() {
   const [toast, setToast] = useState<ToastState>(null);
   const authUserId = authSession?.user?.id;
   const authUserEmail = authSession?.user?.email;
+  const [studioWatermark, setStudioWatermark] = useState<WatermarkSettings>(DEFAULT_WATERMARK_SETTINGS);
 
   const refresh = useCallback(async () => {
     const local = await getWorkspaceSnapshot();
     let next: WorkspaceSnapshot = local;
     const ownerId = authSession?.user?.id;
     if (supabase && ownerId) {
-      const [cloudEvents, cloudMedia, galleryActionsResult] = await Promise.all([
+      const [cloudEvents, cloudMedia, galleryActionsResult, profileResult] = await Promise.all([
         loadCloudEvents(ownerId),
         loadCloudMedia(ownerId),
         supabase.functions.invoke('gallery-access-drive', { body: { action: 'studio-gallery-actions' } }),
+        supabase.from('studio_profiles').select('brand_settings').eq('owner_id', ownerId).maybeSingle(),
       ]);
       if (galleryActionsResult.error || galleryActionsResult.data?.error) {
         throw new Error(galleryActionsResult.data?.error || galleryActionsResult.error?.message || 'Could not sync client gallery choices.');
@@ -155,13 +159,27 @@ function Workspace() {
         favorites?: Array<{ media_asset_id: string }>;
         guest_favorites?: Array<{ media_asset_id: string }>;
       };
+      if (profileResult.error) throw profileResult.error;
+      const brandSettings = profileResult.data?.brand_settings && typeof profileResult.data.brand_settings === 'object'
+        ? profileResult.data.brand_settings as Record<string, unknown>
+        : {};
+      const savedWatermark = brandSettings.watermark && typeof brandSettings.watermark === 'object'
+        ? brandSettings.watermark as Partial<WatermarkSettings> & { logoStoragePath?: string }
+        : null;
+      const hasGlobalLogo = Boolean(savedWatermark?.logoStoragePath || savedWatermark?.logoDriveFileId);
+      const globalWatermark: WatermarkSettings = {
+        ...DEFAULT_WATERMARK_SETTINGS,
+        ...(savedWatermark ?? {}),
+        logoDriveFileId: savedWatermark?.logoStoragePath ? 'studio-storage' : savedWatermark?.logoDriveFileId,
+      };
+      setStudioWatermark(globalWatermark);
       const selectedMediaIds = new Set((galleryActions.selections ?? []).map((item) => item.media_asset_id));
       const favoriteMediaIds = new Set((galleryActions.favorites ?? []).map((item) => item.media_asset_id));
       const guestFavoriteMediaIds = new Set((galleryActions.guest_favorites ?? []).map((item) => item.media_asset_id));
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
-        if (!localEvent) return cloudEvent;
+        if (!localEvent) return hasGlobalLogo ? { ...cloudEvent, watermark: globalWatermark } : cloudEvent;
         localById.delete(cloudEvent.id);
 
         const localUpdatedAt = Date.parse(localEvent.updatedAt || '');
@@ -176,6 +194,7 @@ function Workspace() {
         // this prevents a failed offline/cloud save from being overwritten by stale data.
         return {
           ...latestEvent,
+          ...(hasGlobalLogo ? { watermark: globalWatermark } : {}),
           // Raw bearer tokens stay in this browser's IndexedDB and are never written to cloud rows.
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
@@ -196,7 +215,9 @@ function Workspace() {
         };
       });
       next = {
-        events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
+        events: [...merged, ...localById.values()]
+          .map((event) => hasGlobalLogo ? { ...event, watermark: globalWatermark } : event)
+          .sort((a, b) => b.date.localeCompare(a.date)),
         // Drive rows replace any old IndexedDB copy of the same media ID.
         media: [...localMediaById.values(), ...mediaWithDriveMetadata]
           .map((asset) => ({
@@ -629,30 +650,66 @@ function Workspace() {
     else if (action) notify(action + ' saved.', 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
-  const handleUploadWatermarkLogo = useCallback(async (event: LensEvent, file: File) => {
+  const handleSaveStudioWatermark = useCallback(async (settings: WatermarkSettings) => {
+    if (!authUserId || !supabase) throw new Error('Sign in before changing studio watermark settings.');
+    const { data: profile, error: profileError } = await supabase
+      .from('studio_profiles')
+      .select('brand_settings')
+      .eq('owner_id', authUserId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const brandSettings = profile?.brand_settings && typeof profile.brand_settings === 'object'
+      ? profile.brand_settings as Record<string, unknown>
+      : {};
+    const nextWatermark = { ...settings };
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as NonNullable<Json>;
+    const { error } = await supabase.from('studio_profiles')
+      .update({ brand_settings: nextBrandSettings })
+      .eq('owner_id', authUserId);
+    if (error) throw error;
+    setStudioWatermark(nextWatermark);
+    await refresh();
+    notify('Studio-wide watermark settings saved. They now apply to every event.', 'success');
+  }, [authUserId, notify, refresh]);
+
+  const handleUploadWatermarkLogo = useCallback(async (_event: LensEvent, file: File) => {
     if (!authUserId || !supabase) throw new Error('Sign in before uploading a studio watermark logo.');
-    if (!event.driveDestination) throw new Error('Connect this event to a Google Drive destination before uploading its watermark.');
     if (!['image/png', 'image/webp'].includes(file.type)) throw new Error('Use a transparent PNG or WebP watermark logo.');
     if (file.size > 5 * 1024 * 1024) throw new Error('The watermark logo must be 5 MB or smaller.');
-    if (!GOOGLE_CLIENT_ID) throw new Error('Google Drive is not configured. Check VITE_GOOGLE_CLIENT_ID in .env.local.');
-    const accessToken = await requestGoogleDriveAccess(GOOGLE_CLIENT_ID, GOOGLE_DRIVE_FILE_SCOPE);
-    const watermarkId = createId('watermark');
-    const remote = await uploadGoogleDriveOriginal(
-      accessToken,
-      event.driveDestination.folderId,
-      file,
-      event.id,
-      watermarkId,
-    );
-    const watermark = {
-      ...DEFAULT_WATERMARK_SETTINGS,
-      ...event.watermark,
-      logoDriveFileId: remote.id,
-      logoFileName: remote.name,
+    const extension = file.type === 'image/webp' ? 'webp' : 'png';
+    const storagePath = authUserId + '/watermark/logo.' + extension;
+    const { error: uploadError } = await supabase.storage
+      .from('studio-brand-assets')
+      .upload(storagePath, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
+    if (uploadError) throw new Error('Could not save the studio watermark logo: ' + uploadError.message);
+
+    const { data: profile, error: profileError } = await supabase
+      .from('studio_profiles')
+      .select('brand_settings')
+      .eq('owner_id', authUserId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    const brandSettings = profile?.brand_settings && typeof profile.brand_settings === 'object'
+      ? profile.brand_settings as Record<string, unknown>
+      : {};
+    const nextWatermark: WatermarkSettings = {
+      ...studioWatermark,
+      enabled: true,
+      logoDriveFileId: 'studio-storage',
+      logoStoragePath: storagePath,
+      logoFileName: file.name,
+      logoMimeType: file.type,
     };
-    await handleUpdateEvent({ ...event, watermark }, 'Watermark logo uploaded');
-    return { logoDriveFileId: remote.id, logoFileName: remote.name };
-  }, [authUserId, handleUpdateEvent]);
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as NonNullable<Json>;
+    const { error: saveError } = await supabase.from('studio_profiles')
+      .update({ brand_settings: nextBrandSettings })
+      .eq('owner_id', authUserId);
+    if (saveError) throw new Error('The logo uploaded, but its studio settings could not be saved: ' + saveError.message);
+    setStudioWatermark(nextWatermark);
+    await refresh();
+    notify('Watermark logo saved once for the whole studio.', 'success');
+    return { logoDriveFileId: 'studio-storage', logoFileName: file.name };
+  }, [authUserId, notify, refresh, studioWatermark]);
 
   const handleDriveOAuthResult = useCallback((message: string, tone: 'success' | 'error') => {
     notify(message, tone);
@@ -676,10 +733,10 @@ function Workspace() {
   const handleStudioDownload = useCallback(async (asset: MediaAsset) => {
     const event = snapshot.events.find((item) => item.id === asset.eventId);
     if (!event) throw new Error('The event for this file is unavailable.');
-    const storedWatermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    const storedWatermark = { ...DEFAULT_WATERMARK_SETTINGS, ...studioWatermark };
     const watermark = {
       ...storedWatermark,
-      enabled: Boolean(storedWatermark.enabled && storedWatermark.logoDriveFileId),
+      enabled: Boolean(storedWatermark.enabled && (storedWatermark.logoStoragePath || storedWatermark.logoDriveFileId)),
     };
     const ownerId = asset.driveOwnerId ?? authUserId;
     if (asset.driveFileId && (!ownerId || !supabase)) {
@@ -690,7 +747,7 @@ function Workspace() {
       ? await fetchDriveMediaBlob('', asset.id, 'download', { studio, expectedMimeType: asset.mimeType })
       : asset.blob;
     if (!source) throw new Error('The original is not available in Drive or this browser. Re-sync the event folder.');
-    const logo = watermark.enabled && watermark.logoDriveFileId && studio && supabase
+    const logo = watermark.enabled && (watermark.logoStoragePath || watermark.logoDriveFileId) && studio && supabase
       ? await fetchDriveMediaBlob('', undefined, 'watermark', { studio, expectedMimeType: 'image/png' })
       : null;
     const prepared = await createDeliveryBlob(source, logo, watermark);
@@ -701,7 +758,7 @@ function Workspace() {
     const outputName = baseName + (watermark.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.') + extension;
     triggerBlobDownload(prepared.blob, outputName);
     notify('Download started: ' + outputName, 'success');
-  }, [authUserId, notify, snapshot.events]);
+  }, [authUserId, notify, snapshot.events, studioWatermark]);
 
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset.driveFileId ? { ...asset, blob: undefined } : asset);
@@ -758,12 +815,12 @@ function Workspace() {
         });
         return { ...asset, blob };
       }));
-      const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+      const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...studioWatermark };
       let watermarkLogo: Blob | null = null;
       if (watermark.enabled) {
-        if (!watermark.logoDriveFileId) throw new Error('Upload a transparent watermark logo before exporting this event.');
+        if (!watermark.logoStoragePath && !watermark.logoDriveFileId) throw new Error('Upload a studio watermark logo in the event Watermark tab before exporting.');
         const ownerId = assets.find((asset) => asset.driveOwnerId)?.driveOwnerId ?? authUserId;
-        if (!ownerId) throw new Error('Connect the studio Google Drive account before exporting a watermarked archive.');
+        if (!ownerId) throw new Error('Sign in to the Studio account before exporting a watermarked archive.');
         watermarkLogo = await fetchDriveMediaBlob('', undefined, 'watermark', {
           studio: { ownerId, eventId: event.id },
         });
@@ -774,7 +831,7 @@ function Workspace() {
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not prepare event archive.', 'error');
     }
-  }, [authUserId, notify, snapshot.media]);
+  }, [authUserId, notify, snapshot.media, studioWatermark]);
 
   const handleRefresh = useCallback(async () => {
     await refresh();
@@ -904,7 +961,7 @@ function Workspace() {
             <Route path="/drive/callback" element={<DriveOAuthCallback onComplete={handleDriveOAuthResult} />} />
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} studioWatermark={studioWatermark} onSaveStudioWatermark={handleSaveStudioWatermark} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />
@@ -935,6 +992,8 @@ function Workspace() {
         <PhotoViewer
           asset={snapshot.media.find((item) => item.id === selectedPhoto.id) ?? selectedPhoto}
           assets={snapshot.media.filter((item) => item.eventId === selectedPhoto.eventId).sort((left, right) => left.createdAt.localeCompare(right.createdAt))}
+          studioOwnerId={authUserId}
+          watermarkSettings={studioWatermark}
           onNavigate={setSelectedPhoto}
           onClose={() => setSelectedPhoto(null)}
           onFavorite={handleFavorite}
@@ -1394,7 +1453,7 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
+function PhotoViewer({ asset, assets, studioOwnerId, watermarkSettings, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; studioOwnerId?: string; watermarkSettings: WatermarkSettings; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
@@ -1482,6 +1541,22 @@ function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete,
             : url && (isVideo
               ? <video className="viewer-original-image" src={url} controls autoPlay onLoadedMetadata={(event) => handleMediaLoad(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} />
               : <img className="viewer-original-image" src={url} alt={asset.name} onLoad={(event) => handleMediaLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />)}
+          {!isVideo && watermarkSettings.enabled && (watermarkSettings.logoStoragePath || watermarkSettings.logoDriveFileId) && (asset.driveOwnerId || studioOwnerId) && (
+            <div
+              className="studio-viewer-watermark"
+              style={{
+                width: Math.max(5, Math.min(35, watermarkSettings.sizePercent)) + '%',
+                opacity: Math.max(8, Math.min(100, watermarkSettings.opacity)) / 100,
+                left: watermarkSettings.position.includes('left') ? '4%' : watermarkSettings.position === 'center' ? '50%' : undefined,
+                right: watermarkSettings.position.includes('right') ? '4%' : undefined,
+                top: watermarkSettings.position.includes('top') ? '4%' : watermarkSettings.position === 'center' ? '50%' : undefined,
+                bottom: watermarkSettings.position.includes('bottom') ? '4%' : undefined,
+                transform: watermarkSettings.position === 'center' ? 'translate(-50%, -50%)' : undefined,
+              }}
+            >
+              <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId ?? studioOwnerId} eventId={asset.eventId} variant="watermark" alt="FRAMVIX Studio watermark" loading="eager" />
+            </div>
+          )}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
         {canNavigate && <button className="viewer-nav viewer-nav-next" onClick={() => navigate(1)} disabled={assetIndex === assets.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
