@@ -1757,7 +1757,7 @@ function CatEyePage({
         }
 
         if (supabase) {
-          const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{3}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+          const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
           if (isUuid(selectedEvent) && isUuid(asset.id)) {
             const { data, error: syncError } = await supabase.functions.invoke('gallery-access-drive', {
               body: {
