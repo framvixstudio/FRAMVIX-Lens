@@ -14,14 +14,11 @@ The repository includes `public/_redirects` for React SPA routes and `public/_he
 
 ## One-command manual release
 
-From the local repository, use the PowerShell block below. It updates `main`, checks local credentials without printing them, installs dependencies, runs lint/build and uploads the finished `dist` directory to the existing Pages project:
+From the local repository, use the PowerShell block below. It checks for local changes, updates `main` with a safe fast-forward pull, checks browser configuration without printing credentials, installs dependencies, runs lint/build and uploads the finished `dist` directory to the existing Pages project:
 
 ```powershell
 cd C:\Users\kaush\FRAMVIX-Lens
-git fetch origin
-git switch main
-git pull --ff-only origin main
-.\scripts\deploy-cloudflare.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-cloudflare.ps1
 ```
 
 The script stops if the working tree has uncommitted changes, Node.js is not 22, the local `.env.local` has missing/placeholder browser values, lint/build fails, the SPA/security files are absent, or Wrangler deployment fails. It does not enable automatic deployments.
