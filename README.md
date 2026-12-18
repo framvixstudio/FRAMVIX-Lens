@@ -18,7 +18,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
 - Four independent sharing profiles — Client Photo Selection, Guest Discovery (selfie-only), Full Guest (registered all-photo access) and VIP (direct all-photo access) — each with its own secure URL, QR, pause/revoke and regenerate controls. Raw bearer URLs stay in the studio browser's IndexedDB; Supabase stores only token hashes, so use the same browser profile to manage previously generated links.
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
-- Event-level transparent PNG/WebP logo watermark: upload to Google Drive, enable/disable, position, opacity, logo width, Original/Compressed download quality and JPEG output controls.
+- Studio-wide transparent PNG/WebP watermark: upload once to private Supabase Storage, then reuse across all events, Client/Guest previews and generated photo downloads; configure position, opacity, logo width and Original/Compressed delivery.
 - Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
 - Google Picker parent-folder selection with automatic event-specific subfolder creation; new original photos/videos upload directly to Google Drive using `drive.file` and resumable chunks.
 
@@ -28,15 +28,15 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Cloud persistence for event details/settings, event folders, guest permission records and event activity.
 - Original photos/videos and gallery media are served directly from Google Drive through a private authenticated Edge Function proxy. Supabase stores event/settings, Drive file IDs, permissions, consent, activity and face-index metadata only. No photo/video bytes or thumbnails are uploaded to Supabase Storage.
 - Generated Supabase Database types in src/lib/database.types.ts.
-- RLS-protected studio data and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
+- RLS-protected studio data, a private `studio-brand-assets` bucket for the single studio watermark logo, and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
 
 ### Drive-native delivery architecture
 
 - Google Drive is the source of truth for original media and browser gallery previews. The `drive-media` Edge Function validates the share token or studio user, refreshes the owner's Drive access token and streams the selected file through a private proxy. Raw Drive URLs are not sent to client/guest pages.
 - The new `gallery-access-drive` Edge Function is additive; the existing `gallery-access` endpoint remains intact for currently deployed clients.
 - The `drive-connect` Edge Function runs server-side Google OAuth. Refresh tokens are encrypted in Supabase Vault; only the studio owner and service-role Edge Functions can use them.
-- The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Studio exports can use the original file. For public downloads with watermarking enabled, the media proxy intentionally serves a private Drive thumbnail rendition instead of the original, then the browser applies the watermark. This blocks direct retrieval of the unwatermarked original through the public download route, but can reduce delivered resolution. Screenshots remain possible.
-- Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
+- The transparent watermark logo is stored once in the private Supabase Storage `studio-brand-assets` bucket and reused across every event. It is delivered only through the authenticated studio or token-authorized media proxy. For public downloads with watermarking enabled, the media proxy uses a private Drive preview rendition rather than exposing an unwatermarked original; the browser applies the watermark. This can reduce delivery resolution. Drive originals remain untouched, and screenshots remain possible.
+- Supabase Postgres stores metadata, permissions, consent, activity and face-index records. Supabase Storage contains only the small studio watermark brand asset in `studio-brand-assets`; do not upload photos, videos, thumbnails or preview derivatives to `lens-previews`.
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
 - The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` before connecting a studio Drive account. The callback is derived from the requesting app origin, so a production Cloudflare session returns to `https://framvix-lens.pages.dev` rather than localhost. See `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
