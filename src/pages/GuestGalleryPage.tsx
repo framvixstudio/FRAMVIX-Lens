@@ -223,6 +223,7 @@ function CameraCapture({
           <span className="guest-camera-guide" />
           <span className={'guest-camera-live' + (cameraReady ? '' : ' is-preparing')}><i /> {cameraReady ? 'CAMERA READY' : 'PREPARING CAMERA'}</span>
           <button type="button" className="guest-camera-capture" onClick={() => void capture()} disabled={busy || !cameraReady}><Camera size={17} /> Capture selfie</button>
+          <label className="guest-camera-upload"><Images size={14} /> Use a selfie photo instead<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" capture="user" disabled={busy} onChange={(change) => { const file = change.target.files?.[0]; if (file) { if (!file.type.startsWith('image/')) setCameraError('Choose a JPG, PNG, WebP or AVIF selfie.'); else if (file.size > 12 * 1024 * 1024) setCameraError('Choose a selfie smaller than 12 MB.'); else { setCameraError(''); onCapture(file); } } change.target.value = ''; }} /></label>
         </div>
       ) : (
         <div className={'guest-camera-idle' + (selfie ? ' has-selfie' : '')}>
