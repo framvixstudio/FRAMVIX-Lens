@@ -209,14 +209,15 @@ async function mediaHandler(req: Request, ctx: Context) {
     ownerId = access.owner_id;
     eventId = access.event_id;
     const permissions = access.permissions ?? {};
+    let isGuestLandingCover = false;
     if (access.access_type === 'guest') {
-      // Before registration, a guest event link may fetch only the studio-selected cover thumbnail.
+      // Before registration, the root guest token can fetch only the selected cover thumbnail.
       const coverId = typeof access.event?.cover_media_id === 'string' ? access.event.cover_media_id : '';
-      const isSelectedCover = variant === 'thumbnail' &&
+      isGuestLandingCover = variant === 'thumbnail' &&
         isUuid(body.media_asset_id) &&
         coverId.length > 0 &&
         body.media_asset_id === coverId;
-      if (!isSelectedCover) {
+      if (!isGuestLandingCover) {
         return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
       }
     }
@@ -236,7 +237,7 @@ async function mediaHandler(req: Request, ctx: Context) {
         });
         if (matchError || matched !== true) return json({ error: 'This photo is not available in your recent, consented guest matches.' }, 403);
       }
-    } else if (access.access_type !== 'client') {
+    } else if (!canAccessGalleryMediaType(access.access_type, isGuestLandingCover)) {
       return json({ error: 'This gallery access type cannot open media.' }, 403);
     }
     const downloadMode = String(access.event?.download_mode ?? 'free');
