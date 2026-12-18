@@ -198,3 +198,8 @@ Do not run a legacy preview backfill. Drive is the media source.
 - Selected-folder guest permissions remain a separate follow-up; do not use selected-folder mode for real guests until that feature is completed and tested.
 - A watermark is baked into generated download copies. It cannot prevent screenshots or a photograph of the screen.
 - Check GitHub Actions CI on the feature branch. Do not merge or publish until CI and the browser checks pass.
+
+
+## Manual Cloudflare Pages release
+
+Automatic Git deployments are intentionally paused. After local validation, run `npm run build` and then `npx wrangler pages deploy dist --project-name framvix-lens --branch main` from the repository root. Confirm the deployment is marked Production in the Cloudflare Pages dashboard before smoke-testing `https://framvix-lens.pages.dev`.
