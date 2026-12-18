@@ -215,7 +215,7 @@ function CameraCapture({
     <section className="guest-camera-panel">
       <div className="guest-camera-heading">
         <span className="guest-camera-icon"><Camera size={20} /></span>
-        <div><strong>Live selfie recognition</strong><small>Use your phone's front camera. No photo upload is available here.</small></div>
+        <div><strong>Live selfie recognition</strong><small>Use your front camera or choose a clear selfie. Face analysis stays on this device.</small></div>
       </div>
       {active ? (
         <div className="guest-camera-preview">
@@ -230,6 +230,7 @@ function CameraCapture({
           {selfie ? <><strong>Selfie captured</strong><small>{formatBytes(selfie.size)} · Stored only in this page's memory</small></> : <><strong>Ready for your selfie?</strong><small>Face the camera, keep your face in the frame and use good lighting.</small></>}
           <div className="guest-camera-actions">
             <button type="button" className="guest-search-button" onClick={onStart} disabled={busy}><Camera size={15} /> {selfie ? 'Retake selfie' : 'Open front camera'}</button>
+            <label className="guest-camera-upload"><Images size={14} /> Choose a selfie photo<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" capture="user" disabled={busy} onChange={(change) => { const file = change.target.files?.[0]; if (file) { if (!file.type.startsWith('image/')) setCameraError('Choose a JPG, PNG, WebP or AVIF selfie.'); else if (file.size > 12 * 1024 * 1024) setCameraError('Choose a selfie smaller than 12 MB.'); else { setCameraError(''); onCapture(file); } } change.target.value = ''; }} /></label>
             {selfie && <button type="button" className="guest-camera-clear" onClick={onClear}>Remove selfie</button>}
           </div>
         </div>
