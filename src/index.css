@@ -2309,3 +2309,28 @@ html, body { background: #e9eaf4; color: #20263d; }
   .viewer-nav-next { right: 7px; }
   .viewer-counter { padding: 5px 8px; font-size: 9px; }
 }
+
+
+/* Watermark setup guidance and disabled switch state. */
+.event-watermark-destination-note {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  border:1px solid rgba(224,146,61,.25);
+  border-radius:12px;
+  padding:13px 14px;
+  color:#6f4a25;
+  background:rgba(255,177,92,.09);
+}
+.event-watermark-destination-note>svg { color:#d88736; }
+.event-watermark-destination-note>span { display:grid;gap:3px;line-height:1.45; }
+.event-watermark-destination-note>span strong { color:#4c351f; }
+.event-watermark-destination-note>button { white-space:nowrap; }
+.event-watermark-destination-ready { color:#56705b;background:rgba(75,150,99,.07); }
+.event-watermark-logo-copy .btn-outline.is-disabled { opacity:.48;cursor:not-allowed; }
+.event-toggle-row .lens-switch:disabled { opacity:.42;cursor:not-allowed;filter:grayscale(1); }
+@media(max-width:680px) {
+  .event-watermark-destination-note { grid-template-columns:auto minmax(0,1fr); }
+  .event-watermark-destination-note>button { grid-column:1/-1;width:100%;justify-content:center; }
+}
