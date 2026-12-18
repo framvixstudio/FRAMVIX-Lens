@@ -18,6 +18,8 @@ type Props = {
   eventId?: string;
   className?: string;
   loading?: 'eager' | 'lazy';
+  mimeType?: string;
+  onImageLoad?: (width: number, height: number) => void;
 };
 
 export default function DriveMediaImage({
@@ -33,6 +35,8 @@ export default function DriveMediaImage({
   eventId,
   className,
   loading = 'lazy',
+  mimeType,
+  onImageLoad,
 }: Props) {
   const placeholderRef = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState('');
@@ -63,6 +67,7 @@ export default function DriveMediaImage({
             sessionId,
             noticeVersion,
             passwordSession,
+            ...(mimeType ? { expectedMimeType: mimeType } : {}),
             ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
           });
           if (!active) return;
@@ -101,7 +106,15 @@ export default function DriveMediaImage({
     };
   }, [token, mediaAssetId, fallbackMediaAssetIdsKey, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
 
-  if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
+  if (url) return (
+    <img
+      className={className}
+      src={url}
+      alt={alt}
+      loading={loading}
+      onLoad={(event) => onImageLoad?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
+    />
+  );
 
   const detail = studioOwnerId ? errorMessage : 'Refresh the gallery or contact the studio.';
   return (
