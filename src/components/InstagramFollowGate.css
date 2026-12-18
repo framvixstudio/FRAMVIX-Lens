@@ -23,7 +23,7 @@
 .instagram-follow-page { min-height:100svh;background:radial-gradient(ellipse at 50% 8%,rgba(169,123,77,.2),transparent 38%),#090c10; }
 .instagram-follow-card { border-color:rgba(211,166,110,.2);background:linear-gradient(155deg,#1c2025,#101317 72%);box-shadow:0 28px 90px rgba(0,0,0,.52); }
 .instagram-follow-brand { flex-direction:column;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,.07);padding:21px 18px 18px; }
-.instagram-follow-brand img { width:165px;max-height:42px;object-fit:contain;filter:brightness(0) invert(1);opacity:.95; }
+.instagram-follow-brand img { width:165px;max-height:42px;object-fit:contain;filter:none!important;opacity:1; }
 .instagram-follow-brand>span { color:#c5a77d;font-size:8px;font-weight:850;letter-spacing:.19em; }
 .instagram-follow-content { background:#13171c; }
 .instagram-follow-content h1 { color:#f7f0e7; }
