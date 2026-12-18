@@ -677,9 +677,13 @@ function Workspace() {
     const event = snapshot.events.find((item) => item.id === asset.eventId);
     if (!event) throw new Error('The event for this file is unavailable.');
     const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
-    const studio = authUserId ? { ownerId: asset.driveOwnerId ?? authUserId, eventId: event.id } : undefined;
+    const ownerId = asset.driveOwnerId ?? authUserId;
+    if (asset.driveFileId && (!ownerId || !supabase)) {
+      throw new Error('Sign in to the FRAMVIX Lens studio account before downloading Drive originals.');
+    }
+    const studio = ownerId ? { ownerId, eventId: event.id } : undefined;
     const source = asset.driveFileId && studio && supabase
-      ? await fetchDriveMediaBlob('', asset.id, 'download', { studio })
+      ? await fetchDriveMediaBlob('', asset.id, 'download', { studio, expectedMimeType: asset.mimeType })
       : asset.blob;
     if (!source) throw new Error('The original is not available in Drive or this browser. Re-sync the event folder.');
     const logo = watermark.enabled && watermark.logoDriveFileId && studio && supabase
@@ -1387,6 +1391,10 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
 
 function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handleKey);
@@ -1398,24 +1406,71 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [asset.blob, asset.driveFileId]);
+  useEffect(() => {
+    setNaturalSize(null);
+    setDownloadError('');
+  }, [asset.id]);
+  useEffect(() => {
+    const updateViewport = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
   const isVideo = asset.mimeType.startsWith('video/');
+  const handleMediaLoad = (width: number, height: number) => {
+    if (width > 0 && height > 0) setNaturalSize({ width, height });
+  };
+  const maxPhotoWidth = Math.min(viewport.width * 0.78, 1040);
+  const maxPhotoHeight = Math.min(viewport.height * 0.68, 680);
+  const photoScale = naturalSize
+    ? Math.min(maxPhotoWidth / naturalSize.width, maxPhotoHeight / naturalSize.height, 1)
+    : 1;
+  const stageWidth = naturalSize ? Math.max(1, Math.round(naturalSize.width * photoScale)) : Math.min(maxPhotoWidth, 420);
+  const stageHeight = naturalSize ? Math.max(1, Math.round(naturalSize.height * photoScale)) : Math.min(maxPhotoHeight, 300);
+  const handleDownloadClick = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      await onDownload(asset);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : 'Could not prepare the original download.');
+    } finally {
+      setDownloading(false);
+    }
+  };
   return (
     <div className="viewer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
         <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
-        <div className="viewer-stage">
+        <div className="viewer-stage" style={{ width: stageWidth, height: stageHeight }}>
           {asset.driveFileId && asset.driveOwnerId
-            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'original'} alt={asset.name} loading="eager" className="viewer-original-image" />
-            : url && (isVideo ? <video className="viewer-original-image" src={url} controls autoPlay /> : <img className="viewer-original-image" src={url} alt={asset.name} />)}
+            ? <DriveMediaImage
+                token=""
+                studioOwnerId={asset.driveOwnerId}
+                eventId={asset.eventId}
+                mediaAssetId={asset.id}
+                // The hosted v4 proxy understands "download" for studio-authenticated originals.
+                // "original" is recognised only by the newer, not-yet-deployed function.
+                variant={isVideo ? 'thumbnail' : 'download'}
+                mimeType={asset.mimeType}
+                onImageLoad={handleMediaLoad}
+                alt={asset.name}
+                loading="eager"
+                className="viewer-original-image"
+              />
+            : url && (isVideo
+              ? <video className="viewer-original-image" src={url} controls autoPlay onLoadedMetadata={(event) => handleMediaLoad(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} />
+              : <img className="viewer-original-image" src={url} alt={asset.name} onLoad={(event) => handleMediaLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />)}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
         <div className="viewer-bottom">
           <span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span>
           <div className="viewer-actions">
             <button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button>
-            <button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button>
+            <button className="btn-outline" onClick={() => void handleDownloadClick()} disabled={downloading}><Download size={14} /> {downloading ? 'Preparing…' : 'Download'}</button>
             <button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button>
           </div>
+          {downloadError && <p className="viewer-download-error" role="alert">{downloadError}</p>}
         </div>
       </section>
     </div>
