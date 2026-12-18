@@ -4,22 +4,23 @@ Use this runbook to test the Google Drive-only gallery and transparent logo wate
 
 ## 1. Pull the feature branch in VS Code (Windows / PowerShell)
 
-Open the repository folder in VS Code. Keep any uncommitted work safe before switching branches. This task's UI and OAuth fixes are on `feature/guest-portal-live-selfie-instagram`; do not switch to `main` for this test.
+Open the repository folder in VS Code. Keep any uncommitted work safe before switching branches. The Client/Guest portal redesign, four-tier link flow and Tinder-style Client photo selection are merged into `main`; use the current `main` branch for release validation.
 
 For the first checkout:
 
 ```powershell
 git status
 git fetch origin
-git switch --track origin/feature/guest-portal-live-selfie-instagram
+git switch main
+git pull --ff-only origin main
 ```
 
 If the branch already exists locally:
 
 ```powershell
 git status
-git switch feature/guest-portal-live-selfie-instagram
-git pull --ff-only origin feature/guest-portal-live-selfie-instagram
+git switch main
+git pull --ff-only origin main
 ```
 
 Check the exact revision:
@@ -81,7 +82,7 @@ Now create \`supabase/.env.drive.local\` (never commit it) with the Google serve
 \`\`\`dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_ALLOWED_REDIRECT_ORIGINS=http://localhost:5173
+GOOGLE_ALLOWED_REDIRECT_ORIGINS=https://framvix-lens.pages.dev,https://lens.framvix.in,http://localhost:5173
 \`\`\`
 
 Register the exact redirect URI above in Google Cloud Console → APIs & Services → Credentials → your Web OAuth Client → Authorized redirect URIs. Add \`http://localhost:5173\` under Authorized JavaScript origins.
@@ -104,7 +105,7 @@ VITE_GOOGLE_APP_ID=123456789012
 
 The local frontend will call the local Supabase Edge Functions at the local project URL. The OAuth callback origin is derived from the browser request and restricted to the local allowlist. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
 
-**Alternative: hosted FRAMVIX Lens backend (production).** The production database already has both guest portal migrations applied. Production Edge Functions are currently `gallery-access-drive` v5, `drive-connect` v3 and `drive-media` v7. You can point a local frontend at the hosted URL/publishable key to perform an intentional live smoke test, but this uses real hosted events and Google Drive. Do not use client/guest production links for destructive tests. Google Drive OAuth derives its callback from the browser Origin: localhost returns to `http://localhost:5173/drive/callback`; production returns to `https://framvix-lens.pages.dev/drive/callback`.
+**Alternative: hosted FRAMVIX Lens backend (production).** The production database already has both guest portal migrations applied. Production Edge Functions are managed independently from the frontend. Verify their current active versions in Supabase Dashboard before testing; do not pin to old version numbers in this runbook. You can point a local frontend at the hosted URL/publishable key to perform an intentional live smoke test, but this uses real hosted events and Google Drive. Do not use client/guest production links for destructive tests. Google Drive OAuth derives its callback from the signed-in Lens app URL. The built-in trusted app origins are `https://framvix-lens.pages.dev`, `https://lens.framvix.in` and `http://localhost:5173`; callbacks use the exact `/drive/callback` path.
 
 
 ## 4. Run static checks and start localhost
@@ -143,7 +144,7 @@ With the local Supabase URL/key active and the local Edge Functions running, ope
 6. Check password protection and expiry on a fresh link, then pause/revoke and regenerate the same profile.
 7. Confirm a failed backend call displays an error and never a false “link created” success message.
 
-> The hosted Supabase project is still on the legacy `gallery-access-drive` v4 API until the pending migrations and updated Edge Functions are deployed. A local frontend pointed at that hosted backend will return HTTP 400 for four-tier link generation.
+> The hosted FRAMVIX Lens Supabase project has the four-tier gallery migration and the Drive-native `gallery-access-drive` API deployed. Verify the currently active function versions in Supabase before debugging a local test; do not rely on historical version numbers in this runbook.
 
 ## 7. Verify Drive-native photo gallery
 
@@ -160,7 +161,7 @@ With the local Supabase URL/key active and the local Edge Functions running, ope
 11. Disable downloads and verify the Download control is hidden or the server rejects the request. Also check paid/disabled download mode.
 12. Test an expired link and a password-protected link (wrong password, then correct password) for each profile where those options are enabled.
 
-The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page.
+The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page. The studio-wide watermark logo is retrieved separately from private `studio-brand-assets` storage through the same authenticated/token-authorized proxy.
 
 **Share-token storage note:** The raw Client, Guest, Full Guest and VIP bearer URLs are retained in the studio browser's IndexedDB only; Supabase stores only token hashes. Keep and use the same studio browser profile for link management. When moving to another workstation/browser profile, generate a fresh link there rather than expecting the raw URL to sync from the cloud.
 
@@ -169,7 +170,7 @@ The browser gallery calls the private `drive-media` proxy. The Drive file ID rem
 Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent background.
 
 1. Open the test event → **Watermark**.
-2. Upload the logo. Confirm that the logo file appears in the event's Google Drive destination folder.
+2. Upload the logo. Confirm that it saves once to private Studio Storage and appears in the watermark preview.
 3. Enable watermarking; test bottom-right, bottom-left, top-right, top-left and centre positions.
 4. Adjust logo width and opacity. Save.
 5. Test a client download and a registered guest download. Confirm the delivered photo contains the uploaded logo.
@@ -177,7 +178,7 @@ Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent
 7. Set **Compressed delivery** and test the maximum dimension and JPEG quality sliders.
 8. Confirm the source file in Drive is unchanged. Only the downloaded copy is transformed.
 
-Watermarking cannot be enabled until a logo has been uploaded to the event's Drive destination. Legacy settings that say watermark enabled without a logo are normalized to Off, and downloads continue safely without watermark rather than failing.
+Watermarking cannot be enabled until a studio-wide PNG/WebP logo has been uploaded to private Studio Storage. It is shared across all events and never requires a Drive destination or popup. Legacy Drive-stored logos remain supported.
 
 ## 9. Verify Supabase is metadata-only for media
 
@@ -197,9 +198,9 @@ Do not run a legacy preview backfill. Drive is the media source.
 - Video poster/preview artwork is not the same as playable adaptive video streaming. Full video streaming and CDN delivery are not yet implemented.
 - Selected-folder guest permissions remain a separate follow-up; do not use selected-folder mode for real guests until that feature is completed and tested.
 - A watermark is baked into generated download copies. It cannot prevent screenshots or a photograph of the screen.
-- Check GitHub Actions CI on the feature branch. Do not merge or publish until CI and the browser checks pass.
+- Check GitHub Actions CI on `main`. The Client/Guest portal and photo-selection redesign is already merged. Do not call production QA complete until the latest manual Pages deployment and browser checks pass.
 
 
 ## Manual Cloudflare Pages release
 
-Automatic Git deployments are intentionally paused. After local validation, run `npm run build` and then `npx wrangler pages deploy dist --project-name framvix-lens --branch main` from the repository root. Confirm the deployment is marked Production in the Cloudflare Pages dashboard before smoke-testing `https://framvix-lens.pages.dev`.
+Automatic Git deployments are intentionally paused. Update `main`, then run `powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\deploy-cloudflare.ps1` from the repository root. The checked-in script validates `.env.local`, runs lint/build, checks `dist/_redirects` and `dist/_headers`, then performs the manual Wrangler production upload. Confirm the deployment is marked Production before smoke-testing `https://framvix-lens.pages.dev`.

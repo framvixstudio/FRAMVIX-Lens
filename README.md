@@ -18,7 +18,7 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Guest discovery at /guest/:event-slug/:token with registration preview and event-scoped CatEye selfie matching.
 - Four independent sharing profiles — Client Photo Selection, Guest Discovery (selfie-only), Full Guest (registered all-photo access) and VIP (direct all-photo access) — each with its own secure URL, QR, pause/revoke and regenerate controls. Raw bearer URLs stay in the studio browser's IndexedDB; Supabase stores only token hashes, so use the same browser profile to manage previously generated links.
 - CatEye AI is experimental, event-scoped and requires guest opt-in. Matches are candidates, not identity verification.
-- Event-level transparent PNG/WebP logo watermark: upload to Google Drive, enable/disable, position, opacity, logo width, Original/Compressed download quality and JPEG output controls.
+- Studio-wide transparent PNG/WebP watermark: upload once to private Supabase Storage, then reuse across all events, Client/Guest previews and generated photo downloads; configure position, opacity, logo width and Original/Compressed delivery.
 - Google Drive source-folder connection with read-only OAuth, recursive new/changed file import and missing-source detection (local copies are retained).
 - Google Picker parent-folder selection with automatic event-specific subfolder creation; new original photos/videos upload directly to Google Drive using `drive.file` and resumable chunks.
 
@@ -28,42 +28,50 @@ FRAMVIX Lens is a standalone photography studio workspace for FRAMVIX Studio. It
 - Cloud persistence for event details/settings, event folders, guest permission records and event activity.
 - Original photos/videos and gallery media are served directly from Google Drive through a private authenticated Edge Function proxy. Supabase stores event/settings, Drive file IDs, permissions, consent, activity and face-index metadata only. No photo/video bytes or thumbnails are uploaded to Supabase Storage.
 - Generated Supabase Database types in src/lib/database.types.ts.
-- RLS-protected studio data and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
+- RLS-protected studio data, a private `studio-brand-assets` bucket for the single studio watermark logo, and private Vault-backed Google Drive OAuth refresh-token references. The legacy `lens-previews` bucket is not used by the Drive-native gallery.
 
 ### Drive-native delivery architecture
 
 - Google Drive is the source of truth for original media and browser gallery previews. The `drive-media` Edge Function validates the share token or studio user, refreshes the owner's Drive access token and streams the selected file through a private proxy. Raw Drive URLs are not sent to client/guest pages.
 - The new `gallery-access-drive` Edge Function is additive; the existing `gallery-access` endpoint remains intact for currently deployed clients.
 - The `drive-connect` Edge Function runs server-side Google OAuth. Refresh tokens are encrypted in Supabase Vault; only the studio owner and service-role Edge Functions can use them.
-- The uploaded transparent watermark logo is kept in the event's Google Drive destination folder. Studio exports can use the original file. For public downloads with watermarking enabled, the media proxy intentionally serves a private Drive thumbnail rendition instead of the original, then the browser applies the watermark. This blocks direct retrieval of the unwatermarked original through the public download route, but can reduce delivered resolution. Screenshots remain possible.
-- Supabase stores metadata, permissions, consent, activity and face-index records only. Do not create or upload image derivatives to the Supabase Storage `lens-previews` bucket.
+- The transparent watermark logo is stored once in the private Supabase Storage `studio-brand-assets` bucket and reused across every event. It is delivered only through the authenticated studio or token-authorized media proxy. For public downloads with watermarking enabled, the media proxy uses a private Drive preview rendition rather than exposing an unwatermarked original; the browser applies the watermark. This can reduce delivery resolution. Drive originals remain untouched, and screenshots remain possible.
+- Supabase Postgres stores metadata, permissions, consent, activity and face-index records. Supabase Storage contains only the small studio watermark brand asset in `studio-brand-assets`; do not upload photos, videos, thumbnails or preview derivatives to `lens-previews`.
 - Production media audit (16 Dec 2026): 383 media rows are Drive-backed, 0 rows point to preview objects and the `lens-previews` bucket contains 0 objects.
 - The Drive-native database migrations and additive `gallery-access-drive`, `drive-media` and `drive-connect` Edge Functions are deployed to the dedicated FRAMVIX Lens Supabase project. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` before connecting a studio Drive account. The callback is derived from the requesting app origin, so a production Cloudflare session returns to `https://framvix-lens.pages.dev` rather than localhost. See `docs/GOOGLE-DRIVE.md`.
 - Video playback/streaming, adaptive video delivery and selected-folder guest permissions remain separate follow-up work. Current guest CatEye search and shared photo galleries are Drive-backed; download delivery does not alter Drive originals.
 
 ## Cloudflare Pages deployment
 
-FRAMVIX Lens is a static React/Vite single-page app. Cloudflare hosts the frontend; Supabase Auth, Postgres and Edge Functions remain on the dedicated Lens Supabase project, and Google Drive remains the media source of truth.
+FRAMVIX Lens is a static React/Vite single-page app. Cloudflare serves the frontend; Supabase Auth, Postgres and Edge Functions provide the backend. Google Drive stores original photos and videos, while the studio-wide transparent watermark logo is stored separately in the private Supabase Storage bucket `studio-brand-assets`.
 
-### Git-connected project settings
+### Manual-only Pages project
 
-Create a Cloudflare Pages project connected to this repository with these settings:
+Cloudflare Pages project: `framvix-lens`
 
-- Repository: `framvixstudio/FRAMVIX-Lens`
 - Production branch: `main`
-- Root directory: `/` (repository root)
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Node.js version: `22` (also pinned by `.nvmrc`)
+- Pages hostname: `https://framvix-lens.pages.dev`
+- Node.js: 22 (pinned by `.nvmrc`)
+- Build output: `dist`
+- Git automatic deployments: intentionally paused. Use manual Wrangler direct uploads only.
 
-Cloudflare Pages Git integration can build and deploy new commits pushed to the connected production branch. Other branches can be used for preview deployments.
+Run the checked-in PowerShell release script after updating the local `main` branch:
 
-### Build-time environment variables
+```powershell
+cd C:\Users\kaush\FRAMVIX-Lens
+git fetch origin
+git switch main
+git pull --ff-only origin main
+.\scripts\deploy-cloudflare.ps1
+```
 
-Add these variables under the Pages project's **Settings → Variables and Secrets** for the Production environment (and Preview only when you intend to test against a configured preview origin):
+The script validates the local browser environment, Node 22, lint, production build and Cloudflare Pages headers/SPA fallback before running `npx wrangler pages deploy dist --project-name framvix-lens --branch main`. It does not turn on Git auto-deploy. See [the production release runbook](docs/CLOUDFLARE-PRODUCTION.md).
+
+### Browser environment
+
+The manual local build reads these from the repository-root `.env.local`:
 
 ```env
-NODE_VERSION=22
 VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<the Lens project's publishable key>
 VITE_GOOGLE_CLIENT_ID=<Google OAuth Web Client ID>
@@ -71,38 +79,15 @@ VITE_GOOGLE_API_KEY=<restricted Google Picker API key>
 VITE_GOOGLE_APP_ID=<numeric Google Cloud project number>
 ```
 
-Every `VITE_*` value is delivered to the browser bundle. Only use the Supabase publishable key and public Google browser identifiers here. **Never** add a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token to Cloudflare build variables. Keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_REDIRECT_ORIGINS` as server-side Supabase Edge Function secrets, as described in [Google Drive setup](docs/GOOGLE-DRIVE.md).
+Only publishable Supabase and public Google browser identifiers belong in `VITE_*` variables. Never add a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token to a browser variable or commit `.env.local`.
 
 ### Custom domain
 
-Use `framvix-lens.pages.dev` as the Lens app hostname and keep the apex `framvix.in` available for the public FRAMVIX website.
+After the Pages deployment succeeds, add `lens.framvix.in` under **Workers & Pages → framvix-lens → Custom domains → Set up a domain**. Complete the Cloudflare-provided CNAME activation, or add `lens` → `framvix-lens.pages.dev` at the active DNS provider after associating the hostname with Pages. Do not change the existing apex `framvix.in` or `www` records. Cloudflare requires the domain to be associated in Pages before a manual CNAME is added; see the [official custom-domain guide](https://developers.cloudflare.com/pages/configuration/custom-domains/).
 
-You can attach `framvix-lens.pages.dev` without deploying the main `framvix.in` website and without moving the apex domain to Cloudflare. A subdomain can use an external DNS provider.
+Once `lens.framvix.in` is active, add both production origins and their `/drive/callback` redirect URIs in Google Cloud OAuth, and set Supabase Auth Site URL to `https://lens.framvix.in`. Keep the Pages hostname and localhost in the allowed redirect URLs. The Drive Edge Function defaults to the exact Pages host and `lens.framvix.in` custom host while rejecting arbitrary origins.
 
-1. In the Lens Pages project, open **Custom domains** → **Set up a domain** and add `framvix-lens.pages.dev`.
-2. If `framvix.in` DNS is managed outside Cloudflare, add this record at the current DNS provider:
-
-   | Type | Name | Target |
-   | --- | --- | --- |
-   | CNAME | `lens` | `<your-pages-project>.pages.dev` |
-
-3. If DNS is already managed in the same Cloudflare zone as the Pages project, complete the DNS activation in the Cloudflare dashboard instead.
-4. Leave the apex `@` and any existing `www` records unchanged.
-
-The exact `pages.dev` target is shown in the Pages project overview. Add the custom domain in Pages before adding only the DNS CNAME; the hostname will not serve the app until a production deployment exists.3. If DNS is managed by Cloudflare, approve the CNAME record it proposes. If DNS is managed elsewhere, create the CNAME for `lens` pointing to the Pages project's `<project>.pages.dev` hostname, after associating the custom domain in the Pages dashboard.
-
-Do not point the root `framvix.in` record at the Lens app. For an apex domain, Cloudflare requires the domain's zone and nameservers to be configured on Cloudflare; the Lens subdomain avoids taking over the portfolio hostname.
-
-### OAuth and Supabase URL allowlists
-
-After the custom hostname is active, update the Google OAuth Web Client:
-
-- Authorized JavaScript origin: `https://framvix-lens.pages.dev`
-- Authorized redirect URI: `https://framvix-lens.pages.dev/drive/callback`
-
-Set the Lens project's Supabase Auth Site URL to `https://framvix-lens.pages.dev` and add `https://framvix-lens.pages.dev/**` plus `http://localhost:5173/**` to allowed redirect URLs so email-confirmation links return to the app host that initiated signup.
-
-Cloudflare's Pages-specific `public/_headers` file sets the production Google popup-compatible COOP header and baseline browser security headers. CI verifies that Vite copies it into `dist/_headers`.
+Cloudflare's Pages-specific `public/_headers` file sets the production Google popup-compatible COOP header and baseline browser security headers. The Vite SPA fallback `public/_redirects` keeps deep links such as `/guest/... `, `/g/... ` and `/drive/callback` working after refresh.
 
 ## Database project
 

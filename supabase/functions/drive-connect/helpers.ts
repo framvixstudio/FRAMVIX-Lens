@@ -1,4 +1,5 @@
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://framvix-lens.pages.dev',
   'https://lens.framvix.in',
   'http://localhost:5173',
 ] as const;

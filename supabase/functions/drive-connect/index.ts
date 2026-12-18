@@ -1,4 +1,5 @@
 import { withSupabase } from '@supabase/server';
+import { createGoogleRedirectUri } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -42,34 +43,25 @@ function randomState() {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 function redirectUri(requested?: unknown) {
-  const configured = env('GOOGLE_REDIRECT_URI');
-  const allowed = env('GOOGLE_REDIRECT_URIS')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (configured && !allowed.includes(configured)) allowed.unshift(configured);
-
-  const candidate = typeof requested === 'string' && requested.trim()
-    ? requested.trim()
-    : configured;
-  if (!candidate) {
-    throw new Error('Set GOOGLE_REDIRECT_URI or GOOGLE_REDIRECT_URIS to the Lens /drive/callback URL.');
-  }
-  if (!allowed.includes(candidate)) {
-    throw new Error('This Lens domain is not in GOOGLE_REDIRECT_URIS. Add its exact HTTPS /drive/callback URL to the Supabase Edge Function secrets.');
+  if (typeof requested !== 'string' || !requested.trim()) {
+    throw new Error('Open Google Drive connection from the FRAMVIX Lens website.');
   }
 
-  let url: URL;
+  let callback: URL;
   try {
-    url = new URL(candidate);
+    callback = new URL(requested.trim());
   } catch {
     throw new Error('The Google OAuth callback URL is invalid.');
   }
-  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost');
-  if (!secure || url.pathname !== '/drive/callback' || url.search || url.hash) {
-    throw new Error('Google OAuth callbacks must use HTTPS and end exactly in /drive/callback (localhost is allowed only for development).');
+  if (callback.pathname !== '/drive/callback' || callback.search || callback.hash ||
+      callback.username || callback.password) {
+    throw new Error('Google OAuth callbacks must end exactly in /drive/callback.');
   }
-  return url.toString();
+
+  // The helper allowlists exact app origins, including the Pages hostname, the
+  // production custom domain and localhost. GOOGLE_ALLOWED_REDIRECT_ORIGINS can
+  // add approved origins without replacing the built-in production destinations.
+  return createGoogleRedirectUri(callback.origin, env('GOOGLE_ALLOWED_REDIRECT_ORIGINS'));
 }
 function getGoogleCredentials() {
   const clientId = env('GOOGLE_CLIENT_ID');
