@@ -1,4 +1,5 @@
 import { withSupabase } from '@supabase/server';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -169,7 +170,7 @@ async function mediaHandler(req: Request, ctx: Context) {
     return json({ error: 'Unsupported Drive media action.' }, 400);
   }
 
-  const variant = body.variant === 'thumbnail' || body.variant === 'download' || body.variant === 'watermark' ? body.variant : 'preview';
+  const variant = parseDriveMediaVariant(body.variant);
   const admin = ctx.supabaseAdmin as AdminClient;
   let ownerId = '';
   let eventId = '';
@@ -208,8 +209,17 @@ async function mediaHandler(req: Request, ctx: Context) {
     ownerId = access.owner_id;
     eventId = access.event_id;
     const permissions = access.permissions ?? {};
+    let isGuestLandingCover = false;
     if (access.access_type === 'guest') {
-      return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
+      // Before registration, the root guest token can fetch only the selected cover thumbnail.
+      const coverId = typeof access.event?.cover_media_id === 'string' ? access.event.cover_media_id : '';
+      isGuestLandingCover = variant === 'thumbnail' &&
+        isUuid(body.media_asset_id) &&
+        coverId.length > 0 &&
+        body.media_asset_id === coverId;
+      if (!isGuestLandingCover) {
+        return json({ error: 'Complete guest registration before opening shared photos.' }, 403);
+      }
     }
     if (access.access_type === 'individual') {
       if (permissions.access_mode === 'selected-folders') {
@@ -227,7 +237,7 @@ async function mediaHandler(req: Request, ctx: Context) {
         });
         if (matchError || matched !== true) return json({ error: 'This photo is not available in your recent, consented guest matches.' }, 403);
       }
-    } else if (access.access_type !== 'client') {
+    } else if (!canAccessGalleryMediaType(access.access_type, isGuestLandingCover)) {
       return json({ error: 'This gallery access type cannot open media.' }, 403);
     }
     const downloadMode = String(access.event?.download_mode ?? 'free');
@@ -261,6 +271,10 @@ async function mediaHandler(req: Request, ctx: Context) {
     ownerId = body.owner_id;
     eventId = body.event_id;
     studioRequest = true;
+  }
+
+  if (!canServeDriveOriginal(variant, studioRequest)) {
+    return json({ error: 'Full-resolution originals are available only inside the signed-in studio workspace.' }, 403);
   }
 
   const isLogo = logoRequested;
@@ -334,7 +348,14 @@ async function mediaHandler(req: Request, ctx: Context) {
     // When a public download has watermarking enabled, never return the unwatermarked Drive original.
     // Use Drive's private thumbnail rendition as the source for the browser-side watermarked delivery.
     const upstreamVariant = publicWatermarkedDownload ? 'preview' : variant;
-    const allowOriginalFallback = studioRequest ||
+    const authorizedHeroCoverFallback = canFallbackToOriginalForGalleryCover(
+      variant,
+      access?.access_type,
+      body.media_asset_id,
+      access?.event?.cover_media_id,
+      access?.permissions?.all_photos_allowed === true,
+    );
+    const allowOriginalFallback = studioRequest || authorizedHeroCoverFallback ||
       (variant === 'download' && !publicWatermarkedDownload) || variant === 'watermark';
     const upstream = await driveFetch(fileId, accessToken, upstreamVariant, isVideo, req.signal, allowOriginalFallback);
     if (!upstream.ok || !upstream.body) {

@@ -81,6 +81,10 @@ function mapEventToRow(ownerId: string, event: LensEvent): EventInsert {
       watermark: event.watermark ? event.watermark as unknown as Json : null,
       driveFolder: event.driveFolder ? event.driveFolder as unknown as Json : null,
       driveDestination: event.driveDestination ? event.driveDestination as unknown as Json : null,
+      instagramProfileUrl: settings.instagramProfileUrl ?? 'https://www.instagram.com/framvix_studio/',
+      guestDiscoveryLinkEnabled: Boolean(event.guestDiscoveryLinkEnabled),
+      fullGuestShareEnabled: Boolean(event.fullGuestShareEnabled),
+      vipShareEnabled: Boolean(event.vipShareEnabled),
     },
     cover_media_id: event.coverMediaId && isDatabaseUuid(event.coverMediaId) ? event.coverMediaId : null,
     gallery_views: event.galleryViews ?? 0,
@@ -275,6 +279,10 @@ function mapEventFromRow(
     watermark?: Partial<WatermarkSettings>;
     driveFolder?: DriveFolderConnection;
     driveDestination?: DriveDestination;
+    instagramProfileUrl?: string;
+    guestDiscoveryLinkEnabled?: boolean;
+    fullGuestShareEnabled?: boolean;
+    vipShareEnabled?: boolean;
   };
   const settings: LensEvent['settings'] = {
     published: row.published,
@@ -286,6 +294,7 @@ function mapEventFromRow(
     downloadPasswordEnabled: row.download_password_enabled,
     screenshotWatermark: row.screenshot_watermark,
     instagramFollowRequired: row.instagram_follow_required,
+    instagramProfileUrl: customSettings.instagramProfileUrl ?? 'https://www.instagram.com/framvix_studio/',
     guestRegistrationRequired: row.guest_registration_required,
     guestRequireName: row.guest_require_name,
     guestRequirePhone: row.guest_require_phone,
@@ -303,6 +312,9 @@ function mapEventFromRow(
     clientPhone: row.client_phone ?? '',
     clientShareEnabled: row.client_gallery_enabled,
     guestShareEnabled: row.guest_discovery_enabled,
+    guestDiscoveryLinkEnabled: Boolean(customSettings?.guestDiscoveryLinkEnabled),
+    fullGuestShareEnabled: Boolean(customSettings?.fullGuestShareEnabled),
+    vipShareEnabled: Boolean(customSettings?.vipShareEnabled),
     notes: row.studio_notes ?? '',
     status: row.status as LensEvent['status'],
     galleryEnabled: row.published,

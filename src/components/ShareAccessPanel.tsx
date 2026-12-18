@@ -1,16 +1,8 @@
 import { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
-  Check,
-  Copy,
-  ExternalLink,
-  Link2,
-  QrCode,
-  RefreshCw,
-  ShieldCheck,
-  Smartphone,
-  Users,
-  X,
+  Check, Copy, Crown, Download, ExternalLink, Link2, MessageCircle,
+  QrCode, RefreshCw, ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react';
 import type { LensEvent, MediaAsset } from '../lib/types';
 import { supabase } from '../lib/supabase';
@@ -20,143 +12,214 @@ import './ShareAccessPanel.css';
 type Props = {
   event: LensEvent;
   media: MediaAsset[];
-  onSave: (event: LensEvent) => Promise<void>;
+  onSave: (event: LensEvent, action?: string) => Promise<void>;
 };
 
-type AccessKind = 'client' | 'guest';
+type AccessKind = 'guest' | 'client' | 'full-guest' | 'vip';
 type UpdateMode = 'create' | 'toggle' | 'rotate' | 'downloads';
+
+const accessCards: Array<{
+  kind: AccessKind;
+  title: string;
+  eyebrow: string;
+  description: string;
+  detail: string;
+  icon: typeof Users;
+  accent: string;
+  route: 'guest' | 'client';
+}> = [
+  {
+    kind: 'guest',
+    title: 'Guest Discovery',
+    eyebrow: '01 · SELFIE ACCESS',
+    description: 'Guests register with their details and use a live selfie to find their own event moments.',
+    detail: 'No full-event browsing. Selfie matching requires explicit consent.',
+    icon: Users,
+    accent: 'guest',
+    route: 'guest',
+  },
+  {
+    kind: 'client',
+    title: 'Client Photo Selection',
+    eyebrow: '02 · CLIENT ACCESS',
+    description: 'A private couple/client gallery with all shared photographs, favourites and final selections.',
+    detail: 'The client can shortlist photographs for final delivery.',
+    icon: Link2,
+    accent: 'client',
+    route: 'client',
+  },
+  {
+    kind: 'full-guest',
+    title: 'Full Gallery Guest',
+    eyebrow: '03 · ALL PHOTOS',
+    description: 'Guests register once, then can browse every photo in the event without selfie search.',
+    detail: 'All photographs are visible. Downloads still follow event download settings.',
+    icon: Sparkles,
+    accent: 'full',
+    route: 'guest',
+  },
+  {
+    kind: 'vip',
+    title: 'VIP Gallery Link',
+    eyebrow: '04 · PRIVILEGED ACCESS',
+    description: 'A direct VIP link that opens the complete event collection without guest registration.',
+    detail: 'Password protection and expiry can be applied before sharing.',
+    icon: Crown,
+    accent: 'vip',
+    route: 'guest',
+  },
+];
 
 function slugify(value: string) {
   return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
-}
-
-function createLocalPreviewToken() {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
 }
 
 function isSecureGalleryToken(value: string | undefined) {
   return Boolean(value && /^[A-Za-z0-9_-]{43}$/.test(value));
 }
 
+function getToken(event: LensEvent, kind: AccessKind) {
+  if (kind === 'client') return event.clientShareToken ?? '';
+  if (kind === 'guest') return event.guestShareToken ?? '';
+  if (kind === 'full-guest') return event.fullGuestShareToken ?? '';
+  return event.vipShareToken ?? '';
+}
+
+function isEnabled(event: LensEvent, kind: AccessKind) {
+  if (kind === 'client') return Boolean(event.clientShareEnabled);
+  if (kind === 'guest') return Boolean((event.guestDiscoveryLinkEnabled ?? event.guestShareEnabled) && event.guestShareToken);
+  if (kind === 'full-guest') return Boolean(event.fullGuestShareEnabled);
+  return Boolean(event.vipShareEnabled);
+}
+
+function withToken(event: LensEvent, kind: AccessKind, token: string, enabled: boolean): LensEvent {
+  if (kind === 'client') return { ...event, clientShareToken: token, clientShareEnabled: enabled };
+  if (kind === 'guest') return { ...event, guestShareToken: token, guestShareEnabled: true, guestDiscoveryLinkEnabled: enabled };
+  if (kind === 'full-guest') return { ...event, fullGuestShareToken: token, fullGuestShareEnabled: enabled, guestShareEnabled: true };
+  return { ...event, vipShareToken: token, vipShareEnabled: enabled, guestShareEnabled: true };
+}
+
 export default function ShareAccessPanel({ event, media, onSave }: Props) {
   const [busy, setBusy] = useState<AccessKind | null>(null);
   const [qrTarget, setQrTarget] = useState<AccessKind | null>(null);
   const [copied, setCopied] = useState<AccessKind | null>(null);
-  const [passwordEnabled, setPasswordEnabled] = useState<Record<AccessKind, boolean>>({ client: false, guest: false });
-  const [passwordDrafts, setPasswordDrafts] = useState<Record<AccessKind, string>>({ client: '', guest: '' });
-  const [passwordApplied, setPasswordApplied] = useState<Record<AccessKind, boolean | null>>({ client: null, guest: null });
+  const [passwordEnabled, setPasswordEnabled] = useState<Record<AccessKind, boolean>>({
+    guest: false, client: false, 'full-guest': false, vip: false,
+  });
+  const [passwordDrafts, setPasswordDrafts] = useState<Record<AccessKind, string>>({
+    guest: '', client: '', 'full-guest': '', vip: '',
+  });
+  const [passwordApplied, setPasswordApplied] = useState<Record<AccessKind, boolean | null>>({
+    guest: null, client: null, 'full-guest': null, vip: null,
+  });
+  const [expiryEnabled, setExpiryEnabled] = useState<Record<AccessKind, boolean>>({
+    guest: false, client: false, 'full-guest': false, vip: false,
+  });
+  const [expiryDrafts, setExpiryDrafts] = useState<Record<AccessKind, string>>({
+    guest: '', client: '', 'full-guest': '', vip: '',
+  });
   const [error, setError] = useState('');
   const cloudShareAvailable = Boolean(supabase && isDatabaseUuid(event.id));
-  const clientTokenIsSecure = isSecureGalleryToken(event.clientShareToken);
-  const guestTokenIsSecure = isSecureGalleryToken(event.guestShareToken);
-  const clientUrl = useMemo(
-    () => event.clientShareToken ? window.location.origin + '/g/' + slugify(event.clientName || event.name) + '/' + event.clientShareToken : '',
-    [event.clientShareToken, event.clientName, event.name],
-  );
-  const guestUrl = useMemo(
-    () => event.guestShareToken ? window.location.origin + '/guest/' + slugify(event.clientName || event.name) + '/' + event.guestShareToken : '',
-    [event.guestShareToken, event.clientName, event.name],
-  );
   const imageCount = media.filter((asset) => asset.mimeType.startsWith('image/')).length;
+  const eventSlug = slugify(event.clientName || event.name);
+
+  const urls = useMemo(() => ({
+    guest: event.guestShareToken ? window.location.origin + '/guest/' + eventSlug + '/' + event.guestShareToken : '',
+    client: event.clientShareToken ? window.location.origin + '/g/' + eventSlug + '/' + event.clientShareToken : '',
+    'full-guest': event.fullGuestShareToken ? window.location.origin + '/guest/' + eventSlug + '/' + event.fullGuestShareToken : '',
+    vip: event.vipShareToken ? window.location.origin + '/guest/' + eventSlug + '/' + event.vipShareToken : '',
+  }), [eventSlug, event.guestShareToken, event.clientShareToken, event.fullGuestShareToken, event.vipShareToken]);
 
   const invokeGalleryAccess = async (action: 'create' | 'revoke', kind: AccessKind, password?: string) => {
-    if (!supabase) throw new Error('Connect the FRAMVIX Lens Supabase project before creating a secure link.');
+    if (!supabase) throw new Error('Connect the FRAMVIX Lens Supabase project before creating secure links.');
     const { data, error: invokeError } = await supabase.functions.invoke('gallery-access-drive', {
       body: {
         action,
         event_id: event.id,
-        access_type: kind,
-        label: kind === 'client' ? 'Client gallery' : 'Guest photo discovery',
+        link_kind: kind,
+        label: accessCards.find((card) => card.kind === kind)?.title ?? 'Event gallery',
         ...(action === 'create' && password ? { password } : {}),
+        ...(action === 'create' && expiryEnabled[kind] && expiryDrafts[kind]
+          ? { expires_at: new Date(expiryDrafts[kind]).toISOString() }
+          : {}),
       },
     });
-    if (invokeError) throw new Error(invokeError.message || 'The secure gallery service could not be reached.');
+    if (invokeError) {
+      const context = (invokeError as { context?: Response }).context;
+      let status = 0;
+      let serverMessage = '';
+      if (context && typeof context.clone === 'function') {
+        status = context.status;
+        try {
+          const payload = await context.clone().json() as { error?: unknown };
+          if (typeof payload.error === 'string') serverMessage = payload.error;
+        } catch {
+          // Keep the SDK's message when the edge response is not JSON.
+        }
+      }
+      if (status === 400 && (serverMessage.toLowerCase().includes('access_type') || !serverMessage)) {
+        throw new Error('The live gallery backend is outdated. Apply the two gallery migrations and deploy the latest gallery-access-drive Edge Function before generating links. Your sharing settings were saved, but no link was created.');
+      }
+      throw new Error(serverMessage || invokeError.message || 'The secure gallery service could not be reached.');
+    }
     if (data?.error) throw new Error(String(data.error));
-    return data as { token?: string; revoked_count?: number; password_protected?: boolean } | null;
+    return data as { token?: string; password_protected?: boolean; revoked_count?: number } | null;
   };
 
   const update = async (kind: AccessKind, mode: UpdateMode) => {
     setBusy(kind);
     setError('');
     try {
-      const next = { ...event };
-
       if (mode === 'downloads') {
-        if (kind === 'client') next.clientDownloadsEnabled = next.clientDownloadsEnabled === false;
-        else next.guestDownloadsEnabled = !next.guestDownloadsEnabled;
+        const next = kind === 'client'
+          ? { ...event, clientDownloadsEnabled: event.clientDownloadsEnabled === false }
+          : { ...event, guestDownloadsEnabled: !event.guestDownloadsEnabled };
         await onSave(next);
         return;
       }
 
-      if (cloudShareAvailable) {
-        if (mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !(kind === 'client' ? event.clientShareEnabled : event.guestShareEnabled))) {
-          if (passwordEnabled[kind] && passwordDrafts[kind].length < 8) {
-            throw new Error('Enter a password of at least 8 characters before generating this protected link.');
-          }
-        }
-        const enabled = kind === 'client' ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
-        const tokenIsSecure = kind === 'client' ? clientTokenIsSecure : guestTokenIsSecure;
-        const shouldCreate = mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !enabled) || !tokenIsSecure;
+      if (!cloudShareAvailable) {
+        throw new Error('Sync this event with the FRAMVIX Lens cloud workspace before creating a shareable link.');
+      }
 
-        if (shouldCreate) {
-          if (!event.settings?.published) {
-            throw new Error('Publish this event in Basic Settings before creating a live sharing link.');
-          }
-          // Enable the cloud event gate first; the service-role RPC refuses disabled galleries.
-          const enabledEvent = kind === 'client'
-            ? { ...event, clientShareEnabled: true }
-            : { ...event, guestShareEnabled: true };
-          await onSave(enabledEvent);
-          try {
-            const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
-            if (!result?.token || !isSecureGalleryToken(result.token)) {
-              throw new Error('The server did not return a valid secure gallery token.');
-            }
-            // Raw event token stays in this studio browser. Postgres stores only its SHA-256 digest.
-            const nextEvent = kind === 'client'
-              ? { ...event, clientShareEnabled: true, clientShareToken: result.token }
-              : { ...event, guestShareEnabled: true, guestShareToken: result.token };
-            await onSave(nextEvent);
-            setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
-            if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
-          } catch (createError) {
-            const rollbackEvent = kind === 'client'
-              ? { ...event, clientShareEnabled: enabled }
-              : { ...event, guestShareEnabled: enabled };
-            await onSave(rollbackEvent);
-            throw createError;
-          }
-          return;
+      const currentlyEnabled = isEnabled(event, kind);
+      const token = getToken(event, kind);
+      const secure = isSecureGalleryToken(token);
+      const shouldCreate = mode === 'create' || mode === 'rotate' || (mode === 'toggle' && !currentlyEnabled) || !secure;
+
+      if (shouldCreate) {
+        if (!event.settings?.published) {
+          throw new Error('Publish this event in Basic Settings before creating a live sharing link.');
+        }
+        if (passwordEnabled[kind] && passwordDrafts[kind].length < 8) {
+          throw new Error('Enter a password of at least 8 characters before generating this protected link.');
+        }
+        if (expiryEnabled[kind] && !expiryDrafts[kind]) {
+          throw new Error('Choose an expiry date and time for this link.');
         }
 
-        // Pause first: the event-level gate blocks new resolves immediately, then revoke tokens.
-        const pausedEvent = kind === 'client'
-          ? { ...event, clientShareEnabled: false }
-          : { ...event, guestShareEnabled: false };
-        await onSave(pausedEvent);
-        await invokeGalleryAccess('revoke', kind);
+        // Enable the server-side event gate before asking the Edge Function to create the link.
+        // Save silently here: this is a prerequisite, not a successful link creation.
+        const gateEvent = kind === 'client'
+          ? { ...event, clientShareEnabled: true, updatedAt: new Date().toISOString() }
+          : { ...event, guestShareEnabled: true, updatedAt: new Date().toISOString() };
+        await onSave(gateEvent, '');
+
+        const result = await invokeGalleryAccess('create', kind, passwordEnabled[kind] ? passwordDrafts[kind] : undefined);
+        if (!result?.token || !isSecureGalleryToken(result.token)) {
+          throw new Error('The server did not return a valid secure gallery token.');
+        }
+        const savedEvent = withToken(gateEvent, kind, result.token, true);
+        savedEvent.updatedAt = new Date().toISOString();
+        await onSave(savedEvent, accessCards.find((card) => card.kind === kind)!.title + ' link created');
+        setPasswordApplied((current) => ({ ...current, [kind]: Boolean(result.password_protected) }));
+        if (passwordEnabled[kind]) setPasswordDrafts((current) => ({ ...current, [kind]: '' }));
         return;
       }
 
-      // Older local-only events and projects without Supabase retain preview-only links.
-      if (kind === 'client') {
-        if (mode === 'create' || mode === 'rotate' || !next.clientShareToken) {
-          next.clientShareToken = createLocalPreviewToken();
-          next.clientShareEnabled = true;
-        } else {
-          next.clientShareEnabled = !next.clientShareEnabled;
-        }
-      } else {
-        if (mode === 'create' || mode === 'rotate' || !next.guestShareToken) {
-          next.guestShareToken = createLocalPreviewToken();
-          next.guestShareEnabled = true;
-        } else {
-          next.guestShareEnabled = !next.guestShareEnabled;
-        }
-      }
-      await onSave(next);
+      const result = await invokeGalleryAccess('revoke', kind);
+      await onSave(withToken(event, kind, token, false), accessCards.find((card) => card.kind === kind)!.title + ' link paused');
+      if (!result || result.revoked_count === 0) setError('The link was already revoked. Generate a fresh link before sharing again.');
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'Could not update gallery access.');
     } finally {
@@ -165,7 +228,7 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
   };
 
   const copyLink = async (kind: AccessKind) => {
-    const url = kind === 'client' ? clientUrl : guestUrl;
+    const url = urls[kind];
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
@@ -176,114 +239,128 @@ export default function ShareAccessPanel({ event, media, onSave }: Props) {
     }
   };
 
-  const renderAccess = (kind: AccessKind) => {
-    const isClient = kind === 'client';
-    const token = isClient ? event.clientShareToken : event.guestShareToken;
-    const enabled = isClient ? Boolean(event.clientShareEnabled) : Boolean(event.guestShareEnabled);
-    const url = isClient ? clientUrl : guestUrl;
-    const secureToken = isClient ? clientTokenIsSecure : guestTokenIsSecure;
-    const showToken = Boolean(token) && (!cloudShareAvailable || (secureToken && enabled));
-    const label = isClient ? 'Client gallery' : 'Guest photo discovery';
-    const Icon = isClient ? Link2 : Users;
+  const messageLink = (kind: AccessKind) => {
+    const url = urls[kind];
+    if (!url) return;
+    const card = accessCards.find((item) => item.kind === kind);
+    const message = 'Hello! Your ' + (card?.title ?? 'FRAMVIX Studio') + ' for ' + event.name + ' is ready: ' + url;
+    window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
+  };
+
+  const downloadQr = (kind: AccessKind) => {
+    const svg = document.querySelector('.share-link-card-' + kind + ' .share-link-qr-code svg');
+    if (!(svg instanceof SVGSVGElement)) {
+      setError('The QR code is not ready yet. Try again in a moment.');
+      return;
+    }
+    const svgText = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = 'FRAMVIX-' + kind + '-gallery-QR.svg';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  };
+
+  const renderAccessCard = (kind: AccessKind) => {
+    const card = accessCards.find((item) => item.kind === kind)!;
+    const Icon = card.icon;
+    const token = getToken(event, kind);
+    const url = urls[kind];
+    const enabled = isEnabled(event, kind);
+    const secure = isSecureGalleryToken(token);
+    const showToken = Boolean(token) && (!cloudShareAvailable || secure && enabled);
+    const isBusy = busy === kind;
 
     return (
-      <div className="share-access-card">
-        <div className="share-access-head">
-          <span className={'share-access-icon ' + (isClient ? 'share-client-icon' : 'share-guest-icon')}><Icon size={18} /></span>
-          <div className="share-access-copy">
-            <strong>{label}</strong>
-            <small>{isClient ? 'Private gallery with event photos and signed preview delivery.' : 'Event-only selfie search after guest registration and consent.'}</small>
-          </div>
-          {showToken && <span className={'share-state ' + (enabled ? 'share-state-on' : 'share-state-off')}><i />{enabled ? 'Enabled' : 'Paused'}</span>}
-        </div>
-
-        {cloudShareAvailable && <div className="share-password-controls">
-          <label>
-            <input
-              type="checkbox"
-              checked={passwordEnabled[kind]}
-              onChange={(change) => setPasswordEnabled((current) => ({ ...current, [kind]: change.target.checked }))}
-            />
-            <span><strong>Password-protect this link</strong><small>Only applies when you create or regenerate this secure link. Removing it also requires generating a fresh link.</small></span>
-          </label>
-          {passwordEnabled[kind] && (
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              maxLength={128}
-              value={passwordDrafts[kind]}
-              onChange={(change) => setPasswordDrafts((current) => ({ ...current, [kind]: change.target.value }))}
-              placeholder="Set gallery password · 8–128 characters"
-              aria-label={label + ' password'}
-            />
-          )}
-          {showToken && passwordApplied[kind] !== null && (
-            <span className="share-password-status">{passwordApplied[kind] ? 'Password protection enabled on the last generated link.' : 'Last generated link has no password.'}</span>
-          )}
-        </div>}
-
-        {showToken ? (
-          <>
-            <div className="share-url-row"><span>{url}</span><button onClick={() => copyLink(kind)} title="Copy link">{copied === kind ? <Check size={15} /> : <Copy size={15} />}</button></div>
-            <div className="share-access-actions">
-              <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} /> {copied === kind ? 'Copied' : 'Copy link'}</button>
-              <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR code</button>
-              <button className="btn-outline" disabled title="WhatsApp integration is not connected yet. Copy the link to share it manually."><Smartphone size={13} /> WhatsApp not connected</button>
-              <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
-              <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'downloads')}>Downloads {(isClient ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
-              <button className="btn-outline" disabled={busy === kind} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause' : (cloudShareAvailable ? 'Re-enable' : 'Enable')}</button>
-              <button className="btn-outline btn-danger-outline" disabled={busy === kind} onClick={() => update(kind, 'rotate')}><RefreshCw size={13} /> Regenerate</button>
+      <article className={'share-access-card share-link-card share-link-card-' + kind + ' share-link-card-' + card.accent} key={kind}>
+        <div className="share-link-main">
+          <div className="share-access-head">
+            <span className={'share-access-icon share-' + card.accent + '-icon'}><Icon size={19} /></span>
+            <div className="share-access-copy">
+              <strong>{card.title}</strong>
+              <small>{card.description}</small>
+              <small className="share-access-detail">{card.detail}</small>
             </div>
-            {cloudShareAvailable && <div className="share-security-note"><ShieldCheck size={14} /><span>Secure {isClient ? 'client' : 'guest'} event token · stored in this studio browser only. Passwords are stored as PBKDF2 hashes, never in the URL. Protected guest registration carries its short-lived verified session to the individual guest link; selfie search still requires explicit consent.</span></div>}
-          </>
-        ) : (
-          <div className="share-create-row">
-            <span>{cloudShareAvailable && token && secureToken && !enabled
-              ? 'This secure link is paused and revoked. Generate a fresh token to enable access again.'
-              : cloudShareAvailable && token
-                ? 'This is an older local preview link. Replace it with a secure, revocable link before sharing.'
-                : (isClient ? 'Create a private URL for the couple/client.' : 'Create a guest event link. Each guest receives a separate individual access token.')}</span>
-            <button className="btn-primary" disabled={busy === kind} onClick={() => update(kind, 'create')}>
-              {busy === kind ? 'Creating…' : (cloudShareAvailable && token && secureToken ? 'Generate new secure link' : cloudShareAvailable && token ? 'Replace preview link' : 'Generate link')} <ExternalLink size={13} />
-            </button>
+            {showToken && <span className={'share-state ' + (enabled ? 'share-state-on' : 'share-state-off')}><i />{enabled ? 'Enabled' : 'Paused'}</span>}
           </div>
-        )}
-      </div>
+
+          {showToken ? (
+            <div className="share-url-row"><span>{url}</span><button onClick={() => copyLink(kind)} title="Copy link">{copied === kind ? <Check size={15} /> : <Copy size={15} />}</button></div>
+          ) : (
+            <div className="share-create-row"><span>{token && secure && !enabled ? 'This link is paused/revoked. Regenerate it to create a fresh secure link.' : card.eyebrow + ' · Generate a private event link.'}</span></div>
+          )}
+
+          {cloudShareAvailable && (
+            <div className="share-password-controls">
+              <label>
+                <input type="checkbox" checked={passwordEnabled[kind]} onChange={(change) => setPasswordEnabled((current) => ({ ...current, [kind]: change.target.checked }))} />
+                <span><strong>Password-protect this link</strong><small>Set a password when you generate or regenerate this link. The password is never placed in the URL.</small></span>
+              </label>
+              {passwordEnabled[kind] && <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={passwordDrafts[kind]} onChange={(change) => setPasswordDrafts((current) => ({ ...current, [kind]: change.target.value }))} placeholder="Set gallery password · 8–128 characters" aria-label={card.title + ' password'} />}
+              <label className="share-expiry-toggle">
+                <input type="checkbox" checked={expiryEnabled[kind]} onChange={(change) => setExpiryEnabled((current) => ({ ...current, [kind]: change.target.checked }))} />
+                <span><strong>Set link expiry</strong><small>Automatically stop access after this date and time.</small></span>
+              </label>
+              {expiryEnabled[kind] && <input type="datetime-local" value={expiryDrafts[kind]} onChange={(change) => setExpiryDrafts((current) => ({ ...current, [kind]: change.target.value }))} aria-label={card.title + ' expiry date'} />}
+              {passwordApplied[kind] !== null && showToken && <span className="share-password-status">{passwordApplied[kind] ? 'Password protection enabled on the last generated link.' : 'Last generated link has no password.'}</span>}
+            </div>
+          )}
+
+          <div className="share-access-actions">
+            {showToken && (
+              <>
+                <button className="btn-outline" onClick={() => copyLink(kind)}><Copy size={13} />{copied === kind ? 'Copied' : 'Copy link'}</button>
+                <button className="btn-outline" onClick={() => setQrTarget(kind)}><QrCode size={13} /> QR</button>
+                <button className="btn-outline" onClick={() => messageLink(kind)}><MessageCircle size={13} /> WhatsApp</button>
+                <button className="btn-outline" onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}><ExternalLink size={13} /> Preview</button>
+                <button className="btn-outline" disabled={isBusy} onClick={() => update(kind, 'downloads')}>Downloads {(kind === 'client' ? event.clientDownloadsEnabled !== false : Boolean(event.guestDownloadsEnabled)) ? 'On' : 'Off'}</button>
+                <button className="btn-outline" disabled={isBusy} onClick={() => update(kind, 'toggle')}>{enabled ? 'Pause link' : 'Re-enable'}</button>
+                <button className="btn-outline btn-danger-outline" disabled={isBusy} onClick={() => update(kind, 'rotate')}><RefreshCw size={13} /> Regenerate</button>
+              </>
+            )}
+            {!showToken && <button className="btn-primary" disabled={isBusy || !cloudShareAvailable} onClick={() => update(kind, 'create')}>
+              {isBusy ? 'Creating…' : !cloudShareAvailable ? 'Cloud sync required' : token && secure ? 'Generate fresh link' : 'Create secure link'} <ExternalLink size={13} />
+            </button>}
+          </div>
+          <div className="share-security-note"><ShieldCheck size={14} /><span>Private, revocable link · access permissions enforced by the Lens backend.</span></div>
+        </div>
+        {showToken && <aside className="share-link-qr">
+          <div className="share-link-qr-code"><QRCodeSVG value={url} size={112} level="H" includeMargin /></div>
+          <button className="share-link-qr-download" onClick={() => downloadQr(kind)}><Download size={13} /> Download QR</button>
+        </aside>}
+      </article>
     );
   };
 
   return (
     <section className="panel share-access-panel">
       <div className="panel-heading">
-        <div><div className="eyebrow">PRIVATE EVENT SHARING</div><h2>Client Access & Links</h2></div>
+        <div><div className="eyebrow">PRIVATE EVENT SHARING</div><h2>Four ways to share this event</h2></div>
         <span className="share-panel-icon"><ShieldCheck size={17} /></span>
       </div>
       <div className="share-panel-body">
-        {cloudShareAvailable ? (
-          <div className="share-local-preview-note"><ShieldCheck size={14} /><span>SECURE EVENT LINKS · Client and guest links use token verification, consent checks and private preview delivery through the Lens backend. Complete device QA before sending to guests.</span></div>
-        ) : (
-          <div className="share-local-preview-note"><ShieldCheck size={14} /><span>LOCAL PREVIEW ONLY · These links open only in this browser profile. Do not send to clients yet.</span></div>
-        )}
+        <div className="share-local-preview-note"><ShieldCheck size={14} /><span>Each link has a separate access profile. Regenerating or pausing one type does not revoke the other three.</span></div>
         <div className="share-panel-intro">
-          <div><strong>One event. Two experiences.</strong><span>{cloudShareAvailable ? 'Client proofing and consent-based guest discovery are connected to the Lens backend. You can optionally password-protect each newly generated link.' : 'Preview the client and guest experience locally.'}</span></div>
+          <div><strong>One event. Four access experiences.</strong><span>Choose the right level for the couple, guests or VIPs. Copy, message or print a QR code for every link.</span></div>
           <div className="share-asset-count">{imageCount} photos in event</div>
         </div>
-        {!imageCount && <div className="share-warning">Add photographs before sharing. {cloudShareAvailable ? 'Only cloud-synced private previews can be delivered to client browsers.' : 'These local preview links work only in the browser profile holding this event data.'}</div>}
+        {!imageCount && <div className="share-warning">Add and sync photographs before sharing. Guest and client previews use private Google Drive delivery.</div>}
         {error && <div className="share-warning" role="alert">{error}</div>}
-        <div className="share-access-grid">
-          {renderAccess('client')}
-          {renderAccess('guest')}
+        <div className="share-access-grid share-access-grid-four">
+          {accessCards.map((card) => renderAccessCard(card.kind))}
         </div>
         <div className="share-cover-row"><label htmlFor="gallery-cover">Client gallery cover</label><select id="gallery-cover" value={event.coverMediaId ?? ''} onChange={(change) => onSave({ ...event, coverMediaId: change.target.value || undefined })}><option value="">Use first event photo</option>{media.filter((asset) => asset.mimeType.startsWith('image/')).map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></div>
-        <div className="share-security-note"><ShieldCheck size={14} /><span>Creating a new secure client link revokes the previous link. Public gallery access requires a published event and only serves private preview assets—not Drive originals.</span></div>
+        <div className="share-security-note"><ShieldCheck size={14} /><span>Client links support photo selection. Guest discovery never exposes the full gallery. Full Guest and VIP access are separate server-enforced all-photo profiles. Raw bearer tokens remain in this studio browser; only token digests are stored on the server.</span></div>
       </div>
-
       {qrTarget && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) setQrTarget(null); }}>
           <section className="qr-modal" role="dialog" aria-modal="true" aria-label="Gallery QR code">
-            <div className="qr-modal-head"><div><div className="eyebrow">SCAN TO OPEN</div><h2>{qrTarget === 'client' ? 'Client gallery' : 'Guest discovery'}</h2></div><button className="icon-btn" onClick={() => setQrTarget(null)} aria-label="Close QR code"><X size={18} /></button></div>
-            <div className="qr-code-surface"><QRCodeSVG value={qrTarget === 'client' ? clientUrl : guestUrl} size={190} level="H" includeMargin /></div>
+            <div className="qr-modal-head"><div><div className="eyebrow">SCAN TO OPEN</div><h2>{accessCards.find((card) => card.kind === qrTarget)?.title}</h2></div><button className="icon-btn" onClick={() => setQrTarget(null)} aria-label="Close QR code"><X size={18} /></button></div>
+            <div className="qr-code-surface"><QRCodeSVG value={urls[qrTarget]} size={190} level="H" includeMargin /></div>
             <p>Scan with a phone camera to open this event link.</p>
             <button className="btn-primary" onClick={() => copyLink(qrTarget)}><Copy size={14} /> Copy URL</button>
           </section>

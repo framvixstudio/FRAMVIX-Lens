@@ -19,6 +19,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   Download,
@@ -69,9 +70,6 @@ import {
   replaceWorkspace,
   saveEvent,
   saveMedia,
-  updateMediaFavorite,
-  updateMediaClientFavorite,
-  updateMediaClientSelection,
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import type { Session } from '@supabase/supabase-js';
@@ -178,8 +176,11 @@ function Workspace() {
         // this prevents a failed offline/cloud save from being overwritten by stale data.
         return {
           ...latestEvent,
+          // Raw bearer tokens stay in this browser's IndexedDB and are never written to cloud rows.
           clientShareToken: localEvent.clientShareToken,
           guestShareToken: localEvent.guestShareToken,
+          fullGuestShareToken: localEvent.fullGuestShareToken,
+          vipShareToken: localEvent.vipShareToken,
         };
       });
       const localMediaById = new Map(local.media.map((asset) => [asset.id, asset]));
@@ -545,11 +546,12 @@ function Workspace() {
   }, [authUserId, notify, refresh]);
 
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
-    await updateMediaFavorite(asset.id, !asset.favorite);
+    // Cloud-backed Drive descriptors are loaded into the React snapshot without requiring
+    // a duplicate IndexedDB row. Upsert the updated record instead of assuming it exists.
+    const updated = { ...asset, favorite: !asset.favorite };
+    await saveMedia(updated);
     await refresh();
-    if (selectedPhoto?.id === asset.id) {
-      setSelectedPhoto({ ...asset, favorite: !asset.favorite });
-    }
+    if (selectedPhoto?.id === asset.id) setSelectedPhoto(updated);
   }, [refresh, selectedPhoto]);
 
   const handleClientSelection = useCallback(async (asset: MediaAsset) => {
@@ -568,13 +570,13 @@ function Workspace() {
       notify('The photo selection deadline has passed.', 'error');
       return;
     }
-    await updateMediaClientSelection(asset.id, !asset.clientSelected);
+    await saveMedia({ ...asset, clientSelected: !asset.clientSelected });
     await refresh();
     notify(asset.clientSelected ? 'Removed from client selection.' : 'Added to client selection.');
   }, [notify, refresh, snapshot.events, snapshot.media]);
 
   const handleClientFavorite = useCallback(async (asset: MediaAsset) => {
-    await updateMediaClientFavorite(asset.id, !asset.clientFavourited);
+    await saveMedia({ ...asset, clientFavourited: !asset.clientFavourited });
     await refresh();
     notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
   }, [notify, refresh]);
@@ -623,7 +625,8 @@ function Workspace() {
       }
     }
     await refresh();
-    notify(syncWarning || action + ' saved.', syncWarning ? 'error' : 'success');
+    if (syncWarning) notify(syncWarning, 'error');
+    else if (action) notify(action + ' saved.', 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
   const handleUploadWatermarkLogo = useCallback(async (event: LensEvent, file: File) => {
@@ -673,25 +676,32 @@ function Workspace() {
   const handleStudioDownload = useCallback(async (asset: MediaAsset) => {
     const event = snapshot.events.find((item) => item.id === asset.eventId);
     if (!event) throw new Error('The event for this file is unavailable.');
-    const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
-    const studio = authUserId ? { ownerId: asset.driveOwnerId ?? authUserId, eventId: event.id } : undefined;
+    const storedWatermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    const watermark = {
+      ...storedWatermark,
+      enabled: Boolean(storedWatermark.enabled && storedWatermark.logoDriveFileId),
+    };
+    const ownerId = asset.driveOwnerId ?? authUserId;
+    if (asset.driveFileId && (!ownerId || !supabase)) {
+      throw new Error('Sign in to the FRAMVIX Lens studio account before downloading Drive originals.');
+    }
+    const studio = ownerId ? { ownerId, eventId: event.id } : undefined;
     const source = asset.driveFileId && studio && supabase
-      ? await fetchDriveMediaBlob('', asset.id, 'download', { studio })
+      ? await fetchDriveMediaBlob('', asset.id, 'download', { studio, expectedMimeType: asset.mimeType })
       : asset.blob;
     if (!source) throw new Error('The original is not available in Drive or this browser. Re-sync the event folder.');
     const logo = watermark.enabled && watermark.logoDriveFileId && studio && supabase
-      ? await fetchDriveMediaBlob('', undefined, 'watermark', { studio })
+      ? await fetchDriveMediaBlob('', undefined, 'watermark', { studio, expectedMimeType: 'image/png' })
       : null;
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-media';
     const extension = asset.mimeType.startsWith('video/')
       ? (asset.name.split('.').pop() || prepared.extension).toLowerCase()
       : prepared.extension;
-    triggerBlobDownload(
-      prepared.blob,
-      baseName + (watermark.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.') + extension,
-    );
-  }, [authUserId, snapshot.events]);
+    const outputName = baseName + (watermark.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.') + extension;
+    triggerBlobDownload(prepared.blob, outputName);
+    notify('Download started: ' + outputName, 'success');
+  }, [authUserId, notify, snapshot.events]);
 
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset.driveFileId ? { ...asset, blob: undefined } : asset);
@@ -924,6 +934,8 @@ function Workspace() {
       {selectedPhoto && (
         <PhotoViewer
           asset={snapshot.media.find((item) => item.id === selectedPhoto.id) ?? selectedPhoto}
+          assets={snapshot.media.filter((item) => item.eventId === selectedPhoto.eventId).sort((left, right) => left.createdAt.localeCompare(right.createdAt))}
+          onNavigate={setSelectedPhoto}
           onClose={() => setSelectedPhoto(null)}
           onFavorite={handleFavorite}
           onDelete={handleDeletePhoto}
@@ -1280,13 +1292,17 @@ function GalleryListPage({ events, media }: { events: LensEvent[]; media: MediaA
       ) : (
         <div className="gallery-collection-grid">
           {items.map(({ event, assets, cover }) => (
-            <button className="gallery-collection-card" key={event.id} onClick={() => navigate('/galleries/' + event.id)}>
+            <article className="gallery-collection-card" key={event.id}>
               <div className="gallery-collection-cover">
                 {cover ? <MediaThumb asset={cover} onClick={() => navigate('/galleries/' + event.id)} compact /> : <div className="gallery-cover-placeholder"><Images size={30} /><span>NO COVER YET</span></div>}
                 <span className="gallery-collection-count">{assets.length} FILES</span>
               </div>
-              <div className="gallery-collection-copy"><div className="event-card-overline"><span>{event.type}</span><span>{formatDate(event.date)}</span></div><h3>{event.name}</h3><div className="gallery-collection-footer"><span><Heart size={13} /> {assets.filter((asset) => asset.favorite).length} favourites</span><span>Open gallery <ArrowRight size={14} /></span></div></div>
-            </button>
+              <button type="button" className="gallery-collection-copy" onClick={() => navigate('/galleries/' + event.id)}>
+                <div className="event-card-overline"><span>{event.type}</span><span>{formatDate(event.date)}</span></div>
+                <h3>{event.name}</h3>
+                <div className="gallery-collection-footer"><span><Heart size={13} /> {assets.filter((asset) => asset.favorite).length} favourites</span><span>Open gallery <ArrowRight size={14} /></span></div>
+              </button>
+            </article>
           ))}
         </div>
       )}
@@ -1378,31 +1394,106 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
+function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const assetIndex = Math.max(0, assets.findIndex((item) => item.id === asset.id));
+  const canNavigate = assets.length > 1;
+  const navigate = useCallback((direction: -1 | 1) => {
+    if (!canNavigate) return;
+    const nextIndex = Math.min(assets.length - 1, Math.max(0, assetIndex + direction));
+    if (nextIndex !== assetIndex) onNavigate(assets[nextIndex]);
+  }, [canNavigate, assets, assetIndex, onNavigate]);
   useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'ArrowLeft') { event.preventDefault(); navigate(-1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); navigate(1); }
+    };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+  }, [onClose, assets, assetIndex, navigate]);
   useEffect(() => {
     if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [asset.blob, asset.driveFileId]);
+  useEffect(() => {
+    setNaturalSize(null);
+    setDownloadError('');
+  }, [asset.id]);
+  useEffect(() => {
+    const updateViewport = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
   const isVideo = asset.mimeType.startsWith('video/');
+  const handleMediaLoad = (width: number, height: number) => {
+    if (width > 0 && height > 0) setNaturalSize({ width, height });
+  };
+  const maxPhotoWidth = Math.min(viewport.width * 0.78, 1040);
+  const maxPhotoHeight = Math.min(viewport.height * 0.64, 640);
+  const photoScale = naturalSize
+    ? Math.min(maxPhotoWidth / naturalSize.width, maxPhotoHeight / naturalSize.height, 1)
+    : 1;
+  const stageWidth = naturalSize ? Math.max(1, Math.round(naturalSize.width * photoScale)) : Math.min(maxPhotoWidth, 420);
+  const stageHeight = naturalSize ? Math.max(1, Math.round(naturalSize.height * photoScale)) : Math.min(maxPhotoHeight, 300);
+  const handleDownloadClick = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      await onDownload(asset);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : 'Could not prepare the original download.');
+    } finally {
+      setDownloading(false);
+    }
+  };
   return (
     <div className="viewer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
-        <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
-        <div className="viewer-stage">
+        <div className="viewer-top">
+          <div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div>
+          {canNavigate && <span className="viewer-counter">{assetIndex + 1} / {assets.length}</span>}
+          <button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button>
+        </div>
+        {canNavigate && <button className="viewer-nav viewer-nav-prev" onClick={() => navigate(-1)} disabled={assetIndex === 0} aria-label="Previous photo"><ChevronLeft size={22} /></button>}
+        <div className="viewer-stage" style={{ width: stageWidth, height: stageHeight }}>
           {asset.driveFileId && asset.driveOwnerId
-            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'preview'} alt={asset.name} loading="eager" />
-            : url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}
+            ? <DriveMediaImage
+                token=""
+                studioOwnerId={asset.driveOwnerId}
+                eventId={asset.eventId}
+                mediaAssetId={asset.id}
+                // The hosted v4 proxy understands "download" for studio-authenticated originals.
+                // "original" is recognised only by the newer, not-yet-deployed function.
+                variant={isVideo ? 'thumbnail' : 'download'}
+                mimeType={asset.mimeType}
+                onImageLoad={handleMediaLoad}
+                alt={asset.name}
+                loading="eager"
+                className="viewer-original-image"
+              />
+            : url && (isVideo
+              ? <video className="viewer-original-image" src={url} controls autoPlay onLoadedMetadata={(event) => handleMediaLoad(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} />
+              : <img className="viewer-original-image" src={url} alt={asset.name} onLoad={(event) => handleMediaLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />)}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
-        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
+        {canNavigate && <button className="viewer-nav viewer-nav-next" onClick={() => navigate(1)} disabled={assetIndex === assets.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
+        <div className="viewer-bottom">
+          <span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span>
+          <div className="viewer-actions">
+            <button className={'btn-outline' + (asset.favorite ? ' is-active' : '')} onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button>
+            <button className="btn-outline" onClick={() => void handleDownloadClick()} disabled={downloading}><Download size={14} /> {downloading ? 'Preparing…' : 'Download'}</button>
+            <button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button>
+          </div>
+          {downloadError && <p className="viewer-download-error" role="alert">{downloadError}</p>}
+        </div>
       </section>
     </div>
   );
@@ -1758,7 +1849,7 @@ function SettingsPage({
 }) {
   const [storage, setStorage] = useState<{ usage?: number; quota?: number }>({});
   const [busy, setBusy] = useState(false);
-  const mediaBytes = media.reduce((sum, asset) => sum + asset.size, 0);
+  const mediaLibraryBytes = media.reduce((sum, asset) => sum + asset.size, 0);
 
   useEffect(() => {
     if ('storage' in navigator && navigator.storage?.estimate) {
@@ -1817,11 +1908,11 @@ function SettingsPage({
   return (
     <>
       <PageHeading eyebrow="STUDIO CONFIGURATION" title="Settings." description="Manage local workspace storage, privacy, backups and the services planned for later milestones." />
-      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>Original photos and videos upload directly to each event's Google Drive folder. Supabase stores event/media references, private face descriptors and compressed preview derivatives for secure gallery delivery; original files stay in Drive.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
+      <section className="settings-hero"><div className="settings-hero-icon"><HardDrive size={24} /></div><div><div className="eyebrow">GOOGLE DRIVE MEDIA STORAGE</div><h2>Drive keeps originals. This browser keeps a working copy.</h2><p>Google Drive stores synced original photos and videos. This browser stores workspace metadata and any local-only media blobs; Supabase stores event/media references, permissions, consent and private face-search records—not photo or video bytes.</p></div><span className="settings-local-tag"><i /> DRIVE + LOCAL CACHE</span></section>
       <div className="settings-metrics">
         <div className="settings-stat"><span>EVENTS</span><strong>{events.length}</strong></div>
         <div className="settings-stat"><span>MEDIA FILES</span><strong>{media.length}</strong></div>
-        <div className="settings-stat"><span>LOCAL MEDIA SIZE</span><strong>{formatBytes(mediaBytes)}</strong></div>
+        <div className="settings-stat"><span>MEDIA LIBRARY SIZE</span><strong>{formatBytes(mediaLibraryBytes)}</strong></div>
         <div className="settings-stat"><span>BROWSER STORAGE USED</span><strong>{storage.usage ? formatBytes(storage.usage) : '—'}</strong></div>
       </div>
       <section className="panel settings-panel">
@@ -1829,7 +1920,7 @@ function SettingsPage({
         <div className="settings-action-row"><div className="settings-action-icon"><Download size={18} /></div><div className="settings-action-copy"><strong>Download workspace backup</strong><span>Exports event records and uploaded media into one ZIP file. Face embeddings are excluded and can be rebuilt later.</span></div><PrimaryButton onClick={handleBackup} disabled={busy}><Download size={14} /> {busy ? 'Preparing…' : 'Download backup'}</PrimaryButton></div>
         <div className="settings-action-row"><div className="settings-action-icon"><RefreshCw size={18} /></div><div className="settings-action-copy"><strong>Restore from backup</strong><span>Replace this browser workspace with a previously exported FRAMVIX Lens ZIP.</span></div><label className={'btn-outline upload-label' + (busy ? ' is-disabled' : '')}>Choose backup<input type="file" accept=".zip,application/zip" onChange={handleRestore} disabled={busy} /></label></div>
         <div className="settings-action-row settings-danger-row"><div className="settings-action-icon"><Trash2 size={18} /></div><div className="settings-action-copy"><strong>Clear local workspace</strong><span>Delete all events, media and face indexes from this browser.</span></div><button className="btn-outline btn-danger-outline" onClick={handleClear} disabled={busy}>Clear workspace</button></div>
-        {storage.quota && <div className="quota-wrap"><div><span>Browser storage quota</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>Browser storage limits vary by browser and device. Keep regular ZIP backups.</small></div>}
+        {storage.quota && <div className="quota-wrap"><div><span>Browser space used / estimated limit</span><strong>{formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}</strong></div><div className="quota-track"><span style={{ width: usedPercent + '%' }} /></div><small>This is the browser's per-site storage estimate, not Google Drive space. Your Google Drive account quota is separate; only browser-cached/local-only data counts toward this number. Keep regular ZIP backups.</small></div>}
       </section>
       <section className="panel settings-panel integration-panel">
         <PanelHeader eyebrow="CONNECTED SERVICES" title="Service integrations" />
