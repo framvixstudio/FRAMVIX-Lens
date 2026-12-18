@@ -73,6 +73,7 @@ import {
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import type { Session } from '@supabase/supabase-js';
+import type { Json } from './lib/database.types';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
@@ -661,8 +662,9 @@ function Workspace() {
       ? profile.brand_settings as Record<string, unknown>
       : {};
     const nextWatermark = { ...settings };
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as Json;
     const { error } = await supabase.from('studio_profiles')
-      .update({ brand_settings: { ...brandSettings, watermark: nextWatermark } })
+      .update({ brand_settings: nextBrandSettings })
       .eq('owner_id', authUserId);
     if (error) throw error;
     setStudioWatermark(nextWatermark);
@@ -698,8 +700,9 @@ function Workspace() {
       logoFileName: file.name,
       logoMimeType: file.type,
     };
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as Json;
     const { error: saveError } = await supabase.from('studio_profiles')
-      .update({ brand_settings: { ...brandSettings, watermark: nextWatermark } })
+      .update({ brand_settings: nextBrandSettings })
       .eq('owner_id', authUserId);
     if (saveError) throw new Error('The logo uploaded, but its studio settings could not be saved: ' + saveError.message);
     setStudioWatermark(nextWatermark);
