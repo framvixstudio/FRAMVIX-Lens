@@ -63,3 +63,15 @@ Deno.test('local development redirects remain available when production is confi
     throw new Error('Local development callback should remain supported.');
   }
 });
+
+
+Deno.test('Pages production and custom Lens domain remain approved when secrets only list localhost', () => {
+  const pages = createGoogleRedirectUri('https://framvix-lens.pages.dev', 'http://localhost:5173');
+  const custom = createGoogleRedirectUri('https://lens.framvix.in', 'http://localhost:5173');
+  if (pages !== 'https://framvix-lens.pages.dev/drive/callback') {
+    throw new Error('Pages production OAuth must return to the Pages production host.');
+  }
+  if (custom !== 'https://lens.framvix.in/drive/callback') {
+    throw new Error('Custom-domain OAuth must return to lens.framvix.in.');
+  }
+});
