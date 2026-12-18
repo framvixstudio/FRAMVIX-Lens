@@ -1,6 +1,6 @@
 # Google Drive setup — Drive-native gallery
 
-Google Drive is the source of truth for FRAMVIX Lens media. Original photos, videos, gallery thumbnails/previews and watermark logos are fetched from Drive. Supabase Storage is not used for media bytes. Supabase keeps only the event/media metadata, permissions, activity, face-search records and the encrypted OAuth refresh-token reference.
+Google Drive is the source of truth for original photos and videos and the source for gallery photo previews. The studio-wide transparent watermark logo is stored once in the private Supabase Storage bucket `studio-brand-assets`; it is a small brand asset, not event media. Supabase Postgres keeps event/media metadata, permissions, activity and face-search records, while Supabase Vault keeps the encrypted Google OAuth refresh-token reference.
 
 FRAMVIX Lens uses two Google access paths:
 
@@ -54,68 +54,58 @@ Never put a Google client secret, Supabase secret/service-role key, database pas
 
 ## 3A. Cloudflare Pages production configuration
 
-The current production preview hostname is:
+The production Pages hostname is:
 
 ```text
 https://framvix-lens.pages.dev
 ```
 
-Set these variables in **Cloudflare Dashboard → Workers & Pages → framvix-lens → Settings → Variables and Secrets → Production**. Use the same values in Preview only when you intentionally test preview deployments.
-
-```dotenv
-VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
-VITE_GOOGLE_API_KEY=your-restricted-google-api-key
-VITE_GOOGLE_APP_ID=123456789012
-VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
-```
-
-These are browser configuration values. Never put `GOOGLE_CLIENT_SECRET`, Supabase secret/service-role keys, or Google refresh tokens in Cloudflare `VITE_*` variables.
-
-In **Google Cloud Console → APIs & Services → Credentials → your OAuth Web Client**, add this **Authorized JavaScript origin**:
+The custom hostname to connect after the first successful Pages deployment is:
 
 ```text
-https://framvix-lens.pages.dev
+https://lens.framvix.in
 ```
 
-Add this exact **Authorized redirect URI**:
+The checked-in manual release script builds the Vite app locally from `.env.local` and uploads `dist` with Wrangler. Cloudflare's Git auto-deployment remains paused; see [the Pages production runbook](CLOUDFLARE-PRODUCTION.md).
 
-```text
-https://framvix-lens.pages.dev/drive/callback
-```
+The browser build requires the Supabase URL/publishable key and the three Google browser values described above. Never place `GOOGLE_CLIENT_SECRET`, Supabase service-role keys, database passwords or refresh tokens in any `VITE_*` variable.
 
-In **Supabase Dashboard → Authentication → URL Configuration**:
-- Set **Site URL** to `https://framvix-lens.pages.dev`.
-- Add `https://framvix-lens.pages.dev/**` to **Redirect URLs**.
-- Keep `http://localhost:5173/**` only for local development.
+In Google Cloud Console → APIs & Services → Credentials → your OAuth Web Client, register both production app origins:
 
-After changing Cloudflare production variables, trigger a new Pages deployment so Vite embeds the updated values in the browser bundle. The current repository CI validates the production build; CI alone does not publish the Pages project.
+- Authorized JavaScript origins: `https://framvix-lens.pages.dev` and `https://lens.framvix.in`
+- Authorized redirect URIs: `https://framvix-lens.pages.dev/drive/callback` and `https://lens.framvix.in/drive/callback`
+
+In Supabase → Authentication → URL Configuration, after the custom domain is active:
+
+- Site URL: `https://lens.framvix.in`
+- Redirect URLs: `https://lens.framvix.in/**`, `https://framvix-lens.pages.dev/**` and `http://localhost:5173/**`
 
 ## 4. Configure server-side Google OAuth secrets
 
-The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). For local testing, register `http://localhost:5173/drive/callback`. For the current production hostname, register `https://framvix-lens.pages.dev/drive/callback`. If a custom domain is added later, register its callback too. The frontend sends its current origin to the Edge Function; the function accepts it only when it exactly matches one of the server-side allowlisted URLs in `GOOGLE_REDIRECT_URIS`. This prevents an unapproved host from being used as an OAuth redirect.
+The signed-in Lens browser sends its own exact callback URL to `drive-connect`. The Edge Function uses `GOOGLE_ALLOWED_REDIRECT_ORIGINS` as an optional comma-separated allowlist. These origins are built in and do not need to be repeated in the secret:
 
-Set `GOOGLE_REDIRECT_URI` to the preferred production callback and set `GOOGLE_REDIRECT_URIS` to a comma-separated allowlist containing each callback you actively use (local development, the Pages hostname, and later the custom domain). Both the OAuth start request and token exchange use the same exact callback URL. The callback route returns to Lens, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it.
+- `https://framvix-lens.pages.dev`
+- `https://lens.framvix.in`
+- `http://localhost:5173` (local development only)
 
-Create a private env file outside Git, for example `supabase/.env.drive.local`:
+The function validates that the callback path is exactly `/drive/callback`. Unknown origins, insecure non-localhost HTTP origins, query strings and alternate paths are rejected. Optional configured origins can add a trusted staging host without replacing the built-in production destinations.
+
+Create or update the private `supabase/.env.drive.local` file (never commit it):
 
 ```dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=https://framvix-lens.pages.dev/drive/callback
-GOOGLE_REDIRECT_URIS=http://localhost:5173/drive/callback,https://framvix-lens.pages.dev/drive/callback
+GOOGLE_ALLOWED_REDIRECT_ORIGINS=https://framvix-lens.pages.dev,https://lens.framvix.in,http://localhost:5173
 ```
 
-Use the project-scoped Supabase CLI v3 through `npx` on Windows (run from the repository root):
+Set the secrets on the FRAMVIX Lens project from the repository root:
 
 ```powershell
-npx supabase login
-npx supabase secrets list --remote=phxlwsiapmyyotvgnvrb
-npx supabase secrets set --env-file supabase/.env.drive.local --remote=phxlwsiapmyyotvgnvrb --yes
-npx supabase secrets list --remote=phxlwsiapmyyotvgnvrb
+npx supabase secrets set --env-file supabase/.env.drive.local --project-ref phxlwsiapmyyotvgnvrb
+npx supabase secrets list --project-ref phxlwsiapmyyotvgnvrb
 ```
 
-The list command shows secret names only, never their values. Confirm that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and `GOOGLE_REDIRECT_URIS` appear after setting them. Never put these server secrets in Cloudflare `VITE_*` variables. Do not paste the `.env.drive.local` contents into chat or commit this file. The Edge Function uses the Supabase server secret supplied by the Edge runtime. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; the callback exchange also requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
+The list command shows secret names only, never values. Confirm that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and (if configured) `GOOGLE_ALLOWED_REDIRECT_ORIGINS` appear. Never put these server secrets in Cloudflare `VITE_*` variables. Do not paste the env file contents into chat or commit it. The one-time OAuth state is bound to the signed-in Lens user who starts the flow; callback exchange requires that same authenticated user. Google refresh tokens are stored encrypted with Supabase Vault and never returned to the browser.
 
 ## 5. Apply the Drive-native migrations and deploy additive functions
 
@@ -152,7 +142,7 @@ The older `gallery-access` endpoint is retained for compatibility. The current L
 3. Select **Connect Google Drive**.
 4. Choose the studio's Drive account and approve the read-only access request.
 5. Google returns to the `drive-connect` callback. The server stores the refresh token encrypted in Vault.
-6. Connect an event source folder (optional) for imports, and choose an event destination folder for new originals and watermark logo uploads.
+6. Connect an event source folder (optional) for imports and choose an event destination folder for new original photos/videos. Studio watermark logos are uploaded separately to private Studio Storage; no Drive folder or OAuth popup is required for watermark setup.
 
 The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Google Drive's thumbnail links can expire. If a private thumbnail is unavailable, the public watermark-enabled download fails safely instead of falling back to the unwatermarked original.
 
@@ -174,22 +164,24 @@ The server uses the stored refresh token to fetch gallery media. The original Dr
 
 Supported file types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The existing browser import is capped at 512 MiB per file. Larger originals remain in Drive and may be previewed through the server proxy subject to Edge Function and Google Drive response limits.
 
-## 8. Watermark logo and delivery quality
+## 8. Studio-wide watermark logo and delivery quality
 
-1. Open the event's **Watermark** tab.
-2. Upload a transparent **PNG or WebP** logo (maximum 5 MB). The logo is stored in the event's Google Drive destination folder.
-3. Enable/disable logo watermarking and choose position, opacity and logo width.
-4. Choose **Original quality** or **Compressed delivery**. Compressed delivery exposes a maximum dimension and JPEG quality control.
-5. Save the watermark settings.
+1. Open any event's **Watermark** tab.
+2. Upload one transparent **PNG or WebP** logo (maximum 5 MB). The file is saved in the private Supabase Storage bucket `studio-brand-assets`, not in Google Drive.
+3. The same studio logo and settings apply to every event, Client gallery and Guest gallery.
+4. Choose logo position, opacity, width and **Original quality** or **Compressed delivery**.
+5. Save the studio-wide settings. The logo can be previewed in the studio and in authorized public galleries.
+6. Generated downloads receive a watermarked copy when enabled; original Drive files and video files are never modified.
 
-Studio exports can generate a delivery copy from the original and transparent logo. For public client/guest downloads, when watermarking is enabled, the media proxy returns a private Drive thumbnail rendition instead of the full original; the browser applies the logo to that smaller source. This prevents the public download endpoint from returning the unwatermarked original, but can reduce the delivered resolution below the selected Original setting. The Drive source file is never modified. Screen capture remains possible.
+The watermark upload does not need a Google Drive destination or Google popup. Client/Guest watermark images are fetched through the token-authorized private `drive-media` proxy; a public route never exposes an unwatermarked original when watermarking is enabled.
 
 ## 9. Storage boundaries and recovery
 
-- **Google Drive:** original photos/videos, Drive-native previews/thumbnails, watermark logos.
+- **Google Drive:** original photos/videos and source previews/thumbnails.
+- **Private Supabase Storage:** one studio-wide transparent watermark PNG/WebP in `studio-brand-assets` only.
 - **Supabase Postgres/Auth:** event/media metadata, Drive file IDs, access tokens (hashed), permissions, activity, consent and face-index descriptors.
 - **Supabase Vault:** encrypted Google Drive refresh token; the application database stores only the Vault secret ID.
-- **Supabase Storage:** no photo, video, thumbnail or watermark-logo uploads. The old `lens-previews` bucket is not used by the Drive-native gallery.
+- **Supabase Storage:** the private `studio-brand-assets` bucket contains only the small studio watermark logo. Photo/video originals and photo preview bytes remain out of Supabase Storage; the old `lens-previews` bucket is not used by the Drive-native gallery.
 - **Browser IndexedDB:** local working copies used by studio tools and offline organisation. This is a cache, not the archive of record.
 
 A production audit on 16 Dec 2026 found 383 Drive-backed media rows, zero rows with preview paths and zero objects in `lens-previews`. Do not run a legacy preview backfill. To restore the studio working cache on another browser, import the event's Drive folder again.
