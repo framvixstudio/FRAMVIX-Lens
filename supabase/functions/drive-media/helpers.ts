@@ -69,3 +69,14 @@ export function getCompressedPreviewMaxDimension(
   const value = Number.isFinite(parsed) && parsed > 0 ? parsed : 2400;
   return Math.max(1200, Math.min(6000, Math.round(value)));
 }
+
+
+/** Increase Google's default thumbnail rendition to the Studio's compressed preview size. */
+export function resizeGoogleThumbnailUrl(url: URL, maxDimension: number): string {
+  const suffix = /=(?:s\d+|w\d+-h\d+)(?:-[a-z0-9-]+)?$/i;
+  const replacement = '=s' + String(Math.max(1200, Math.min(6000, Math.round(maxDimension))));
+  url.pathname = suffix.test(url.pathname)
+    ? url.pathname.replace(suffix, replacement)
+    : url.pathname + replacement;
+  return url.toString();
+}
