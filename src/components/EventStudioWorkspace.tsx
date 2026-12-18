@@ -96,7 +96,6 @@ type Props = {
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onDriveSyncComplete: (eventId: string) => Promise<void>;
   onUploadWatermarkLogo: (event: LensEvent, file: File) => Promise<{ logoDriveFileId: string; logoFileName: string }>;
-  onSaveStudioWatermark: (settings: WatermarkSettings) => Promise<void>;
   onConnectDrive: () => void;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
