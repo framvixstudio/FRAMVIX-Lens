@@ -727,7 +727,9 @@ export default function EventStudioWorkspace({
               <div className="event-watermark-logo-preview">
                 {watermarkLogoPreview
                   ? <img src={watermarkLogoPreview} alt="Selected transparent watermark logo" />
-                  : <span>{watermarkDraft.logoFileName ? 'LOGO SAVED IN GOOGLE DRIVE' : 'NO LOGO UPLOADED'}</span>}
+                  : watermarkDraft.logoDriveFileId && studioOwnerId
+                    ? <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved transparent watermark logo" loading="eager" />
+                    : <span>{watermarkDraft.logoFileName ? 'LOGO SAVED IN GOOGLE DRIVE' : 'NO LOGO UPLOADED'}</span>}
               </div>
               <div className="event-watermark-logo-copy">
                 <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
@@ -837,7 +839,9 @@ export default function EventStudioWorkspace({
               <span>DOWNLOAD SETTINGS PREVIEW</span>
               {watermarkLogoPreview
                 ? <img src={watermarkLogoPreview} alt="Watermark logo" style={{ width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%', opacity: watermarkDraft.opacity / 100, justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }} />
-                : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
+                : watermarkDraft.logoDriveFileId && studioOwnerId
+                  ? <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved watermark logo preview" loading="eager" />
+                  : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
