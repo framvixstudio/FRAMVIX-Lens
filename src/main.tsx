@@ -9,6 +9,7 @@ if (!root) {
 
 async function mountApplication() {
   const guestRoute = /^\/(?:guest|gallery)\//.test(window.location.pathname);
+  document.title = guestRoute ? 'FRAMVIX Gallery — Your event, beautifully kept' : 'FRAMVIX Lens — Studio Workspace';
 
   if (guestRoute) {
     await import('./guest.css');
