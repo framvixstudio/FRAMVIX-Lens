@@ -59,10 +59,7 @@ Run the checked-in PowerShell release script after updating the local `main` bra
 
 ```powershell
 cd C:\Users\kaush\FRAMVIX-Lens
-git fetch origin
-git switch main
-git pull --ff-only origin main
-.\scripts\deploy-cloudflare.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-cloudflare.ps1
 ```
 
 The script validates the local browser environment, Node 22, lint, production build and Cloudflare Pages headers/SPA fallback before running `npx wrangler pages deploy dist --project-name framvix-lens --branch main`. It does not turn on Git auto-deploy. See [the production release runbook](docs/CLOUDFLARE-PRODUCTION.md).
