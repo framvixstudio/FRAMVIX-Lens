@@ -52,15 +52,48 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
 
 Never put a Google client secret, Supabase secret/service-role key, database password or refresh token in a `VITE_*` variable. Restart Vite after editing environment variables.
 
-## 4. Configure server-side Google OAuth secrets
+## 3A. Cloudflare Pages production configuration
 
-The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). For localhost testing, register this exact URI in the Google OAuth Web Client's **Authorized redirect URIs**:
+The current production preview hostname is:
 
 ```text
-http://localhost:5173/drive/callback
+https://framvix-lens.pages.dev
 ```
 
-For the live app, register the exact HTTPS callback URL for the Cloudflare Pages hostname (for example `https://<project>.pages.dev/drive/callback`). After connecting the custom domain, add its callback too (for example `https://lens.framvix.in/drive/callback`). The frontend sends its current origin to the Edge Function; the function accepts it only when it exactly matches one of the server-side allowlisted URLs in `GOOGLE_REDIRECT_URIS`. This prevents a production deployment from silently returning to localhost.
+Set these variables in **Cloudflare Dashboard → Workers & Pages → framvix-lens → Settings → Variables and Secrets → Production**. Use the same values in Preview only when you intentionally test preview deployments.
+
+```dotenv
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
+VITE_GOOGLE_API_KEY=your-restricted-google-api-key
+VITE_GOOGLE_APP_ID=123456789012
+VITE_SUPABASE_URL=https://phxlwsiapmyyotvgnvrb.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+```
+
+These are browser configuration values. Never put `GOOGLE_CLIENT_SECRET`, Supabase secret/service-role keys, or Google refresh tokens in Cloudflare `VITE_*` variables.
+
+In **Google Cloud Console → APIs & Services → Credentials → your OAuth Web Client**, add this **Authorized JavaScript origin**:
+
+```text
+https://framvix-lens.pages.dev
+```
+
+Add this exact **Authorized redirect URI**:
+
+```text
+https://framvix-lens.pages.dev/drive/callback
+```
+
+In **Supabase Dashboard → Authentication → URL Configuration**:
+- Set **Site URL** to `https://framvix-lens.pages.dev`.
+- Add `https://framvix-lens.pages.dev/**` to **Redirect URLs**.
+- Keep `http://localhost:5173/**` only for local development.
+
+After changing Cloudflare production variables, trigger a new Pages deployment so Vite embeds the updated values in the browser bundle. The current repository CI validates the production build; CI alone does not publish the Pages project.
+
+## 4. Configure server-side Google OAuth secrets
+
+The OAuth redirect is a route in the signed-in Lens web app (not the public Supabase function endpoint). For local testing, register `http://localhost:5173/drive/callback`. For the current production hostname, register `https://framvix-lens.pages.dev/drive/callback`. If a custom domain is added later, register its callback too. The frontend sends its current origin to the Edge Function; the function accepts it only when it exactly matches one of the server-side allowlisted URLs in `GOOGLE_REDIRECT_URIS`. This prevents an unapproved host from being used as an OAuth redirect.
 
 Set `GOOGLE_REDIRECT_URI` to the preferred production callback and set `GOOGLE_REDIRECT_URIS` to a comma-separated allowlist containing each callback you actively use (local development, the Pages hostname, and later the custom domain). Both the OAuth start request and token exchange use the same exact callback URL. The callback route returns to Lens, then sends the authorization code to the Edge Function using the still-authenticated Lens session; the server verifies that the same user who started OAuth is completing it.
 
@@ -69,8 +102,8 @@ Create a private env file outside Git, for example `supabase/.env.drive.local`:
 ```dotenv
 GOOGLE_CLIENT_ID=your-google-oauth-web-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-GOOGLE_REDIRECT_URI=https://<project>.pages.dev/drive/callback
-GOOGLE_REDIRECT_URIS=http://localhost:5173/drive/callback,https://<project>.pages.dev/drive/callback
+GOOGLE_REDIRECT_URI=https://framvix-lens.pages.dev/drive/callback
+GOOGLE_REDIRECT_URIS=http://localhost:5173/drive/callback,https://framvix-lens.pages.dev/drive/callback
 ```
 
 Use the project-scoped Supabase CLI v3 through `npx` on Windows (run from the repository root):
