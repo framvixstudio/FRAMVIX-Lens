@@ -178,7 +178,7 @@ function Workspace() {
       const localById = new Map(local.events.map((event) => [event.id, event]));
       const merged = cloudEvents.map((cloudEvent) => {
         const localEvent = localById.get(cloudEvent.id);
-        if (!localEvent) return cloudEvent;
+        if (!localEvent) return hasGlobalLogo ? { ...cloudEvent, watermark: globalWatermark } : cloudEvent;
         localById.delete(cloudEvent.id);
 
         const localUpdatedAt = Date.parse(localEvent.updatedAt || '');
