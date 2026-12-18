@@ -214,7 +214,9 @@ function Workspace() {
         };
       });
       next = {
-        events: [...merged, ...localById.values()].sort((a, b) => b.date.localeCompare(a.date)),
+        events: [...merged, ...localById.values()]
+          .map((event) => hasGlobalLogo ? { ...event, watermark: globalWatermark } : event)
+          .sort((a, b) => b.date.localeCompare(a.date)),
         // Drive rows replace any old IndexedDB copy of the same media ID.
         media: [...localMediaById.values(), ...mediaWithDriveMetadata]
           .map((asset) => ({
@@ -815,7 +817,7 @@ function Workspace() {
       if (watermark.enabled) {
         if (!watermark.logoStoragePath && !watermark.logoDriveFileId) throw new Error('Upload a studio watermark logo in the event Watermark tab before exporting.');
         const ownerId = assets.find((asset) => asset.driveOwnerId)?.driveOwnerId ?? authUserId;
-        if (!ownerId) throw new Error('Connect the studio Google Drive account before exporting a watermarked archive.');
+        if (!ownerId) throw new Error('Sign in to the Studio account before exporting a watermarked archive.');
         watermarkLogo = await fetchDriveMediaBlob('', undefined, 'watermark', {
           studio: { ownerId, eventId: event.id },
         });
