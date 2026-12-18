@@ -1405,11 +1405,18 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
         <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
         <div className="viewer-stage">
           {asset.driveFileId && asset.driveOwnerId
-            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'original'} alt={asset.name} loading="eager" />
-            : url && (isVideo ? <video src={url} controls autoPlay /> : <img src={url} alt={asset.name} />)}
+            ? <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId} eventId={asset.eventId} mediaAssetId={asset.id} variant={isVideo ? 'thumbnail' : 'original'} alt={asset.name} loading="eager" className="viewer-original-image" />
+            : url && (isVideo ? <video className="viewer-original-image" src={url} controls autoPlay /> : <img className="viewer-original-image" src={url} alt={asset.name} />)}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
-        <div className="viewer-bottom"><span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span><div><button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button><button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button><button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button></div></div>
+        <div className="viewer-bottom">
+          <span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span>
+          <div className="viewer-actions">
+            <button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button>
+            <button className="btn-outline" onClick={() => { void onDownload(asset).catch((error: unknown) => window.alert(error instanceof Error ? error.message : "Could not prepare the download.")); }}><Download size={14} /> Download</button>
+            <button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button>
+          </div>
+        </div>
       </section>
     </div>
   );
