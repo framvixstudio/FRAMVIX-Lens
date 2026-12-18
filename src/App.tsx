@@ -548,11 +548,12 @@ function Workspace() {
   }, [authUserId, notify, refresh]);
 
   const handleFavorite = useCallback(async (asset: MediaAsset) => {
-    await updateMediaFavorite(asset.id, !asset.favorite);
+    // Cloud-backed Drive descriptors are loaded into the React snapshot without requiring
+    // a duplicate IndexedDB row. Upsert the updated record instead of assuming it exists.
+    const updated = { ...asset, favorite: !asset.favorite };
+    await saveMedia(updated);
     await refresh();
-    if (selectedPhoto?.id === asset.id) {
-      setSelectedPhoto({ ...asset, favorite: !asset.favorite });
-    }
+    if (selectedPhoto?.id === asset.id) setSelectedPhoto(updated);
   }, [refresh, selectedPhoto]);
 
   const handleClientSelection = useCallback(async (asset: MediaAsset) => {
@@ -571,13 +572,13 @@ function Workspace() {
       notify('The photo selection deadline has passed.', 'error');
       return;
     }
-    await updateMediaClientSelection(asset.id, !asset.clientSelected);
+    await saveMedia({ ...asset, clientSelected: !asset.clientSelected });
     await refresh();
     notify(asset.clientSelected ? 'Removed from client selection.' : 'Added to client selection.');
   }, [notify, refresh, snapshot.events, snapshot.media]);
 
   const handleClientFavorite = useCallback(async (asset: MediaAsset) => {
-    await updateMediaClientFavorite(asset.id, !asset.clientFavourited);
+    await saveMedia({ ...asset, clientFavourited: !asset.clientFavourited });
     await refresh();
     notify(asset.clientFavourited ? 'Removed from client favourites.' : 'Added to client favourites.');
   }, [notify, refresh]);
@@ -626,7 +627,8 @@ function Workspace() {
       }
     }
     await refresh();
-    notify(syncWarning || action + ' saved.', syncWarning ? 'error' : 'success');
+    if (syncWarning) notify(syncWarning, 'error');
+    else if (action) notify(action + ' saved.', 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
   const handleUploadWatermarkLogo = useCallback(async (event: LensEvent, file: File) => {
