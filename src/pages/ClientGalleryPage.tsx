@@ -476,6 +476,21 @@ function CloudClientGallery({
         )}
       </main>
 
+      <nav className="client-app-dock" aria-label="Client gallery navigation">
+        <button type="button" className={filter === 'all' && !selectionMode ? 'is-active' : ''} aria-pressed={filter === 'all' && !selectionMode} onClick={() => { setSelectionMode(false); setFilter('all'); document.getElementById('client-collection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+          <Images size={18} /><span>Gallery</span>
+        </button>
+        <button type="button" className={filter === 'favorites' && !selectionMode ? 'is-active' : ''} aria-pressed={filter === 'favorites' && !selectionMode} onClick={() => { setSelectionMode(false); setFilter('favorites'); document.getElementById('client-collection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+          <Heart size={18} /><span>Favourites{favorites.length ? ' · ' + favorites.length : ''}</span>
+        </button>
+        <button type="button" className={filter === 'selected' && !selectionMode ? 'is-active' : ''} aria-pressed={filter === 'selected' && !selectionMode} onClick={() => { setSelectionMode(false); setFilter('selected'); document.getElementById('client-collection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+          <Check size={18} /><span>Selected{selected.length ? ' · ' + selected.length : ''}</span>
+        </button>
+        <button type="button" className={selectionMode ? 'is-active' : ''} aria-pressed={selectionMode} disabled={!swipeModeOpen && !selectionMode} onClick={() => { setFilter('all'); setSelectionMode((current) => !current); setSelectionDeckIndex(0); setSelectionDragX(0); document.getElementById('client-collection')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
+          <Sparkles size={18} /><span>Swipe select</span>
+        </button>
+      </nav>
+
       <footer className="client-gallery-footer">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
         <span>EVERY FRAME. KEPT CLOSE.</span>
