@@ -32,10 +32,13 @@ export function createGoogleRedirectUri(
     throw new Error('The app origin was not provided. Open Google Drive connection from the FRAMVIX Lens website.');
   }
 
-  const candidates = configuredOrigins?.trim()
+  // Always retain the production Lens origin and local development origin.
+  // Optional configured origins may add trusted environments, but cannot accidentally
+  // remove production when a legacy secret contains only localhost.
+  const configured = configuredOrigins?.trim()
     ? configuredOrigins.split(',').map((origin) => origin.trim()).filter(Boolean)
-    : [...DEFAULT_ALLOWED_ORIGINS];
-  const allowedOrigins = new Set(candidates.map(normalizeAppOrigin));
+    : [];
+  const allowedOrigins = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured].map(normalizeAppOrigin));
   const appOrigin = normalizeAppOrigin(requestOrigin);
 
   if (!allowedOrigins.has(appOrigin)) {
