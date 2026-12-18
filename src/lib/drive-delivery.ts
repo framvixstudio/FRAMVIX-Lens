@@ -10,7 +10,7 @@ export async function fetchDriveMediaBlob(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant = 'preview',
-  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; studio?: { ownerId: string; eventId: string } } = {},
+  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; expectedMimeType?: string; studio?: { ownerId: string; eventId: string } } = {},
  ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   if (!mediaAssetId) {
@@ -29,7 +29,7 @@ async function fetchDriveMediaBlobUncached(
   token: string,
   mediaAssetId: string | undefined,
   variant: DriveMediaVariant,
-  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; studio?: { ownerId: string; eventId: string } },
+  options: { sessionId?: string; noticeVersion?: string; passwordSession?: string; expectedMimeType?: string; studio?: { ownerId: string; eventId: string } },
 ): Promise<Blob> {
   if (!supabase) throw new Error('Gallery services are not configured.');
   const body: Record<string, unknown> = options.studio
@@ -73,11 +73,20 @@ async function fetchDriveMediaBlobUncached(
     } catch { /* retain HTTP fallback */ }
     throw new Error(message);
   }
-  const contentType = response.headers.get('Content-Type') || '';
-  if (!contentType.startsWith('image/') && !contentType.startsWith('video/')) {
+  const contentType = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const expectedMimeType = options.expectedMimeType?.split(';')[0].trim().toLowerCase() ?? '';
+  const resolvedMimeType = contentType.startsWith('image/') || contentType.startsWith('video/')
+    ? contentType
+    : (expectedMimeType.startsWith('image/') || expectedMimeType.startsWith('video/'))
+      ? expectedMimeType
+      : '';
+  if (!resolvedMimeType) {
     throw new Error('The Drive media response was not an image or video file.');
   }
-  return await response.blob();
+  const blob = await response.blob();
+  // Drive can stream an otherwise-valid image as application/octet-stream. Restore the
+  // already-known MIME type from the private media record so image previews/downloads work.
+  return blob.type === resolvedMimeType ? blob : new Blob([blob], { type: resolvedMimeType });
 }
 
 export async function createDeliveryBlob(
@@ -180,5 +189,7 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 3000);
+  // Large original photos can take longer than a few seconds to start downloading.
+  // Keep the object URL alive long enough for the browser's download manager to consume it.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
