@@ -1,17 +1,35 @@
-# FRAMVIX Lens — manual Cloudflare Pages production release
-# Run from PowerShell after updating the local main branch.
+# FRAMVIX Lens — one-command manual Cloudflare Pages production release
+# Run this script from any clean checkout of the FRAMVIX-Lens repository.
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
-$branch = (git branch --show-current).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the current Git branch.' }
-if ($branch -ne 'main') { throw "Switch to main before release (current branch: $branch)." }
-
 $dirty = git status --porcelain
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Git working-tree status.' }
-if ($dirty) { throw 'Working tree is not clean. Commit or stash local changes before deploying; .env.local is ignored and is safe.' }
+if ($dirty) {
+  throw 'Working tree has local changes. Commit or stash them before release; .env.local is ignored and remains safe.'
+}
+
+Write-Host 'Fetching the latest FRAMVIX Lens main branch...'
+git fetch origin
+if ($LASTEXITCODE -ne 0) { throw 'git fetch failed. Nothing was deployed.' }
+
+git switch main
+if ($LASTEXITCODE -ne 0) { throw 'Could not switch to main. Nothing was deployed.' }
+
+git pull --ff-only origin main
+if ($LASTEXITCODE -ne 0) { throw 'main could not be fast-forwarded safely. Resolve local Git history before deploying.' }
+
+$branch = (git branch --show-current).Trim()
+if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') {
+  throw "Release must run from main (current branch: $branch)."
+}
+
+$dirty = git status --porcelain
+if ($LASTEXITCODE -ne 0 -or $dirty) {
+  throw 'The main working tree is not clean after updating. Nothing was deployed.'
+}
 
 $nodeMajor = [int](node -p "Number(process.versions.node.split('.')[0])")
 if ($LASTEXITCODE -ne 0 -or $nodeMajor -ne 22) {
