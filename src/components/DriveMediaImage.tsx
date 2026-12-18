@@ -3,6 +3,8 @@ import { ImageOff, LoaderCircle } from 'lucide-react';
 import { fetchDriveMediaBlob, type DriveMediaVariant } from '../lib/drive-delivery';
 import './DriveMediaImage.css';
 
+const EMPTY_FALLBACK_MEDIA_ASSET_IDS: string[] = [];
+
 type Props = {
   token: string;
   mediaAssetId?: string;
@@ -21,7 +23,7 @@ type Props = {
 export default function DriveMediaImage({
   token,
   mediaAssetId,
-  fallbackMediaAssetIds = [],
+  fallbackMediaAssetIds = EMPTY_FALLBACK_MEDIA_ASSET_IDS,
   alt,
   variant = 'thumbnail',
   sessionId,
@@ -37,6 +39,9 @@ export default function DriveMediaImage({
   const [failed, setFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const isOverlay = Boolean(className?.split(/\\s+/).includes('client-watermark-logo'));
+  // Depend on the fallback IDs' contents, not the array identity. Inline arrays from callers
+  // must not tear down/revoke a live object URL and restart every thumbnail request on render.
+  const fallbackMediaAssetIdsKey = fallbackMediaAssetIds.join('|');
 
   useEffect(() => {
     let active = true;
@@ -47,7 +52,8 @@ export default function DriveMediaImage({
     setErrorMessage('');
 
     const load = async () => {
-      const candidates = [mediaAssetId, ...fallbackMediaAssetIds].filter((value, index, all): value is string =>
+      const fallbackIds = fallbackMediaAssetIdsKey ? fallbackMediaAssetIdsKey.split('|') : [];
+      const candidates = [mediaAssetId, ...fallbackIds].filter((value, index, all): value is string =>
         Boolean(value) && all.indexOf(value) === index
       );
       let lastError: unknown = null;
@@ -93,7 +99,7 @@ export default function DriveMediaImage({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, mediaAssetId, fallbackMediaAssetIds, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
+  }, [token, mediaAssetId, fallbackMediaAssetIdsKey, variant, sessionId, noticeVersion, passwordSession, studioOwnerId, eventId, loading]);
 
   if (url) return <img className={className} src={url} alt={alt} loading={loading} />;
 
