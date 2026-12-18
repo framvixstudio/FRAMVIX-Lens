@@ -1411,7 +1411,7 @@ function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete,
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, assets, assetIndex]);
+  }, [onClose, assets, assetIndex, navigate]);
   useEffect(() => {
     if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
