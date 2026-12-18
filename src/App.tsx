@@ -1657,6 +1657,7 @@ function CatEyePage({
   const eventMedia = media.filter((item) => item.eventId === selectedEvent);
   const images = eventMedia.filter((item) => item.mimeType.startsWith('image/'));
   const indexedImages = images.filter((item) => item.faceIndexedAt);
+  const searchableImages = images.filter((item) => item.faceDescriptors.length > 0);
   const detectedFaces = indexedImages.reduce((total, item) => total + item.faceDescriptors.length, 0);
 
   useEffect(() => {
@@ -1712,32 +1713,51 @@ function CatEyePage({
       }
       setIndexProgress({ done: 0, total: targets.length });
       let cloudFailed = 0;
+      let sourceFailed = 0;
+      let totalFaces = 0;
+      let photosWithoutFaces = 0;
+      const sourceErrors: string[] = [];
+      const cloudErrors: string[] = [];
 
       for (let index = 0; index < targets.length; index += 1) {
         const asset = targets[index];
-        let descriptors = asset.faceDescriptors;
-        let indexedAt = asset.faceIndexedAt ?? new Date().toISOString();
+        let descriptors = asset.faceDescriptors ?? [];
+        let indexedAt = asset.faceIndexedAt;
+        let faceIndexCloudSyncedAt = asset.faceIndexCloudSyncedAt;
 
         if (!asset.faceIndexedAt) {
           try {
             const sourceBlob = asset.blob ?? (asset.driveFileId && asset.driveOwnerId
               ? await fetchDriveMediaBlob('', asset.id, 'preview', {
                   studio: { ownerId: asset.driveOwnerId, eventId: asset.eventId },
+                  timeoutMs: 60_000,
                 })
               : null);
             if (!sourceBlob) throw new Error('The original photo is unavailable. Sync it from Google Drive and retry.');
             const scan = await extractFaceDescriptors(sourceBlob);
             descriptors = scan.descriptors;
-          } catch {
-            // A damaged/unsupported image must not stop the remaining event photos from indexing.
-            descriptors = [];
+            indexedAt = new Date().toISOString();
+            totalFaces += scan.faceCount;
+            if (scan.faceCount === 0) photosWithoutFaces += 1;
+          } catch (sourceError) {
+            sourceFailed += 1;
+            const detail = sourceError instanceof Error ? sourceError.message : String(sourceError);
+            sourceErrors.push(asset.name + ': ' + detail);
+            // Keep this photo retryable. A failed Drive read or image decode is not a completed face scan.
+            await saveMedia({
+              ...asset,
+              blob: asset.driveFileId ? undefined : asset.blob,
+              faceIndexCloudSyncedAt: undefined,
+            });
+            setIndexProgress({ done: index + 1, total: targets.length });
+            continue;
           }
-          indexedAt = new Date().toISOString();
+        } else {
+          totalFaces += descriptors.length;
         }
 
-        let faceIndexCloudSyncedAt = asset.faceIndexCloudSyncedAt;
         if (supabase) {
-          const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+          const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{3}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
           if (isUuid(selectedEvent) && isUuid(asset.id)) {
             const { data, error: syncError } = await supabase.functions.invoke('gallery-access-drive', {
               body: {
@@ -1747,15 +1767,19 @@ function CatEyePage({
                 descriptors,
               },
             });
-            if (syncError || data?.error) {
+            const expectedFaces = descriptors.length;
+            const syncedFaces = Number(data?.indexed_faces ?? 0);
+            if (syncError || data?.error || syncedFaces !== expectedFaces) {
               cloudFailed += 1;
               faceIndexCloudSyncedAt = undefined;
+              cloudErrors.push(asset.name + ': ' + (data?.error || syncError?.message || 'The cloud index count did not match the detected faces.'));
             } else {
               faceIndexCloudSyncedAt = new Date().toISOString();
             }
           } else {
             cloudFailed += 1;
             faceIndexCloudSyncedAt = undefined;
+            cloudErrors.push(asset.name + ': invalid event or photo ID for cloud indexing.');
           }
         }
 
@@ -1771,15 +1795,27 @@ function CatEyePage({
 
       await onRefresh();
       setIndexConsent(false);
-      setEngineMessage(supabase
-        ? 'Private event index sync complete. Guest searches run against the server index; selfie files stay on the guest device.'
-        : 'Local index complete. Connect the Lens cloud project to enable cross-device guest search.');
-      if (cloudFailed > 0) {
-        notify('Indexed locally. Cloud sync failed for ' + cloudFailed + ' photo(s); run Index again to retry.', 'error');
+      setEngineMessage(sourceFailed || cloudFailed
+        ? 'Indexing finished with issues. Review the error details and retry failed photos.'
+        : (supabase
+          ? 'Private event index sync complete. Guest searches run against the server index; selfie files stay on the guest device.'
+          : 'Local index complete. Connect the Lens cloud project to enable cross-device guest search.'));
+      const issueSummary = [
+        sourceFailed ? sourceFailed + ' photo(s) could not be scanned. ' + sourceErrors.slice(0, 3).join(' | ') : '',
+        cloudFailed ? cloudFailed + ' photo(s) could not sync to the private cloud index. ' + cloudErrors.slice(0, 3).join(' | ') : '',
+      ].filter(Boolean).join(' ');
+      if (issueSummary) {
+        setError(issueSummary);
+        notify('Face indexing finished with ' + (sourceFailed + cloudFailed) + ' issue(s). Review the CatEye error details.', 'error');
+      } else if (targets.length === 0) {
+        notify('All event photos are already indexed and synced to the cloud.', 'success');
+      } else if (totalFaces === 0) {
+        setError('The scan completed, but no faces were detected in the selected photos. Use clear, face-visible images and try again.');
+        notify('No faces were detected in these photos.', 'info');
       } else if (supabase) {
-        notify(targets.length ? 'Private cloud face index synced successfully.' : 'All event photos are already indexed in the cloud.', 'success');
+        notify('Indexed ' + totalFaces + ' face(s) and synced ' + targets.length + ' photo(s) to the private cloud index. ' + photosWithoutFaces + ' photo(s) had no detectable faces.', 'success');
       } else {
-        notify('Local face indexing completed. Cloud sync is unavailable.', 'info');
+        notify('Indexed ' + totalFaces + ' face(s) locally. Cloud sync is unavailable.', 'info');
       }
     } catch (indexError) {
       const message = indexError instanceof Error ? indexError.message : 'Could not index event photographs.';
@@ -1819,7 +1855,7 @@ function CatEyePage({
   };
 
   const handleSearch = async () => {
-    if (!selfie || !guestConsent || indexedImages.length === 0) return;
+    if (!selfie || !guestConsent || searchableImages.length === 0) return;
     setSearching(true);
     setError('');
     try {
@@ -1827,9 +1863,7 @@ function CatEyePage({
         await loadFaceModels(setEngineMessage);
         setEngineReady(true);
       }
-      const indexed = indexedImages
-        .filter((asset) => asset.faceDescriptors.length > 0)
-        .map((asset) => ({ mediaId: asset.id, descriptors: asset.faceDescriptors }));
+      const indexed = searchableImages.map((asset) => ({ mediaId: asset.id, descriptors: asset.faceDescriptors }));
       const matches = await findFaceMatches(selfie, indexed, threshold);
       const mediaById = new Map(eventMedia.map((asset) => [asset.id, asset]));
       setResults(matches.flatMap((match) => {
@@ -1887,7 +1921,7 @@ function CatEyePage({
             </label>
             <label className="checkbox-row guest-consent-row"><input type="checkbox" checked={guestConsent} onChange={(change) => setGuestConsent(change.target.checked)} /><span><strong>The guest has actively opted in to this selfie search.</strong><small>The selfie is used only for this search and is not saved.</small></span></label>
             <div className="threshold-row"><label htmlFor="face-threshold">Match sensitivity</label><select id="face-threshold" value={threshold} onChange={(change) => setThreshold(Number(change.target.value))}><option value="0.48">Strict</option><option value="0.55">Balanced</option><option value="0.62">Broad</option></select></div>
-            <button className="btn-primary btn-block" onClick={handleSearch} disabled={!selfie || !guestConsent || !indexedImages.length || searching || indexing}>
+            <button className="btn-primary btn-block" onClick={handleSearch} disabled={!selfie || !guestConsent || !searchableImages.length || searching || indexing}>
               {searching ? <><RefreshCw size={15} className="spin" /> Searching event…</> : <><Sparkles size={15} /> Find guest photos</>}
             </button>
             <p className="ai-inline-note"><ShieldCheck size={13} /> Search is restricted to the selected event.</p>
@@ -1902,8 +1936,9 @@ function CatEyePage({
           <div className="ai-results-grid">{results.map(({ media: asset, distance }) => <div className="ai-result-card" key={asset.id}><MediaThumb asset={asset} onClick={() => onOpenPhoto(asset)} /><div><strong>{asset.name}</strong><span>Face distance {distance.toFixed(3)} · Review before delivery</span></div><button className="result-open" onClick={() => onOpenPhoto(asset)}><Eye size={14} /></button></div>)}</div>
         </section>
       )}
-      {error === '' && results.length === 0 && indexedImages.length > 0 && <div className="ai-discovery-note"><Info size={15} /> Face matches are suggestions, not identity verification. Review results manually before sharing.</div>}
-      {error === '' && indexedImages.length === 0 && <div className="ai-discovery-note"><Info size={15} /> Start by selecting an event, confirming guest notice/consent and indexing its photographs.</div>}
+      {error === '' && results.length === 0 && searchableImages.length > 0 && <div className="ai-discovery-note"><Info size={15} /> Face matches are suggestions, not identity verification. Review results manually before sharing.</div>}
+      {error === '' && indexedImages.length > 0 && searchableImages.length === 0 && <div className="ai-discovery-note"><Info size={15} /> Photos have been scanned, but no faces were detected. Check the photo quality or retry the index after fixing any scan errors.</div>}
+      {error === '' && indexedImages.length === 0 && <div className="ai-discovery-note"><Info size={15} /> Start by selecting an event, confirming studio notice/consent and indexing its photographs.</div>}
       <div className="privacy-strip"><ShieldCheck size={19} /><div><strong>Privacy is built into the workflow.</strong><span>Event-scoped private index · explicit studio notice and guest opt-in · selfie not uploaded or retained · clearable face descriptors.</span></div></div>
     </>
   );
