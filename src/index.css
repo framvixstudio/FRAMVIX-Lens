@@ -2207,3 +2207,62 @@ html, body { background: #e9eaf4; color: #20263d; }
     width: 23%;
   }
 }
+
+
+/* Photo viewer controls stay legible on the dark cinematic stage. */
+.photo-viewer .viewer-actions .btn-outline {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 11px;
+  padding: 0 14px;
+  color: #f8f4ed;
+  background: #29272d;
+  box-shadow: 0 4px 12px rgba(0,0,0,.22);
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 1;
+}
+.photo-viewer .viewer-actions .btn-outline svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.photo-viewer .viewer-actions .btn-outline:hover:not(:disabled) {
+  border-color: rgba(255,185,115,.72);
+  color: #fff;
+  background: #383139;
+}
+.photo-viewer .viewer-actions .btn-outline.is-active {
+  border-color: rgba(242,167,93,.65);
+  color: #ffc17f;
+  background: #3a2b23;
+}
+.photo-viewer .viewer-actions .btn-outline:nth-child(2) {
+  border-color: #d88943;
+  color: #24170d;
+  background: linear-gradient(135deg, #ffc178, #ed9847);
+}
+.photo-viewer .viewer-actions .btn-outline:nth-child(2):hover:not(:disabled) {
+  color: #1e130b;
+  background: #ffca8d;
+}
+.photo-viewer .viewer-actions .btn-outline.btn-danger-outline {
+  border-color: rgba(230,125,123,.55);
+  color: #ffc1bc;
+  background: #3a2428;
+}
+.photo-viewer .viewer-actions .btn-outline:disabled {
+  border-color: rgba(255,255,255,.1);
+  color: #a9a2a0;
+  background: #302d31;
+  opacity: .72;
+}
+@media (max-width: 640px) {
+  .photo-viewer .viewer-actions .btn-outline {
+    min-height: 44px;
+    gap: 5px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+}
