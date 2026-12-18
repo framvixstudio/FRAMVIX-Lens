@@ -798,7 +798,7 @@ export default function EventStudioWorkspace({
 
             {!event.driveDestination ? (
               <div className="event-inline-note event-watermark-destination-note">
-                <AlertCircle size={15} />
+                <CircleAlert size={15} />
                 <span><strong>Google Drive upload destination required.</strong> Your read-only source folder is connected, but watermark files need a write destination. Choose the event’s Drive folder once, then upload the transparent logo.</span>
                 <button type="button" className="btn-outline" onClick={() => setTab('drive')}>Set up Drive destination <ArrowRight size={13} /></button>
               </div>
