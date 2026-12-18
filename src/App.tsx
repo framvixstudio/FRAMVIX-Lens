@@ -1419,7 +1419,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
     if (width > 0 && height > 0) setNaturalSize({ width, height });
   };
   const maxPhotoWidth = Math.min(viewport.width * 0.78, 1040);
-  const maxPhotoHeight = Math.min(viewport.height * 0.68, 680);
+  const maxPhotoHeight = Math.min(viewport.height * 0.64, 640);
   const photoScale = naturalSize
     ? Math.min(maxPhotoWidth / naturalSize.width, maxPhotoHeight / naturalSize.height, 1)
     : 1;
