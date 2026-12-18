@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert,
@@ -10,6 +10,7 @@ import { DEFAULT_WATERMARK_SETTINGS, formatDate, formatBytes, type WatermarkSett
 import { extractFaceDescriptors, loadFaceModels } from '../lib/face-engine';
 import { supabase } from '../lib/supabase';
 import DriveMediaImage from '../components/DriveMediaImage';
+import { getWatermarkOverlayStyle } from '../lib/watermark-style';
 import InstagramFollowGate from '../components/InstagramFollowGate';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import './GuestGalleryPage.css';
@@ -202,6 +203,7 @@ function GuestPhotoCard({
   sessionId,
   passwordSession,
   watermarkEnabled,
+  watermarkStyle,
   label,
   onOpen,
   onDownload,
@@ -213,6 +215,7 @@ function GuestPhotoCard({
   sessionId: string;
   passwordSession?: string;
   watermarkEnabled: boolean;
+  watermarkStyle: CSSProperties;
   label?: string;
   onOpen: () => void;
   onDownload: () => void;
@@ -223,7 +226,7 @@ function GuestPhotoCard({
     <article className="guest-photo-card">
       <button type="button" className="guest-photo-image" onClick={onOpen} aria-label={'View ' + asset.name}>
         <DriveMediaImage token={token} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-        {watermarkEnabled && <DriveMediaImage token={token} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+        {watermarkEnabled && <DriveMediaImage token={token} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={watermarkStyle} />}
         <span className="guest-photo-zoom"><ZoomIn size={17} /></span>
       </button>
       <div className="guest-photo-actions">
@@ -310,7 +313,9 @@ export default function GuestGalleryPage(props: Props) {
     mobile: Boolean(event?.guest_registration_required && event?.guest_require_phone),
     email: Boolean(event?.guest_registration_required && event?.guest_require_email),
   }), [event?.guest_registration_required, event?.guest_require_name, event?.guest_require_phone, event?.guest_require_email]);
-  const watermarkEnabled = Boolean((event?.watermark?.enabled || event?.screenshot_watermark || permissions.screenshot_watermark) && event?.watermark?.logoDriveFileId);
+  const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
+  const watermarkEnabled = Boolean((watermarkSettings.enabled || event?.screenshot_watermark || permissions.screenshot_watermark) && watermarkSettings.logoDriveFileId);
+  const watermarkStyle = getWatermarkOverlayStyle(watermarkSettings);
   const sessionInstagramKey = 'framvix-lens:instagram-confirmed:guest:' + individualToken;
 
   useEffect(() => {
@@ -721,7 +726,7 @@ export default function GuestGalleryPage(props: Props) {
             {visiblePhotos.length > 0 ? (
               <div className="guest-dashboard-photo-grid">
                 {visiblePhotos.map((asset) => (
-                  <GuestPhotoCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} passwordSession={passwordSession} watermarkEnabled={watermarkEnabled} label={asset.name} onOpen={() => setActivePhoto(asset)} onDownload={() => void download(asset)} downloading={downloadingId === asset.id} />
+                  <GuestPhotoCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} passwordSession={passwordSession} watermarkEnabled={watermarkEnabled} watermarkStyle={watermarkStyle} label={asset.name} onOpen={() => setActivePhoto(asset)} onDownload={() => void download(asset)} downloading={downloadingId === asset.id} />
                 ))}
               </div>
             ) : (
@@ -746,7 +751,7 @@ export default function GuestGalleryPage(props: Props) {
               <section className="guest-matches">
                 <div className="guest-dashboard-section-heading"><div><div className="eyebrow">YOUR POSSIBLE MATCHES</div><h2>{matches.length} moment{matches.length === 1 ? '' : 's'} found</h2></div><span>AI DISCOVERY</span></div>
                 <div className="guest-dashboard-photo-grid">
-                  {matches.map((asset) => <GuestPhotoCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} passwordSession={passwordSession} watermarkEnabled={watermarkEnabled} label={'Match · ' + asset.distance.toFixed(3)} onOpen={() => setActivePhoto(asset)} onDownload={() => void download(asset)} onFavorite={() => void updateGuestFavorite(asset)} downloading={downloadingId === asset.id} />)}
+                  {matches.map((asset) => <GuestPhotoCard key={asset.id} asset={asset} token={individualToken} sessionId={sessionId} passwordSession={passwordSession} watermarkEnabled={watermarkEnabled} watermarkStyle={watermarkStyle} label={'Match · ' + asset.distance.toFixed(3)} onOpen={() => setActivePhoto(asset)} onDownload={() => void download(asset)} onFavorite={() => void updateGuestFavorite(asset)} downloading={downloadingId === asset.id} />)}
                 </div>
               </section>
             )}
@@ -771,7 +776,7 @@ export default function GuestGalleryPage(props: Props) {
             <div className="guest-photo-viewer-media">
               {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-previous" onClick={() => navigateViewerPhoto(-1)} disabled={activePhotoIndex <= 0} aria-label="Previous photo"><ChevronLeft size={22} /></button>}
               <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} />
-              {watermarkEnabled && <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+              {watermarkEnabled && <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={watermarkStyle} />}
               {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-next" onClick={() => navigateViewerPhoto(1)} disabled={activePhotoIndex >= viewerPhotos.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
             </div>
             <footer>

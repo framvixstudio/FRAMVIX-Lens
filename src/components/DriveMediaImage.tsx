@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ImageOff, LoaderCircle } from 'lucide-react';
 import { fetchDriveMediaBlob, type DriveMediaVariant } from '../lib/drive-delivery';
 import './DriveMediaImage.css';
@@ -17,6 +17,7 @@ type Props = {
   studioOwnerId?: string;
   eventId?: string;
   className?: string;
+  style?: CSSProperties;
   loading?: 'eager' | 'lazy';
   mimeType?: string;
   onImageLoad?: (width: number, height: number) => void;
@@ -34,6 +35,7 @@ export default function DriveMediaImage({
   studioOwnerId,
   eventId,
   className,
+  style,
   loading = 'lazy',
   mimeType,
   onImageLoad,
@@ -114,6 +116,7 @@ export default function DriveMediaImage({
   if (url) return (
     <img
       className={className}
+      style={style}
       src={url}
       alt={alt}
       loading={loading}
@@ -125,6 +128,7 @@ export default function DriveMediaImage({
   return (
     <span
       ref={placeholderRef}
+      style={style}
       className={[
         className,
         'drive-media-placeholder',

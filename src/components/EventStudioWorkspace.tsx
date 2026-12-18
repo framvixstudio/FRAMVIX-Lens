@@ -452,6 +452,12 @@ export default function EventStudioWorkspace({
     });
   }, [studioWatermark]);
 
+  const watermarkPreviewStyle: CSSProperties = {
+    width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%',
+    opacity: Math.max(8, Math.min(100, watermarkDraft.opacity)) / 100,
+    justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center',
+    alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center',
+  };
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
   const folders = event.folders ?? [];
   const guests = event.guests ?? [];
@@ -857,11 +863,15 @@ export default function EventStudioWorkspace({
             </div>
             <div className="event-watermark-preview">
               <span>DOWNLOAD SETTINGS PREVIEW</span>
-              {watermarkLogoPreview
-                ? <img src={watermarkLogoPreview} alt="Watermark logo" style={{ width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%', opacity: watermarkDraft.opacity / 100, justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }} />
-                : (watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId) && studioOwnerId
-                  ? <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved watermark logo preview" loading="eager" />
-                  : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
+              {watermarkLogoPreview ? (
+                <div className="event-watermark-preview-logo" style={watermarkPreviewStyle}>
+                  <img src={watermarkLogoPreview} alt="Watermark logo" />
+                </div>
+              ) : (watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId) && studioOwnerId ? (
+                <div className="event-watermark-preview-logo" style={watermarkPreviewStyle}>
+                  <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved watermark logo preview" loading="eager" />
+                </div>
+              ) : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved for the whole studio</> : 'Changes not saved yet'}</span>
