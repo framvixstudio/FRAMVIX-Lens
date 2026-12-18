@@ -282,7 +282,7 @@ function CloudClientGallery({
     };
     window.addEventListener('keydown', handleViewerKeys);
     return () => window.removeEventListener('keydown', handleViewerKeys);
-  }, [activePhoto?.id, navigateActivePhoto]);
+  }, [activePhoto, navigateActivePhoto]);
   if (gallery.event.instagram_follow_required && !instagramConfirmed) {
     return <InstagramFollowGate
       profileUrl={gallery.event.instagram_profile_url ?? ''}
