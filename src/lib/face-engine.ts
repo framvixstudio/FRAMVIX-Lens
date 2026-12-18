@@ -81,7 +81,7 @@ export async function extractFaceDescriptors(blob: Blob): Promise<FaceScanResult
   const { image, url } = await decodeImage(blob);
   try {
     let detections = await faceapi
-      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.28, maxResults: 100 }))
+      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.24, maxResults: 100 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
 
@@ -89,7 +89,7 @@ export async function extractFaceDescriptors(blob: Blob): Promise<FaceScanResult
     // Retry with TinyFaceDetector before concluding there is no face in the capture.
     if (detections.length === 0) {
       detections = await faceapi
-        .detectAllFaces(image, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.2 }))
+        .detectAllFaces(image, new faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: 0.12 }))
         .withFaceLandmarks()
         .withFaceDescriptors();
     }
