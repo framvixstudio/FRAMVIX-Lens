@@ -165,3 +165,93 @@
  .share-access-panel .share-link-card{grid-template-columns:1fr}
  .share-access-panel .share-link-card .share-link-qr{border-top:1px dashed rgba(111,91,72,.2);border-left:0;padding:12px 0 0}
 }
+
+
+/* Clear, high-contrast controls for the four sharing profiles. */
+.share-access-panel .share-link-main .share-access-actions button {
+  min-height: 42px;
+  gap: 7px;
+  border: 1px solid #d8d1c8;
+  border-radius: 11px;
+  padding: 0 12px;
+  color: #29251f;
+  background: #f8f5ef;
+  box-shadow: 0 2px 0 rgba(48, 37, 24, .05);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+  opacity: 1;
+}
+.share-access-panel .share-link-main .share-access-actions button:hover:not(:disabled) {
+  border-color: #bd8b42;
+  color: #6e4518;
+  background: #fffaf0;
+  transform: translateY(-1px);
+}
+.share-access-panel .share-link-main .share-access-actions button:disabled {
+  color: #8c8881;
+  background: #eeeae4;
+  opacity: .72;
+}
+.share-access-panel .share-link-main .share-access-actions button svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+.share-access-panel .share-link-main .share-access-actions button.btn-primary {
+  border-color: #d87522;
+  color: #24160b;
+  background: linear-gradient(135deg, #ffb15c, #f28b2d);
+  box-shadow: 0 6px 16px rgba(213, 111, 31, .2);
+}
+.share-access-panel .share-link-main .share-access-actions button.btn-danger-outline {
+  border-color: #e2b8b5;
+  color: #9f3f3b;
+  background: #fff4f2;
+}
+.share-access-panel .share-link-main .share-access-actions button.btn-danger-outline:hover:not(:disabled) {
+  border-color: #c76d68;
+  color: #8a2928;
+  background: #ffebe8;
+}
+.share-access-panel .share-url-row {
+  min-height: 44px;
+  border: 1px solid #e4dcd0;
+  border-radius: 10px;
+  padding: 5px 6px 5px 12px;
+  background: #f8f5ef;
+}
+.share-access-panel .share-url-row > span {
+  color: #4f463d;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.share-access-panel .share-url-row > button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #d7c9b7;
+  border-radius: 9px;
+  color: #553a1d;
+  background: #fffaf2;
+}
+.share-access-panel .share-create-row > span {
+  color: #665c50;
+  font-size: 10px;
+}
+.share-access-panel .share-warning {
+  border-color: #e7c19a;
+  color: #75461f;
+  background: #fff5e8;
+  font-size: 10px;
+}
+@media (max-width: 680px) {
+  .share-access-panel .share-link-main .share-access-actions button {
+    min-height: 40px;
+    padding-inline: 9px;
+    font-size: 10px;
+  }
+}
