@@ -286,6 +286,24 @@ export default function GuestGalleryPage(props: Props) {
   const visiblePhotos = selectedFolder === 'all'
     ? allPhotoMatches
     : allPhotoMatches.filter((asset) => asset.folder_id === selectedFolder);
+  const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
+  const viewerPhotos = allPhotosMode ? visiblePhotos : matches;
+  const activePhotoIndex = activePhoto ? viewerPhotos.findIndex((asset) => asset.id === activePhoto.id) : -1;
+  const navigateViewerPhoto = (direction: -1 | 1) => {
+    if (activePhotoIndex < 0) return;
+    const nextIndex = Math.min(viewerPhotos.length - 1, Math.max(0, activePhotoIndex + direction));
+    if (nextIndex !== activePhotoIndex) setActivePhoto(viewerPhotos[nextIndex]);
+  };
+  useEffect(() => {
+    if (!activePhoto) return;
+    const handleViewerKeys = (keyboard: KeyboardEvent) => {
+      if (keyboard.key === 'Escape') setActivePhoto(null);
+      if (keyboard.key === 'ArrowLeft') { keyboard.preventDefault(); navigateViewerPhoto(-1); }
+      if (keyboard.key === 'ArrowRight') { keyboard.preventDefault(); navigateViewerPhoto(1); }
+    };
+    window.addEventListener('keydown', handleViewerKeys);
+    return () => window.removeEventListener('keydown', handleViewerKeys);
+  }, [activePhoto?.id, viewerPhotos]);
   const coverFallbackMediaAssetIds = useMemo(() => allPhotos.filter((asset) => asset.id !== event?.cover_media_id).slice(0, 6).map((asset) => asset.id), [allPhotos, event?.cover_media_id]);
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
@@ -657,8 +675,6 @@ export default function GuestGalleryPage(props: Props) {
   }
 
   const displayName = guestName.trim() || 'Guest';
-  const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
-
   return (
     <div className="guest-portal-shell guest-dashboard-shell">
       <header className="guest-dashboard-header">
@@ -737,10 +753,12 @@ export default function GuestGalleryPage(props: Props) {
       {activePhoto && (
         <div className="guest-photo-viewer-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) closeViewer(); }}>
           <section className="guest-photo-viewer" role="dialog" aria-modal="true" aria-label="Photo viewer">
-            <header><button type="button" onClick={closeViewer} aria-label="Back to gallery"><ArrowLeft size={21} /></button><div><strong>{activePhoto.name}</strong><small>FRAMVIX / EVENT MOMENT</small></div><button type="button" onClick={closeViewer} aria-label="Close photo viewer"><X size={21} /></button></header>
+            <header><button type="button" onClick={closeViewer} aria-label="Back to gallery"><ArrowLeft size={21} /></button><div><strong>{activePhoto.name}</strong><small>FRAMVIX / EVENT MOMENT</small></div>{viewerPhotos.length > 1 && <span className="guest-viewer-counter">{activePhotoIndex + 1} / {viewerPhotos.length}</span>}<button type="button" onClick={closeViewer} aria-label="Close photo viewer"><X size={21} /></button></header>
             <div className="guest-photo-viewer-media">
+              {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-previous" onClick={() => navigateViewerPhoto(-1)} disabled={activePhotoIndex <= 0} aria-label="Previous photo"><ChevronLeft size={22} /></button>}
               <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} />
               {watermarkEnabled && <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" />}
+              {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-next" onClick={() => navigateViewerPhoto(1)} disabled={activePhotoIndex >= viewerPhotos.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
             </div>
             <footer>
               {activePhoto.download_allowed && <button type="button" onClick={() => void download(activePhoto)} disabled={downloadingId === activePhoto.id}><Download size={16} /> {downloadingId === activePhoto.id ? 'Preparing…' : 'Download photo'}</button>}
