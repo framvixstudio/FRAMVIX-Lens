@@ -85,6 +85,8 @@ type EventTab =
 type Props = {
   event: LensEvent;
   studioOwnerId?: string;
+  studioWatermark: WatermarkSettings;
+  onSaveStudioWatermark: (settings: WatermarkSettings) => Promise<void>;
   media: MediaAsset[];
   uploading: boolean;
   onEdit: (event: LensEvent) => void;
@@ -94,6 +96,7 @@ type Props = {
   onMarkDriveUploaded: (asset: MediaAsset, remoteFile: GoogleDriveFile) => Promise<void>;
   onDriveSyncComplete: (eventId: string) => Promise<void>;
   onUploadWatermarkLogo: (event: LensEvent, file: File) => Promise<{ logoDriveFileId: string; logoFileName: string }>;
+  onSaveStudioWatermark: (settings: WatermarkSettings) => Promise<void>;
   onConnectDrive: () => void;
   onOpenPhoto: (asset: MediaAsset) => void;
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
@@ -387,6 +390,8 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
 export default function EventStudioWorkspace({
   event,
   studioOwnerId,
+  studioWatermark,
+  onSaveStudioWatermark,
   media,
   uploading,
   onEdit,
@@ -423,10 +428,11 @@ export default function EventStudioWorkspace({
   const [guestRole, setGuestRole] = useState<'guest' | 'admin'>('guest');
   const [designDraft, setDesignDraft] = useState<GalleryDesign>(() => normalizeGalleryDesign({ ...DEFAULT_GALLERY_DESIGN, ...event.galleryDesign, coverTitle: event.galleryDesign?.coverTitle || event.clientName || event.name, welcomeMessage: event.galleryDesign?.welcomeMessage || event.galleryWelcome || DEFAULT_GALLERY_DESIGN.welcomeMessage }));
   const [designSaved, setDesignSaved] = useState(true);
-  const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => {
-    const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
-    return { ...watermark, enabled: Boolean(watermark.enabled && watermark.logoDriveFileId) };
-  });
+  const [watermarkDraft, setWatermarkDraft] = useState<WatermarkSettings>(() => ({
+    ...DEFAULT_WATERMARK_SETTINGS,
+    ...studioWatermark,
+    enabled: Boolean(studioWatermark.enabled && (studioWatermark.logoStoragePath || studioWatermark.logoDriveFileId)),
+  }));
   const [watermarkSaved, setWatermarkSaved] = useState(true);
   const [watermarkUploading, setWatermarkUploading] = useState(false);
   const [watermarkUploadError, setWatermarkUploadError] = useState('');
@@ -434,15 +440,18 @@ export default function EventStudioWorkspace({
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
 
   useEffect(() => {
-    const next = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
-    setWatermarkDraft({ ...next, enabled: Boolean(next.enabled && next.logoDriveFileId) });
+    const next = { ...DEFAULT_WATERMARK_SETTINGS, ...studioWatermark };
+    setWatermarkDraft({
+      ...next,
+      enabled: Boolean(next.enabled && (next.logoStoragePath || next.logoDriveFileId)),
+    });
     setWatermarkSaved(true);
     setWatermarkUploadError('');
     setWatermarkLogoPreview((current) => {
       if (current) URL.revokeObjectURL(current);
       return '';
     });
-  }, [event.id, event.watermark]);
+  }, [studioWatermark]);
 
   const settings: EventSettings = { ...DEFAULT_EVENT_SETTINGS, ...event.settings };
   const folders = event.folders ?? [];
@@ -736,8 +745,8 @@ export default function EventStudioWorkspace({
         <div className="event-config-card">
           <div className="event-config-heading">
             <div>
-              <strong>Photo watermark logo</strong>
-              <small>Upload your transparent brand mark. The original photo in Google Drive is never modified.</small>
+              <strong>Studio-wide watermark</strong>
+              <small>Upload once. The same logo and delivery settings apply to every event, client gallery and guest gallery.</small>
             </div>
             <Stamp size={20} />
           </div>
@@ -746,19 +755,19 @@ export default function EventStudioWorkspace({
               <div className="event-watermark-logo-preview">
                 {watermarkLogoPreview
                   ? <img src={watermarkLogoPreview} alt="Selected transparent watermark logo" />
-                  : watermarkDraft.logoDriveFileId && studioOwnerId
+                  : (watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId) && studioOwnerId
                     ? <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved transparent watermark logo" loading="eager" />
                     : <span>{watermarkDraft.logoFileName ? 'LOGO SAVED IN GOOGLE DRIVE' : 'NO LOGO UPLOADED'}</span>}
               </div>
               <div className="event-watermark-logo-copy">
                 <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
-                <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive destination.</small>
-                <label className={'btn-outline' + (!event.driveDestination ? ' is-disabled' : '')}>
+                <small>Transparent PNG or WebP · Max 5 MB · Saved once in private Studio Storage and reused everywhere.</small>
+                <label className={'btn-outline' + (!studioOwnerId ? ' is-disabled' : '')}>
                   <Upload size={14} /> {watermarkUploading ? 'Uploading logo…' : 'Upload watermark logo'}
                   <input
                     type="file"
                     accept="image/png,image/webp"
-                    disabled={watermarkUploading || uploading || !event.driveDestination}
+                    disabled={watermarkUploading || uploading || !studioOwnerId}
                     onChange={(change) => {
                       const file = change.target.files?.[0];
                       change.target.value = '';
@@ -800,28 +809,20 @@ export default function EventStudioWorkspace({
               </div>
             </div>
 
-            {!event.driveDestination ? (
-              <div className="event-inline-note event-watermark-destination-note">
-                <CircleAlert size={15} />
-                <span><strong>Google Drive upload destination required.</strong> Your read-only source folder is connected, but watermark files need a write destination. Choose the event’s Drive folder once, then upload the transparent logo.</span>
-                <button type="button" className="btn-outline" onClick={() => setTab('drive')}>Set up Drive destination <ArrowRight size={13} /></button>
-              </div>
-            ) : (
-              <div className="event-inline-note event-watermark-destination-ready">
-                <CheckCircle2 size={14} /> Watermark files will be stored in <strong>{event.driveDestination.folderName}</strong>.
-              </div>
-            )}
+            <div className="event-inline-note event-watermark-destination-ready">
+              <CheckCircle2 size={14} /> Watermark storage is private to this Studio account. Google Drive is used only for original photos and videos.
+            </div>
 
             <EventToggle
               icon={Stamp}
               title="Enable logo watermark on downloads"
-              description={watermarkDraft.logoDriveFileId
-                ? "Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
-                : "Upload a transparent PNG or WebP logo before enabling watermarked downloads."}
+              description={(watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId)
+                ? "Apply the studio's single watermark logo to previews and photo downloads across every event. Drive originals stay untouched."
+                : "Upload your studio logo once to enable watermark previews and downloads."}
               value={watermarkDraft.enabled}
-              onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: Boolean(value && current.logoDriveFileId) })); setWatermarkSaved(false); }}
+              onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: Boolean(value && (current.logoStoragePath || current.logoDriveFileId)) })); setWatermarkSaved(false); }}
               tone="green"
-              disabled={!watermarkDraft.logoDriveFileId || !event.driveDestination}
+              disabled={!(watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId)}
             />
 
             <div className="event-config-grid">
@@ -859,19 +860,25 @@ export default function EventStudioWorkspace({
               <span>DOWNLOAD SETTINGS PREVIEW</span>
               {watermarkLogoPreview
                 ? <img src={watermarkLogoPreview} alt="Watermark logo" style={{ width: Math.max(5, Math.min(35, watermarkDraft.sizePercent)) + '%', opacity: watermarkDraft.opacity / 100, justifySelf: watermarkDraft.position.includes('left') ? 'start' : watermarkDraft.position.includes('right') ? 'end' : 'center', alignSelf: watermarkDraft.position.includes('top') ? 'start' : watermarkDraft.position.includes('bottom') ? 'end' : 'center' }} />
-                : watermarkDraft.logoDriveFileId && studioOwnerId
+                : (watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId) && studioOwnerId
                   ? <DriveMediaImage token="" studioOwnerId={studioOwnerId} eventId={event.id} variant="watermark" alt="Saved watermark logo preview" loading="eager" />
                   : <strong>{watermarkDraft.logoFileName || 'Upload a logo to preview it here'}</strong>}
             </div>
             <div className="event-watermark-actions">
-              <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
+              <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved for the whole studio</> : 'Changes not saved yet'}</span>
               <button className="btn-primary" onClick={() => {
-                const safeWatermark = { ...watermarkDraft, enabled: Boolean(watermarkDraft.enabled && watermarkDraft.logoDriveFileId) };
-                void save({ watermark: safeWatermark }, 'Delivery watermark updated', (safeWatermark.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + safeWatermark.downloadQuality + ' quality').then(() => {
+                const safeWatermark = {
+                  ...watermarkDraft,
+                  enabled: Boolean(watermarkDraft.enabled && (watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId)),
+                };
+                void onSaveStudioWatermark(safeWatermark).then(() => {
                   setWatermarkDraft(safeWatermark);
                   setWatermarkSaved(true);
+                  setWatermarkUploadError('');
+                }).catch((error: unknown) => {
+                  setWatermarkUploadError(error instanceof Error ? error.message : 'Could not save studio watermark settings.');
                 });
-              }} disabled={watermarkSaved || watermarkUploading || (watermarkDraft.enabled && !watermarkDraft.logoDriveFileId)}><Check size={14} /> Save watermark settings</button>
+              }} disabled={watermarkSaved || watermarkUploading || (watermarkDraft.enabled && !(watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId))}><Check size={14} /> Save studio watermark settings</button>
             </div>
             <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>
@@ -882,7 +889,7 @@ export default function EventStudioWorkspace({
           <div className="eyebrow">DELIVERY SETTINGS</div>
           <h3>Brand every handover.</h3>
           <div className="event-side-stat"><span>Watermark</span><strong>{watermarkDraft.enabled ? 'On' : 'Off'}</strong></div>
-          <div className="event-side-stat"><span>Logo</span><strong>{watermarkDraft.logoDriveFileId ? 'Uploaded' : 'Not set'}</strong></div>
+          <div className="event-side-stat"><span>Logo</span><strong>{watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId ? 'Uploaded' : 'Not set'}</strong></div>
           <div className="event-side-stat"><span>Download quality</span><strong>{watermarkDraft.downloadQuality === 'original' ? 'Original' : 'Compressed'}</strong></div>
         </div>
         <div className="event-side-card"><div className="eyebrow">GOOGLE DRIVE</div><p>Secure, long-term Drive access powers client and guest previews.</p><button className="event-side-action" onClick={onConnectDrive}><HardDrive size={15} /> Connect Google Drive <ArrowRight size={13} /></button></div>
