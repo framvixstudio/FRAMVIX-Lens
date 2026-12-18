@@ -104,7 +104,7 @@ VITE_GOOGLE_APP_ID=123456789012
 
 The local frontend will call the local Supabase Edge Functions at the local project URL. The OAuth callback origin is derived from the browser request and restricted to the local allowlist. The \`drive-connect\` OAuth redirect returns to the Vite SPA and then exchanges the code with the local \`drive-connect\` function using the authenticated local Lens session.
 
-**Alternative: hosted Supabase.** The hosted project currently has `gallery-access-drive` v4, which only accepts legacy `access_type`; the four-tier UI sends `link_kind`, so link creation returns HTTP 400 until both pending migrations are applied and the updated `gallery-access-drive` function is deployed. The full-resolution studio preview and cover fallback also require the updated `drive-media` function. Do not point localhost at the hosted project for four-tier link testing until those backend changes are intentionally deployed after local QA. To test against the hosted project, apply the migrations and deploy both functions first; this changes the hosted backend. Set the hosted URL/key in \`.env.local\`. That changes the hosted backend. Do not do this unless you deliberately want a backend deployment after local QA.
+**Alternative: hosted FRAMVIX Lens backend (production).** The production database already has both guest portal migrations applied. Production Edge Functions are currently `gallery-access-drive` v5, `drive-connect` v3 and `drive-media` v7. You can point a local frontend at the hosted URL/publishable key to perform an intentional live smoke test, but this uses real hosted events and Google Drive. Do not use client/guest production links for destructive tests. Google Drive OAuth derives its callback from the browser Origin: localhost returns to `http://localhost:5173/drive/callback`; production returns to `https://lens.framvix.in/drive/callback`.
 
 
 ## 4. Run static checks and start localhost
@@ -127,7 +127,7 @@ Open http://localhost:5173 and sign in with the FRAMVIX Lens owner account.
 2. Click **Connect Google Drive** and authorize the studio Google account.
 3. Verify that the callback returns to FRAMVIX Lens with a successful connection message.
 4. Connect the event's source folder (if importing existing media).
-5. Choose the event's upload destination folder with Google Picker.
+5. Choose the event's upload destination folder with Google Picker. The source folder is for import/read access; the destination folder grants the separate write permission used for uploads and watermark logos.
 
 The server stores the refresh token encrypted in Supabase Vault. The browser never receives that token.
 
@@ -151,13 +151,14 @@ With the local Supabase URL/key active and the local Edge Functions running, ope
 2. Upload one new photo. Verify that the original appears in the event's Google Drive destination folder.
 3. Open **Google Drive → Sync changes** to import an existing source-folder photo.
 4. Open the event's client link in an incognito/second browser and verify the cover, thumbnails and full-screen photo viewer load from Drive.
-5. Open the **Client Photo Selection** link in an incognito/second browser. Verify the client gallery, favourites, final selections and the event's download policy.
-6. Open the **Guest Discovery** link. Register a test guest and confirm the guest sees only selfie-matched photos after explicit consent — not the full event gallery.
-7. Open the **Full Guest** link. Register a second test guest and verify that the resulting individual guest session can browse the all-photo gallery and permitted event folders.
-8. Open the **VIP** link directly. Verify that it enters the all-photo gallery without the guest-registration form; any configured password, expiry and Instagram gate must still be enforced.
-9. Pause/revoke and regenerate each profile separately. Confirm that a Client action does not revoke Guest/Full Guest/VIP, and that revoking a Guest or Full Guest parent link blocks the registrations created from that same parent link.
-10. Disable downloads and verify the Download control is hidden or the server rejects the request. Also check paid/disabled download mode.
-11. Test an expired link and a password-protected link (wrong password, then correct password) for each profile where those options are enabled.
+5. Before guest registration, open the Guest Discovery entry page and verify only the selected cover thumbnail loads; the root Guest token must not open any other media.
+6. Open the **Client Photo Selection** link in an incognito/second browser. Verify the client gallery, favourites, final selections and the event's download policy.
+7. Open the **Guest Discovery** link. Register a test guest and confirm the guest sees only selfie-matched photos after explicit consent — not the full event gallery.
+8. Open the **Full Guest** link. Register a second test guest and verify that the resulting individual guest session can browse the all-photo gallery and permitted event folders.
+9. Open the **VIP** link directly. Verify that it enters the all-photo gallery without the guest-registration form; any configured password, expiry and Instagram gate must still be enforced.
+10. Pause/revoke and regenerate each profile separately. Confirm that a Client action does not revoke Guest/Full Guest/VIP, and that revoking a Guest or Full Guest parent link blocks the registrations created from that same parent link.
+11. Disable downloads and verify the Download control is hidden or the server rejects the request. Also check paid/disabled download mode.
+12. Test an expired link and a password-protected link (wrong password, then correct password) for each profile where those options are enabled.
 
 The browser gallery calls the private `drive-media` proxy. The Drive file ID remains in Supabase metadata; raw Drive file URLs are not returned to the guest or client page.
 
@@ -176,7 +177,7 @@ Prepare a transparent PNG/WebP logo (under 5 MB) with a checkerboard/transparent
 7. Set **Compressed delivery** and test the maximum dimension and JPEG quality sliders.
 8. Confirm the source file in Drive is unchanged. Only the downloaded copy is transformed.
 
-If watermarking is enabled without a configured logo file, the download should stop with a clear error rather than silently delivering an unwatermarked file.
+Watermarking cannot be enabled until a logo has been uploaded to the event's Drive destination. Legacy settings that say watermark enabled without a logo are normalized to Off, and downloads continue safely without watermark rather than failing.
 
 ## 9. Verify Supabase is metadata-only for media
 
