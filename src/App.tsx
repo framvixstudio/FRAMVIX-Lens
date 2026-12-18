@@ -676,7 +676,11 @@ function Workspace() {
   const handleStudioDownload = useCallback(async (asset: MediaAsset) => {
     const event = snapshot.events.find((item) => item.id === asset.eventId);
     if (!event) throw new Error('The event for this file is unavailable.');
-    const watermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    const storedWatermark = { ...DEFAULT_WATERMARK_SETTINGS, ...event.watermark };
+    const watermark = {
+      ...storedWatermark,
+      enabled: Boolean(storedWatermark.enabled && storedWatermark.logoDriveFileId),
+    };
     const ownerId = asset.driveOwnerId ?? authUserId;
     if (asset.driveFileId && (!ownerId || !supabase)) {
       throw new Error('Sign in to the FRAMVIX Lens studio account before downloading Drive originals.');
