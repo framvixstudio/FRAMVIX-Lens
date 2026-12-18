@@ -694,11 +694,10 @@ function Workspace() {
     const extension = asset.mimeType.startsWith('video/')
       ? (asset.name.split('.').pop() || prepared.extension).toLowerCase()
       : prepared.extension;
-    triggerBlobDownload(
-      prepared.blob,
-      baseName + (watermark.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.') + extension,
-    );
-  }, [authUserId, snapshot.events]);
+    const outputName = baseName + (watermark.enabled && asset.mimeType.startsWith('image/') ? '-watermarked.' : '.') + extension;
+    triggerBlobDownload(prepared.blob, outputName);
+    notify('Download started: ' + outputName, 'success');
+  }, [authUserId, notify, snapshot.events]);
 
   const handleSaveMedia = useCallback(async (asset: MediaAsset) => {
     await saveMedia(asset.driveFileId ? { ...asset, blob: undefined } : asset);
