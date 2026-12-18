@@ -2134,12 +2134,30 @@ html, body { background: #e9eaf4; color: #20263d; }
   clip-path: inset(50%);
 }
 
-.event-watermark-preview > img {
+.event-watermark-preview-logo {
   z-index: 1;
+  display: flex;
   max-width: 100%;
   max-height: 130px;
-  object-fit: contain;
+  align-items: center;
+  justify-content: center;
   filter: drop-shadow(0 2px 8px rgba(0,0,0,.35));
+}
+.event-watermark-preview-logo img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  max-height: 130px;
+  height: auto;
+  object-fit: contain;
+}
+.event-watermark-preview-logo .drive-media-placeholder {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  max-height: 130px;
+  border: 0;
+  background: transparent;
 }
 
 @media (max-width: 620px) {
