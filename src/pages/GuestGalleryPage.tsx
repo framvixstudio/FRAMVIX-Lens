@@ -276,18 +276,18 @@ export default function GuestGalleryPage(props: Props) {
     ? guestAccess?.media ?? EMPTY_GUEST_MEDIA
     : EMPTY_GUEST_MEDIA;
   const folders = guestAccess?.folders ?? [];
-  const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
+  const allPhotoMatches: GuestMatch[] = useMemo(() => allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
     download_allowed: Boolean(permissions.download_allowed && event?.download_mode !== 'paid' && event?.download_mode !== 'disabled'),
     screenshot_watermark: Boolean(permissions.screenshot_watermark),
     favorited: false,
-  }));
-  const visiblePhotos = selectedFolder === 'all'
+  })), [allPhotos, permissions.download_allowed, permissions.screenshot_watermark, event?.download_mode]);
+  const visiblePhotos = useMemo(() => selectedFolder === 'all'
     ? allPhotoMatches
-    : allPhotoMatches.filter((asset) => asset.folder_id === selectedFolder);
+    : allPhotoMatches.filter((asset) => asset.folder_id === selectedFolder), [allPhotoMatches, selectedFolder]);
   const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
-  const viewerPhotos = allPhotosMode ? visiblePhotos : matches;
+  const viewerPhotos = useMemo(() => allPhotosMode ? visiblePhotos : matches, [allPhotosMode, visiblePhotos, matches]);
   const activePhotoIndex = activePhoto ? viewerPhotos.findIndex((asset) => asset.id === activePhoto.id) : -1;
   const navigateViewerPhoto = useCallback((direction: -1 | 1) => {
     if (activePhotoIndex < 0) return;
