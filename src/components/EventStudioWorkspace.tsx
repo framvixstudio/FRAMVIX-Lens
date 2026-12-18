@@ -467,7 +467,8 @@ export default function EventStudioWorkspace({
   const shortlisted = assets.filter((asset) => asset.clientFavourited);
   const finalSelection = assets.filter((asset) => asset.clientSelected);
   const guestFavourites = assets.filter((asset) => asset.guestFavourited);
-  const indexedPhotos = photos.filter((asset) => asset.faceIndexedAt);
+  const indexedPhotos = photos.filter((asset) => Boolean(asset.faceIndexedAt && asset.faceIndexCloudSyncedAt));
+  const faceSearchLinkReady = Boolean(event.guestDiscoveryLinkEnabled && event.guestShareToken);
   const sortedFolders = [...folders].sort((a, b) => a.sortOrder - b.sortOrder);
   const selectionCount = finalSelection.length;
   const filteredAssets = useMemo(() => assets.filter((asset) => {
@@ -1172,13 +1173,29 @@ export default function EventStudioWorkspace({
           </div>
         </div>
         <div className="event-config-card">
-          <div className="event-config-heading"><div><strong>Face Index Checklist</strong><small>Review readiness before publishing guest discovery.</small></div></div>
-          <div className="event-checklist">
-            <div><CheckCircle2 size={16} className={photos.length ? 'check-good' : ''} /><span>Event photos uploaded</span><b>{photos.length ? 'Ready' : 'Missing'}</b></div>
-            <div><CheckCircle2 size={16} className={settings.published ? 'check-good' : ''} /><span>Event published</span><b>{settings.published ? 'Ready' : 'Draft'}</b></div>
-            <div><CheckCircle2 size={16} className={guests.length ? 'check-good' : ''} /><span>Guest registry configured</span><b>{guests.length ? guests.length + ' guests' : 'Optional'}</b></div>
-            <div><CheckCircle2 size={16} className={indexedPhotos.length === photos.length && photos.length ? 'check-good' : ''} /><span>Face index complete</span><b>{photos.length ? indexedPhotos.length + '/' + photos.length : 'No photos'}</b></div>
+          <div className="event-config-heading"><div><strong>Guest Face Search Link</strong><small>Guests can only use CatEye when a secure Guest Discovery link is active.</small></div><span className={'event-tab-status ' + (faceSearchLinkReady ? 'is-ready' : 'is-pending')}>{faceSearchLinkReady ? 'Enabled' : 'Not enabled'}</span></div>
+          <div className="event-config-body">
+            <div className="event-inline-note">
+              <ShieldCheck size={14} />
+              {faceSearchLinkReady
+                ? 'The Guest Discovery link is active. Guests still need to register and explicitly accept the selfie-search notice.'
+                : 'Face Search is not available on the guest link yet. Create or re-enable the Guest Discovery link before guests can use selfie search.'}
+            </div>
+            <button className="btn-primary" onClick={() => setTab('sharing')}>
+              <QrCode size={15} /> {faceSearchLinkReady ? 'Manage Guest Discovery link' : 'Create / enable Guest Discovery link'} <ArrowRight size={14} />
+            </button>
           </div>
+        </div>
+        <div className="event-config-card">
+          <div className="event-config-heading"><div><strong>Face Index Checklist</strong><small>Only cloud-synced event photos are counted as ready for Guest Search.</small></div></div>
+          <div className="event-checklist">
+            <div><CheckCircle2 size={16} className={photos.length ? 'check-good' : ''} /><span>Event photos uploaded</span><b>{photos.length ? photos.length + ' photos' : 'Missing'}</b></div>
+            <div><CheckCircle2 size={16} className={settings.published ? 'check-good' : ''} /><span>Event published</span><b>{settings.published ? 'Ready' : 'Draft'}</b></div>
+            <div><CheckCircle2 size={16} className={faceSearchLinkReady ? 'check-good' : ''} /><span>Guest Discovery link</span><b>{faceSearchLinkReady ? 'Active' : 'Create link'}</b></div>
+            <div><CheckCircle2 size={16} className={indexedPhotos.length === photos.length && photos.length ? 'check-good' : ''} /><span>Photos synced to face index</span><b>{photos.length ? indexedPhotos.length + '/' + photos.length : 'No photos'}</b></div>
+            <div><CheckCircle2 size={16} className={indexedPhotos.reduce((total, asset) => total + asset.faceDescriptors.length, 0) > 0 ? 'check-good' : ''} /><span>Face descriptors available</span><b>{indexedPhotos.reduce((total, asset) => total + asset.faceDescriptors.length, 0)}</b></div>
+          </div>
+          <div className="event-inline-note"><Info size={14} /> Photos without detectable faces can still be successfully scanned; only photos with detected faces add searchable descriptors.</div>
         </div>
       </section>
       <aside className="event-tab-side">
