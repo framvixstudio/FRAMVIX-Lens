@@ -14,7 +14,7 @@ import InstagramFollowGate from '../components/InstagramFollowGate';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from '../lib/drive-delivery';
 import './GuestGalleryPage.css';
 
-const BRAND_LOGO = 'https://raw.githubusercontent.com/KaushalPrazapati/Framvix/main/public/brand/framvix-logo-horizontal.png';
+const BRAND_LOGO = 'https://raw.githubusercontent.com/framvixstudio/Framvix/main/public/brand/framvix-logo-horizontal.png';
 const CONSENT_NOTICE_VERSION = 'cateye-event-selfie-v1';
 const EMPTY_GUEST_MEDIA: GuestMedia[] = [];
 
@@ -625,29 +625,28 @@ export default function GuestGalleryPage(props: Props) {
   }
 
   if (!registered) {
-    const landingImage = '';
     return (
       <div className="guest-portal-shell guest-landing-shell">
         <header className="guest-landing-header">
           <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
           <div className="guest-landing-header-right"><span><ShieldCheck size={13} /> SECURE EVENT GALLERY</span><span className="guest-landing-avatar">{(event.client_name || 'F').slice(0,1).toUpperCase()}</span></div>
         </header>
-        <main className="guest-event-landing" style={landingImage ? { backgroundImage: 'url(' + landingImage + ')' } : undefined}>
+        <main className="guest-event-landing">
           {event.cover_media_id && <div className="guest-landing-photo"><DriveMediaImage token={token} mediaAssetId={event.cover_media_id} fallbackMediaAssetIds={coverFallbackMediaAssetIds} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" /></div>}
           <div className="guest-landing-shade" />
           <div className="guest-landing-content">
-            <div className="eyebrow">FRAMVIX STUDIO · PRIVATE COLLECTION</div>
+            <div className="guest-landing-kicker"><span /> FRAMVIX STUDIO <i /> PRIVATE EVENT COLLECTION</div>
             <h1>{event.client_name || event.title}</h1>
             <p className="guest-landing-message">{event.welcome_message || 'The beautiful moments, thoughtfully captured and gathered in one place.'}</p>
             {(event.event_date || event.venue) && <div className="guest-landing-meta">{event.event_date && <span><CalendarDays size={13} /> {formatDate(event.event_date)}</span>}{event.venue && <span>{event.venue}</span>}</div>}
-            <button type="button" className="guest-view-gallery-button" onClick={() => setRegistrationOpen(true)}>EXPLORE GALLERY <ArrowRight size={17} /></button>
+            <button type="button" className="guest-view-gallery-button" onClick={() => setRegistrationOpen(true)}>OPEN YOUR COLLECTION <ArrowRight size={17} /></button>
           </div>
-          <div className="guest-landing-index">FRAMVIX STUDIO <strong>01 / MOMENTS</strong></div>
+          <div className="guest-landing-index"><span>CAPTURED WITH CARE</span><strong>01 / MOMENTS</strong></div>
         </main>
         <section className="guest-landing-intro">
-          <div className="eyebrow">THE COLLECTION</div>
+          <div className="eyebrow">A PRIVATE COLLECTION, MADE FOR YOU</div>
           <h2>Every moment, remembered.</h2>
-          <p>Secure previews, delivered privately by FRAMVIX Studio.</p>
+          <p>Explore the photographs from your event in a calm, private space — thoughtfully captured and shared by FRAMVIX Studio.</p>
           <div className="guest-landing-access-note"><ShieldCheck size={15} /><span>{linkKind === 'full-guest' ? 'Register once to browse every photograph in this event.' : 'Register to open your private event photo experience.'}</span></div>
         </section>
         {registrationOpen && (
@@ -748,7 +747,7 @@ export default function GuestGalleryPage(props: Props) {
         )}
         {error && allPhotosMode && <div className="guest-error guest-dashboard-error"><CircleAlert size={14} />{error}</div>}
       </main>
-      <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. FOUND IN SECONDS.</span><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
+      <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. KEPT CLOSE.</span><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
 
       {activePhoto && (
         <div className="guest-photo-viewer-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) closeViewer(); }}>
