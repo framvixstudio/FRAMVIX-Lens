@@ -577,7 +577,11 @@ export default function GuestGalleryPage(props: Props) {
     setDownloadingId(asset.id);
     setError('');
     try {
-      const watermark: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
+      const storedWatermark: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
+      const watermark: WatermarkSettings = {
+        ...storedWatermark,
+        enabled: Boolean(storedWatermark.enabled && storedWatermark.logoDriveFileId),
+      };
       const source = await fetchDriveMediaBlob(individualToken, asset.id, 'download', {
         sessionId, noticeVersion: CONSENT_NOTICE_VERSION, passwordSession,
       });
