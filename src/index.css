@@ -2334,3 +2334,17 @@ html, body { background: #e9eaf4; color: #20263d; }
   .event-watermark-destination-note { grid-template-columns:auto minmax(0,1fr); }
   .event-watermark-destination-note>button { grid-column:1/-1;width:100%;justify-content:center; }
 }
+
+
+/* Studio photo preview watermark overlay */
+.viewer-stage { position: relative; overflow: hidden; }
+.studio-viewer-watermark {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 32%;
+}
+.studio-viewer-watermark img { display: block; width: 100%; height: auto; object-fit: contain; }
