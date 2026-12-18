@@ -110,12 +110,14 @@ function CameraCapture({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState('');
+  const [cameraReady, setCameraReady] = useState(false);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     const start = async () => {
       setCameraError('');
+      setCameraReady(false);
       if (!navigator.mediaDevices?.getUserMedia) {
         setCameraError('Live camera is not available in this browser. Open this gallery over HTTPS on a supported device.');
         return;
@@ -132,7 +134,10 @@ function CameraCapture({
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
+          await videoRef.current.play();
+          if (videoRef.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            setCameraReady(true);
+          }
         }
       } catch (error) {
         setCameraError(error instanceof Error && error.name === 'NotAllowedError'
@@ -145,28 +150,64 @@ function CameraCapture({
       cancelled = true;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+      setCameraReady(false);
     };
   }, [active]);
 
   const capture = async () => {
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-      setCameraError('Camera preview is not ready yet. Hold still and try again.');
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+        video.videoWidth < 160 || video.videoHeight < 160) {
+      setCameraError('The front camera is still preparing a clear frame. Wait for CAMERA READY and try again.');
+      setCameraReady(false);
       return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      setCameraError('This browser could not prepare the selfie. Please try again.');
-      return;
+
+    try {
+      // Match the visible 4:3 camera viewport. Capturing the entire landscape
+      // sensor frame can make the face much smaller than it appears on screen.
+      const sourceWidth = video.videoWidth;
+      const sourceHeight = video.videoHeight;
+      const targetAspect = 4 / 3;
+      const sourceAspect = sourceWidth / sourceHeight;
+      let sx = 0;
+      let sy = 0;
+      let sw = sourceWidth;
+      let sh = sourceHeight;
+
+      if (sourceAspect > targetAspect) {
+        sw = sourceHeight * targetAspect;
+        sx = (sourceWidth - sw) / 2;
+      } else if (sourceAspect < targetAspect) {
+        sh = sourceWidth / targetAspect;
+        sy = (sourceHeight - sh) / 2;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(sw));
+      canvas.height = Math.max(1, Math.round(sh));
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context) {
+        setCameraError('This browser could not prepare the selfie. Please try again.');
+        return;
+      }
+
+      context.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (value) => value ? resolve(value) : reject(new Error('Could not capture the selfie.')),
+          'image/jpeg',
+          0.94,
+        );
+      });
+      if (blob.size < 8_000) {
+        throw new Error('The captured frame looks blank or too small. Check camera permission and lighting, then retake.');
+      }
+      setCameraError('');
+      onCapture(blob);
+    } catch (error) {
+      setCameraError(error instanceof Error ? error.message : 'Could not capture the selfie. Please try again.');
     }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not capture the selfie.')), 'image/jpeg', 0.92);
-    });
-    onCapture(blob);
   };
 
   return (
@@ -177,10 +218,10 @@ function CameraCapture({
       </div>
       {active ? (
         <div className="guest-camera-preview">
-          <video ref={videoRef} autoPlay muted playsInline aria-label="Live front camera preview" />
+          <video ref={videoRef} autoPlay muted playsInline aria-label="Live front camera preview" onLoadedData={() => setCameraReady(true)} onPlaying={() => setCameraReady(true)} />
           <span className="guest-camera-guide" />
-          <span className="guest-camera-live"><i /> CAMERA READY</span>
-          <button type="button" className="guest-camera-capture" onClick={() => void capture()} disabled={busy}><Camera size={17} /> Capture selfie</button>
+          <span className={'guest-camera-live' + (cameraReady ? '' : ' is-preparing')}><i /> {cameraReady ? 'CAMERA READY' : 'PREPARING CAMERA'}</span>
+          <button type="button" className="guest-camera-capture" onClick={() => void capture()} disabled={busy || !cameraReady}><Camera size={17} /> Capture selfie</button>
         </div>
       ) : (
         <div className={'guest-camera-idle' + (selfie ? ' has-selfie' : '')}>
