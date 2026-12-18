@@ -1,5 +1,5 @@
 import { withSupabase } from '@supabase/server';
-import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant } from './helpers.ts';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension, resizeGoogleThumbnailUrl } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -129,7 +129,7 @@ function safeFilename(value: string) {
   return value.replace(/[\r\n"]/g, '_').slice(0, 180) || 'FRAMVIX-Lens-media';
 }
 
-async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal, allowOriginalFallback: boolean) {
+async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal, allowOriginalFallback: boolean, thumbnailMaxDimension?: number) {
   if (variant === 'thumbnail' || variant === 'preview') {
     const metadataUrl = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) +
       '?supportsAllDrives=true&fields=id,mimeType,thumbnailLink,capabilities(canDownload)';
@@ -150,7 +150,10 @@ async function driveFetch(fileId: string, accessToken: string, variant: string, 
           thumbnailUrl = null;
         }
         if (thumbnailUrl) {
-          const thumb = await fetch(thumbnailUrl.toString(), { headers: { Authorization: 'Bearer ' + accessToken }, signal });
+          const thumbnailRequestUrl = variant === 'preview' && thumbnailMaxDimension
+            ? resizeGoogleThumbnailUrl(thumbnailUrl, thumbnailMaxDimension)
+            : thumbnailUrl.toString();
+          const thumb = await fetch(thumbnailRequestUrl, { headers: { Authorization: 'Bearer ' + accessToken }, signal });
           if (thumb.ok) return thumb;
         }
       }
@@ -287,7 +290,7 @@ async function mediaHandler(req: Request, ctx: Context) {
   let isVideo = false;
   let studioWatermark: Record<string, unknown> | null = null;
 
-  if (isLogo || (variant === 'download' && access)) {
+  if (isLogo || (access && (variant === 'preview' || variant === 'download'))) {
     const { data: profile, error: profileError } = await admin.from('studio_profiles')
       .select('brand_settings')
       .eq('owner_id', ownerId)
@@ -382,14 +385,21 @@ async function mediaHandler(req: Request, ctx: Context) {
 
   try {
     const watermarkSettings = studioWatermark ?? access?.event?.watermark;
-    const publicWatermarkedDownload = Boolean(
-      variant === 'download' && access && watermarkSettings &&
-      typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings) &&
-      (watermarkSettings as Record<string, unknown>).enabled === true
-    );
-    // When a public download has watermarking enabled, never return the unwatermarked Drive original.
-    // Use Drive's private thumbnail rendition as the source for the browser-side watermarked delivery.
-    const upstreamVariant = publicWatermarkedDownload ? 'preview' : variant;
+    const quality = watermarkSettings && typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings)
+      ? (watermarkSettings as Record<string, unknown>).downloadQuality
+      : undefined;
+    const configuredMaxDimension = watermarkSettings && typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings)
+      ? (watermarkSettings as Record<string, unknown>).compressedMaxDimension
+      : undefined;
+    const originalQualityPreview = shouldUseOriginalGalleryPreview(variant, access?.access_type, quality);
+    const compressedPreviewMaxDimension = getCompressedPreviewMaxDimension(variant, quality, configuredMaxDimension);
+
+    // Preview source quality follows the Studio's saved Original/Compressed setting.
+    // Downloads always start from the Drive original; the authorized client/guest
+    // browser then applies the configured compression and watermark before saving.
+    const upstreamVariant = variant === 'preview' && (studioRequest || originalQualityPreview)
+      ? 'original'
+      : variant;
     const authorizedHeroCoverFallback = canFallbackToOriginalForGalleryCover(
       variant,
       access?.access_type,
@@ -398,14 +408,22 @@ async function mediaHandler(req: Request, ctx: Context) {
       access?.permissions?.all_photos_allowed === true,
     );
     const allowOriginalFallback = studioRequest || authorizedHeroCoverFallback ||
-      (variant === 'download' && !publicWatermarkedDownload) || variant === 'watermark';
-    const upstream = await driveFetch(fileId, accessToken, upstreamVariant, isVideo, req.signal, allowOriginalFallback);
+      variant === 'download' || variant === 'watermark';
+    const upstream = await driveFetch(
+      fileId,
+      accessToken,
+      upstreamVariant,
+      isVideo,
+      req.signal,
+      allowOriginalFallback,
+      compressedPreviewMaxDimension,
+    );
     if (!upstream.ok || !upstream.body) {
       const status = upstream.status;
       console.error('Drive content fetch failed:', status, upstream.statusText);
       return json({ error: status === 404
-        ? (publicWatermarkedDownload
-          ? 'A private Drive preview is not ready yet, so a safe watermarked download cannot be prepared.'
+        ? (upstreamVariant === 'preview'
+          ? 'A compressed Drive preview is not available for this photo yet.'
           : 'The original file is missing from Google Drive.')
         : 'Google Drive could not return this media file.' }, status === 404 ? 404 : 502);
     }
