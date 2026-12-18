@@ -62,7 +62,6 @@ import {
 } from '../lib/types';
 import ShareAccessPanel from './ShareAccessPanel';
 import DriveMediaImage from './DriveMediaImage';
-import { getWatermarkOverlayStyle } from '../lib/watermark-style';
 import DriveFolderPanel from './DriveFolderPanel';
 import './GalleryDesignEditor.css';
 import './GalleryDesignEditorPolish.css';
