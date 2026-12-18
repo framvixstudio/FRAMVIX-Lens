@@ -69,9 +69,6 @@ import {
   replaceWorkspace,
   saveEvent,
   saveMedia,
-  updateMediaFavorite,
-  updateMediaClientFavorite,
-  updateMediaClientSelection,
 } from './lib/db';
 import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import type { Session } from '@supabase/supabase-js';
