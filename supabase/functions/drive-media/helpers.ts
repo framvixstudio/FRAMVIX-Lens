@@ -7,7 +7,7 @@ export function parseDriveMediaVariant(value: unknown): DriveMediaVariant {
   return 'preview';
 }
 
-/** Full-size originals must never be available through a public gallery bearer token. */
+/** Direct `original` variant requests remain studio-only. The handler may resolve an authorized gallery `preview` to the original when the Studio's quality setting allows it. */
 export function canServeDriveOriginal(variant: DriveMediaVariant, studioRequest: boolean): boolean {
   return variant !== 'original' || studioRequest;
 }
