@@ -19,6 +19,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   Download,
@@ -929,6 +930,8 @@ function Workspace() {
       {selectedPhoto && (
         <PhotoViewer
           asset={snapshot.media.find((item) => item.id === selectedPhoto.id) ?? selectedPhoto}
+          assets={snapshot.media.filter((item) => item.eventId === selectedPhoto.eventId).sort((left, right) => left.createdAt.localeCompare(right.createdAt))}
+          onNavigate={setSelectedPhoto}
           onClose={() => setSelectedPhoto(null)}
           onFavorite={handleFavorite}
           onDelete={handleDeletePhoto}
@@ -1387,17 +1390,28 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
+function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  const assetIndex = Math.max(0, assets.findIndex((item) => item.id === asset.id));
+  const canNavigate = assets.length > 1;
+  const navigate = (direction: -1 | 1) => {
+    if (!canNavigate) return;
+    const nextIndex = Math.min(assets.length - 1, Math.max(0, assetIndex + direction));
+    if (nextIndex !== assetIndex) onNavigate(assets[nextIndex]);
+  };
   useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'ArrowLeft') { event.preventDefault(); navigate(-1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); navigate(1); }
+    };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+  }, [onClose, assets, assetIndex]);
   useEffect(() => {
     if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
@@ -1439,7 +1453,12 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
   return (
     <div className="viewer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="photo-viewer" role="dialog" aria-modal="true" aria-label="Media preview">
-        <div className="viewer-top"><div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div><button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button></div>
+        <div className="viewer-top">
+          <div><strong>{asset.name}</strong><span>{formatBytes(asset.size)} · {formatDate(asset.createdAt.slice(0, 10))}</span></div>
+          {canNavigate && <span className="viewer-counter">{assetIndex + 1} / {assets.length}</span>}
+          <button className="icon-btn" onClick={onClose} aria-label="Close preview"><X size={19} /></button>
+        </div>
+        {canNavigate && <button className="viewer-nav viewer-nav-prev" onClick={() => navigate(-1)} disabled={assetIndex === 0} aria-label="Previous photo"><ChevronLeft size={22} /></button>}
         <div className="viewer-stage" style={{ width: stageWidth, height: stageHeight }}>
           {asset.driveFileId && asset.driveOwnerId
             ? <DriveMediaImage
@@ -1461,6 +1480,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
               : <img className="viewer-original-image" src={url} alt={asset.name} onLoad={(event) => handleMediaLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />)}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
+        {canNavigate && <button className="viewer-nav viewer-nav-next" onClick={() => navigate(1)} disabled={assetIndex === assets.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
         <div className="viewer-bottom">
           <span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span>
           <div className="viewer-actions">
