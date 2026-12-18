@@ -7,7 +7,9 @@ export type WatermarkPosition = 'bottom-right' | 'bottom-left' | 'top-right' | '
 
 export interface WatermarkSettings {
   enabled: boolean;
-  /** Google Drive file ID for a transparent PNG/WebP logo; never stored in Supabase Storage. */
+  /** Private Supabase Storage path for the studio-wide transparent PNG/WebP logo. */
+  logoStoragePath?: string;
+  /** Legacy event watermark file ID. Kept only to safely read older backups. */
   logoDriveFileId?: string;
   logoFileName?: string;
   position: WatermarkPosition;
