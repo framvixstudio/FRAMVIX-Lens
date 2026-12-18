@@ -38,7 +38,7 @@ export default function DriveMediaImage({
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const isOverlay = Boolean(className?.split(/\\s+/).includes('client-watermark-logo'));
+  const isOverlay = Boolean(className?.split(/\s+/).includes('client-watermark-logo'));
   // Depend on the fallback IDs' contents, not the array identity. Inline arrays from callers
   // must not tear down/revoke a live object URL and restart every thumbnail request on render.
   const fallbackMediaAssetIdsKey = fallbackMediaAssetIds.join('|');
