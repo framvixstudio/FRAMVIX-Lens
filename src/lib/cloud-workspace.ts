@@ -2,6 +2,7 @@ import type { Json, Tables, TablesInsert } from './database.types';
 import { supabase } from './supabase';
 import {
   DEFAULT_EVENT_SETTINGS,
+  DEFAULT_WATERMARK_SETTINGS,
   type EventGuest,
   type EventFolder,
   type GalleryDesign,
@@ -471,4 +472,34 @@ export async function deleteEventFromCloud(ownerId: string, eventId: string) {
     .eq('id', eventId)
     .eq('owner_id', ownerId);
   if (error) throw error;
+}
+
+
+/** Loads the one watermark configuration shared by every event in a studio. */
+export async function loadStudioWatermarkSettings(ownerId: string): Promise<WatermarkSettings> {
+  if (!supabase) return { ...DEFAULT_WATERMARK_SETTINGS };
+  const { data, error } = await supabase
+    .from('studio_profiles')
+    .select('brand_settings')
+    .eq('owner_id', ownerId)
+    .maybeSingle();
+  if (error) throw error;
+  const brand = data?.brand_settings;
+  const saved = brand && typeof brand === 'object' && !Array.isArray(brand)
+    ? (brand as Record<string, unknown>).watermark
+    : null;
+  const watermark = saved && typeof saved === 'object' && !Array.isArray(saved)
+    ? saved as Partial<WatermarkSettings>
+    : {};
+  const merged = { ...DEFAULT_WATERMARK_SETTINGS, ...watermark };
+  return { ...merged, enabled: Boolean(merged.enabled && merged.logoStoragePath) };
+}
+
+/** Downloads the private studio logo. This bucket contains brand marks only, never event media. */
+export async function downloadStudioWatermarkLogo(path: string): Promise<Blob> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!path || path.startsWith('/') || path.includes('..')) throw new Error('The saved watermark logo path is invalid.');
+  const { data, error } = await supabase.storage.from('lens-brand-assets').download(path);
+  if (error || !data) throw new Error(error?.message || 'The studio watermark logo could not be loaded.');
+  return data;
 }
