@@ -63,3 +63,6 @@ local.properties
 # Local development secrets
 .env.local
 supabase/.env.drive.local
+# Local generated metadata and dependency backups
+supabase/.temp/
+package-lock.local-backup.json
