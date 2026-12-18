@@ -662,7 +662,7 @@ function Workspace() {
       ? profile.brand_settings as Record<string, unknown>
       : {};
     const nextWatermark = { ...settings };
-    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as Json;
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as NonNullable<Json>;
     const { error } = await supabase.from('studio_profiles')
       .update({ brand_settings: nextBrandSettings })
       .eq('owner_id', authUserId);
@@ -700,7 +700,7 @@ function Workspace() {
       logoFileName: file.name,
       logoMimeType: file.type,
     };
-    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as Json;
+    const nextBrandSettings = { ...brandSettings, watermark: nextWatermark } as unknown as NonNullable<Json>;
     const { error: saveError } = await supabase.from('studio_profiles')
       .update({ brand_settings: nextBrandSettings })
       .eq('owner_id', authUserId);
