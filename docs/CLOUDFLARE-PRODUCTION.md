@@ -1,68 +1,91 @@
-# FRAMVIX Lens — Cloudflare Pages production checklist
+# FRAMVIX Lens — Cloudflare Pages production release
 
 ## Pages project
 
-Cloudflare Pages project: `framvix-lens` (manual Wrangler deployment; Git auto-deploy remains paused).
+Cloudflare Pages project: `framvix-lens` (manual Wrangler direct upload; Git auto-deploy remains paused).
 
 - Production branch: `main`
-- Framework preset: Vite
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Root directory: repository root
-- Node.js: 22
-- Automatic deployments are intentionally paused to control build usage. After validation, deploy manually from the repository root with `npm run build` followed by `npx wrangler pages deploy dist --project-name framvix-lens --branch main`.
+- Project hostname: `https://framvix-lens.pages.dev`
+- Build output: `dist`
+- Node.js: 22 (pinned by `.nvmrc`)
+- Do not enable Git-triggered production deployments.
 
-The repository includes `public/_redirects` with a Vite/React SPA fallback. Keep it in the `dist` output so direct paths such as `/drive/callback`, `/guest/...`, and `/client/...` resolve to the app entry point.
+The repository includes `public/_redirects` for React SPA routes and `public/_headers` for the Google popup-compatible COOP header and browser security headers. The release script verifies both files are present in `dist`.
 
-## Required Pages build environment variables
+## One-command manual release
 
-Add these under Pages → Settings → Variables and Secrets → Build:
+From the local repository, use the PowerShell block below. It updates `main`, checks local credentials without printing them, installs dependencies, runs lint/build and uploads the finished `dist` directory to the existing Pages project:
+
+```powershell
+cd C:\Users\kaush\FRAMVIX-Lens
+git fetch origin
+git switch main
+git pull --ff-only origin main
+.\scripts\deploy-cloudflare.ps1
+```
+
+The script stops if the working tree has uncommitted changes, Node.js is not 22, the local `.env.local` has missing/placeholder browser values, lint/build fails, the SPA/security files are absent, or Wrangler deployment fails. It does not enable automatic deployments.
+
+Required local `.env.local` browser values:
 
 - `VITE_SUPABASE_URL` — `https://phxlwsiapmyyotvgnvrb.supabase.co`
-- `VITE_SUPABASE_PUBLISHABLE_KEY` — the Supabase publishable key for FRAMVIX Lens
-- `VITE_GOOGLE_CLIENT_ID` — the Google OAuth Web Client ID used by Lens
-- `VITE_GOOGLE_API_KEY` — Google Picker API key
-- `VITE_GOOGLE_APP_ID` — numeric Google Cloud project number used by Google Picker
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — the Lens project's publishable key
+- `VITE_GOOGLE_CLIENT_ID` — Google OAuth Web Client ID
+- `VITE_GOOGLE_API_KEY` — restricted Google Picker API key
+- `VITE_GOOGLE_APP_ID` — numeric Google Cloud project number
 
-Use the real values from the local `.env.local` or Google Cloud Console. Do not commit secret values to GitHub. Redeploy after setting or changing build variables because Vite embeds `VITE_*` values at build time.
+These are Vite browser configuration values. Never put a Supabase service-role/secret key, Google OAuth client secret, database password or refresh token in `.env.local` or any `VITE_*` variable. Keep the file out of Git. The local manual build reads these values from `.env.local`; Cloudflare Pages build variables are not used for this direct upload.
 
-## Google Drive OAuth
+## Custom domain — Lens only
 
-The Supabase `drive-connect` Edge Function builds its callback from the trusted Origin of the browser that starts the flow. The production callback is:
+After the first successful production deployment, associate the custom hostname:
 
-`https://framvix-lens.pages.dev/drive/callback`
+1. In Cloudflare Dashboard, open **Workers & Pages → framvix-lens → Custom domains → Set up a domain**.
+2. Enter `lens.framvix.in` and complete the domain association.
+3. If Cloudflare manages the `framvix.in` zone in the same account, approve the CNAME record it offers. Otherwise, create this record at the active DNS provider after the domain has been associated in Pages:
 
-The function keeps `https://framvix-lens.pages.dev` and `http://localhost:5173` in its built-in allow-list; `GOOGLE_ALLOWED_REDIRECT_ORIGINS` may add other trusted origins but cannot remove production or local development.
+   | Type | Name | Target |
+   | --- | --- | --- |
+   | CNAME | `lens` | `framvix-lens.pages.dev` |
 
-In Google Cloud Console → APIs & Services → Credentials → the Lens OAuth Web Client:
-- Authorized JavaScript origins: `https://framvix-lens.pages.dev`
-- Authorized redirect URIs: `https://framvix-lens.pages.dev/drive/callback`
-- Keep `http://localhost:5173` and `http://localhost:5173/drive/callback` only for local development when needed.
+4. Wait until Pages reports the custom domain as active and HTTPS is provisioned.
+5. Keep the existing apex `framvix.in` and `www.framvix.in` records unchanged. Do not point the root domain at Lens.
 
-In Supabase → Authentication → URL Configuration:
-- Site URL: `https://framvix-lens.pages.dev`
-- Additional Redirect URLs: `https://framvix-lens.pages.dev/**` and `http://localhost:5173/**`
+Cloudflare requires the hostname to be associated with the Pages project before manually creating its CNAME; an unassociated CNAME can return a 522 error. See the [Cloudflare Pages custom-domain guide](https://developers.cloudflare.com/pages/configuration/custom-domains/).
 
-## Custom domain — isolate Lens only
+## Google OAuth and Supabase Auth allowlists
 
-In Cloudflare Pages → FRAMVIX Lens project → Custom domains, add only:
+The Edge Function uses `GOOGLE_ALLOWED_REDIRECT_ORIGINS` as an optional comma-separated origin allowlist. The function itself always allows these exact app origins:
 
-`framvix-lens.pages.dev`
+- `https://framvix-lens.pages.dev`
+- `https://lens.framvix.in`
+- `http://localhost:5173` (development only)
 
-Use the DNS target Cloudflare Pages displays for that project. Do not modify the existing apex `framvix.in` or `www.framvix.in` DNS records or their current hosting destination.
+No callback is built from an arbitrary browser origin. Both Pages and custom-domain callbacks are tested in CI.
 
-Wait for Pages to report the custom domain as active and for HTTPS to be provisioned, then verify:
-- `https://framvix-lens.pages.dev/`
-- `https://framvix-lens.pages.dev/drive/callback` (route should render the Lens callback view, not a Cloudflare 404)
-- a real Guest link and Client link
-- Google Drive connect from the production origin
+In Google Cloud Console → APIs & Services → Credentials → the Lens OAuth Web Client, register both production origins and callback URIs:
+
+- Authorized JavaScript origins: `https://framvix-lens.pages.dev`, `https://lens.framvix.in`
+- Authorized redirect URIs: `https://framvix-lens.pages.dev/drive/callback`, `https://lens.framvix.in/drive/callback`
+
+Keep `http://localhost:5173` and `http://localhost:5173/drive/callback` only for local development when needed.
+
+In Supabase → Authentication → URL Configuration, after the custom domain is active:
+
+- Set Site URL to `https://lens.framvix.in`.
+- Add `https://lens.framvix.in/**` and `https://framvix-lens.pages.dev/**` to Redirect URLs.
+- Keep `http://localhost:5173/**` for local development.
+
+The server-only Google credentials remain Supabase Edge Function secrets. See [Google Drive setup](GOOGLE-DRIVE.md) for the exact secret name and configuration.
 
 ## Release gates
 
 Before calling production complete:
+
 1. GitHub Actions frontend lint, typecheck/build and Edge Function tests are green.
-2. Supabase has the latest `drive-connect` and `drive-media` function versions.
-3. The production OAuth Web Client contains the production callback URI.
-4. Pages build variables are configured and the production deployment succeeds.
-5. `framvix-lens.pages.dev` is active on Pages and smoke tests pass.
-6. Existing `framvix.in` and `www` site remain unchanged.
+2. Supabase has the current `drive-connect`, `drive-media` and `gallery-access-drive` functions active.
+3. The local build includes all required `VITE_*` browser values and `dist/_redirects` / `dist/_headers`.
+4. The manual Wrangler deployment succeeds and is marked Production.
+5. The Pages hostname and `lens.framvix.in` both load the SPA.
+6. Drive connect, watermark upload, photo previews, Client gallery, Guest Discovery and Tinder-style Client selection pass mobile smoke tests.
+7. Existing `framvix.in` and `www` website records remain unchanged.
