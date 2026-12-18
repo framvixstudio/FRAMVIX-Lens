@@ -649,6 +649,10 @@ export default function GuestGalleryPage(props: Props) {
           <p>Explore the photographs from your event in a calm, private space — thoughtfully captured and shared by FRAMVIX Studio.</p>
           <div className="guest-landing-access-note"><ShieldCheck size={15} /><span>{linkKind === 'full-guest' ? 'Register once to browse every photograph in this event.' : 'Register to open your private event photo experience.'}</span></div>
         </section>
+        <div className="guest-landing-app-dock">
+          <span><ShieldCheck size={15} /> PRIVATE EVENT ACCESS</span>
+          <button type="button" onClick={() => setRegistrationOpen(true)}>OPEN GALLERY <ArrowRight size={15} /></button>
+        </div>
         {registrationOpen && (
           <div className="guest-sheet-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setRegistrationOpen(false); }}>
             <section className="guest-registration-sheet" role="dialog" aria-modal="true" aria-labelledby="guest-registration-title">
@@ -676,7 +680,7 @@ export default function GuestGalleryPage(props: Props) {
   const displayName = guestName.trim() || 'Guest';
   return (
     <div className="guest-portal-shell guest-dashboard-shell">
-      <header className="guest-dashboard-header">
+      <header className="guest-dashboard-header" id="guest-dashboard-top">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
         <button type="button" className="guest-profile-button" title="Guest profile"><span>{displayName.slice(0,1).toUpperCase()}</span><small>Profile</small></button>
       </header>
@@ -705,7 +709,7 @@ export default function GuestGalleryPage(props: Props) {
 
         {allPhotosMode ? (
           <>
-            <div className="guest-dashboard-section-heading"><div><div className="eyebrow">YOUR EVENT COLLECTION</div><h2>Browse your photos</h2></div><span>{allPhotos.length} PHOTOS</span></div>
+            <div className="guest-dashboard-section-heading" id="guest-collection"><div><div className="eyebrow">YOUR EVENT COLLECTION</div><h2>Browse your photos</h2></div><span>{allPhotos.length} PHOTOS</span></div>
             <div className="guest-folder-tabs" role="tablist" aria-label="Photo collections">
               <button type="button" role="tab" aria-selected={selectedFolder === 'all'} className={selectedFolder === 'all' ? 'is-active' : ''} onClick={() => setSelectedFolder('all')}><Folder size={15} /> All Photos</button>
               {folders.map((folder) => <button type="button" role="tab" aria-selected={selectedFolder === folder.id} className={selectedFolder === folder.id ? 'is-active' : ''} key={folder.id} onClick={() => setSelectedFolder(folder.id)}><Folder size={15} /> {folder.name}</button>)}
@@ -721,10 +725,10 @@ export default function GuestGalleryPage(props: Props) {
             )}
           </>
         ) : permissions.access_mode === 'selected-folders' ? (
-          <section className="guest-search-panel guest-dashboard-notice"><Folder size={28} /><h2>Selected collections</h2><p>Folder-specific access has not been enabled for this guest yet. Please contact the studio.</p></section>
+          <section className="guest-search-panel guest-dashboard-notice" id="guest-collection"><Folder size={28} /><h2>Selected collections</h2><p>Folder-specific access has not been enabled for this guest yet. Please contact the studio.</p></section>
         ) : (
           <>
-            <section className="guest-search-panel guest-live-search-panel">
+            <section className="guest-search-panel guest-live-search-panel" id="guest-discover">
               <div className="guest-search-title"><span className="eyebrow">FRAMVIX CATEYE AI</span><strong>Find your moments.</strong><span>Capture a live selfie and we'll look for possible matches in this event's photos.</span></div>
               <CameraCapture active={cameraActive} selfie={selfie} busy={searching} onStart={startCamera} onCapture={captureSelfie} onClear={() => { setSelfie(null); setMatches([]); }} />
               {error && <div className="guest-error"><CircleAlert size={14} />{error}</div>}
@@ -747,6 +751,13 @@ export default function GuestGalleryPage(props: Props) {
         )}
         {error && allPhotosMode && <div className="guest-error guest-dashboard-error"><CircleAlert size={14} />{error}</div>}
       </main>
+      <nav className="guest-app-dock" aria-label="Guest gallery navigation">
+        <a href="#guest-dashboard-top" className="is-home"><ShieldCheck size={18} /><span>Home</span></a>
+        <a href={allPhotosMode || permissions.access_mode === 'selected-folders' ? '#guest-collection' : '#guest-discover'} className="is-gallery">
+          {allPhotosMode || permissions.access_mode === 'selected-folders' ? <Images size={18} /> : <Camera size={18} />}
+          <span>{allPhotosMode || permissions.access_mode === 'selected-folders' ? 'Collection' : 'Find my photos'}</span>
+        </a>
+      </nav>
       <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. KEPT CLOSE.</span><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
 
       {activePhoto && (
