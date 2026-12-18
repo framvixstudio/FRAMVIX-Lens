@@ -1,5 +1,5 @@
 import { withSupabase } from '@supabase/server';
-import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension } from './helpers.ts';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension, resizeGoogleThumbnailUrl } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -127,15 +127,6 @@ async function getDriveAccessToken(admin: AdminClient, ownerId: string) {
 
 function safeFilename(value: string) {
   return value.replace(/[\r\n"]/g, '_').slice(0, 180) || 'FRAMVIX-Lens-media';
-}
-
-function resizeGoogleThumbnailUrl(url: URL, maxDimension: number) {
-  const suffix = /=(?:s\\d+|w\\d+-h\\d+)(?:-[a-z0-9-]+)?$/i;
-  const replacement = '=s' + String(Math.max(1200, Math.min(6000, Math.round(maxDimension))));
-  url.pathname = suffix.test(url.pathname)
-    ? url.pathname.replace(suffix, replacement)
-    : url.pathname + replacement;
-  return url.toString();
 }
 
 async function driveFetch(fileId: string, accessToken: string, variant: string, isVideo: boolean, signal: AbortSignal, allowOriginalFallback: boolean, thumbnailMaxDimension?: number) {
