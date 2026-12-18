@@ -298,3 +298,29 @@
   .client-gallery-shell.client-portal-dark .client-cover-index { right:17px;bottom:16px; }
   .client-gallery-shell.client-portal-dark .client-gallery-intro { padding:35px 3px 22px; }
 }
+
+/* Password, loading and unavailable states inherit the same dark gallery identity. */
+.client-gallery-shell.client-portal-dark.client-link-unavailable {
+  display:flex;min-height:100svh;align-items:center;flex-direction:column;
+  color:#f3eee6;background:radial-gradient(ellipse at 50% 8%,rgba(166,121,75,.18),transparent 38%),#0b0d10!important;
+}
+.client-gallery-shell.client-portal-dark.client-link-unavailable .client-gallery-header {
+  width:100%;background:rgba(10,12,15,.92);
+}
+.client-gallery-shell.client-portal-dark.client-link-unavailable .client-gallery-header>img {
+  filter:brightness(0) invert(1);opacity:.95;
+}
+.client-gallery-shell.client-portal-dark .client-unavailable-card {
+  border:1px solid rgba(211,166,110,.2);border-radius:18px;
+  color:#f3eee6;background:linear-gradient(155deg,#1b1f24,#101317 75%);
+  box-shadow:0 24px 80px rgba(0,0,0,.42);
+}
+.client-gallery-shell.client-portal-dark .client-unavailable-card h1 { color:#f7f0e7; }
+.client-gallery-shell.client-portal-dark .client-unavailable-card p { color:#b4aa9f; }
+.client-gallery-shell.client-portal-dark .client-unavailable-card .eyebrow { color:#d3a66e; }
+.client-gallery-shell.client-portal-dark .client-unavailable-card>span { color:#e0bd8d;background:rgba(211,166,110,.12); }
+.client-gallery-shell.client-portal-dark .gallery-password-gate input {
+  border:1px solid rgba(255,255,255,.14);color:#f3eee6;background:#11151a;
+}
+.client-gallery-shell.client-portal-dark .gallery-password-gate input::placeholder { color:#817970; }
+.client-gallery-shell.client-portal-dark .gallery-password-gate small { color:#edaa92; }
