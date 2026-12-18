@@ -30,3 +30,11 @@ export function canFallbackToOriginalForGalleryCover(
   return accessType === 'client' || accessType === 'guest' ||
     (accessType === 'individual' && allPhotosAllowed);
 }
+
+
+/** Root guest tokens may only load the selected cover thumbnail before registration. */
+export function canAccessGalleryMediaType(accessType: string | undefined, isGuestLandingCover: boolean): boolean {
+  return accessType === 'client' ||
+    accessType === 'individual' ||
+    (accessType === 'guest' && isGuestLandingCover);
+}
