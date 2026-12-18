@@ -107,3 +107,79 @@ if ($LASTEXITCODE -ne 0) { throw 'Cloudflare Pages deployment failed.' }
 Write-Host ''
 Write-Host 'Production deployment command completed.'
 Write-Host 'Open https://framvix-lens.pages.dev and smoke-test Studio, Client, Guest and Watermark flows.'
+
+  if ([string]::IsNullOrWhiteSpace($fromProcess) -and $dotenv -notmatch $pattern) {
+    $missing += $name
+  }
+}
+if ($missing.Count -gt 0) {
+  throw ('Missing browser build values in .env.local: ' + ($missing -join ', '))
+}
+if ($dotenv -match 'REPLACE_ME|your-google-|your-restricted-google|123456789012') {
+  throw 'The .env.local file still contains example placeholders. Replace them with the real Lens project values before deploying.'
+}
+
+Write-Host 'Installing FRAMVIX Lens dependencies...'
+npm install --no-package-lock --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+
+Write-Host 'Running lint...'
+npm run lint
+if ($LASTEXITCODE -ne 0) { throw 'Lint failed. Nothing was deployed.' }
+
+Write-Host 'Building production frontend...'
+npm run build
+if ($LASTEXITCODE -ne 0) { throw 'Production build failed. Nothing was deployed.' }
+
+foreach ($requiredFile in @('dist/index.html', 'dist/_redirects', 'dist/_headers')) {
+  if (-not (Test-Path (Join-Path $repoRoot $requiredFile))) {
+    throw "Build output is missing $requiredFile. Nothing was deployed."
+  }
+}
+
+$commit = (git rev-parse HEAD).Trim()
+Write-Host "Deploying commit $commit to Cloudflare Pages project framvix-lens..."
+npx --yes wrangler pages deploy dist --project-name framvix-lens --branch main --commit-hash $commit --commit-message 'FRAMVIX Lens manual production release'
+if ($LASTEXITCODE -ne 0) { throw 'Cloudflare Pages deployment failed.' }
+
+Write-Host ''
+Write-Host 'Production deployment command completed.'
+Write-Host 'Open https://framvix-lens.pages.dev and smoke-test Studio, Client, Guest and Watermark flows.'
+
+  if ([string]::IsNullOrWhiteSpace($fromProcess) -and $dotenv -notmatch $pattern) {
+    $missing += $name
+  }
+}
+if ($missing.Count -gt 0) {
+  throw ('Missing browser build values in .env.local: ' + ($missing -join ', '))
+}
+if ($dotenv -match 'REPLACE_ME|your-google-|your-restricted-google|123456789012') {
+  throw 'The .env.local file still contains example placeholders. Replace them with the real Lens project values before deploying.'
+}
+
+Write-Host 'Installing FRAMVIX Lens dependencies...'
+npm install --no-package-lock --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+
+Write-Host 'Running lint...'
+npm run lint
+if ($LASTEXITCODE -ne 0) { throw 'Lint failed. Nothing was deployed.' }
+
+Write-Host 'Building production frontend...'
+npm run build
+if ($LASTEXITCODE -ne 0) { throw 'Production build failed. Nothing was deployed.' }
+
+foreach ($requiredFile in @('dist/index.html', 'dist/_redirects', 'dist/_headers')) {
+  if (-not (Test-Path (Join-Path $repoRoot $requiredFile))) {
+    throw "Build output is missing $requiredFile. Nothing was deployed."
+  }
+}
+
+$commit = (git rev-parse HEAD).Trim()
+Write-Host "Deploying commit $commit to Cloudflare Pages project framvix-lens..."
+npx --yes wrangler pages deploy dist --project-name framvix-lens --branch main --commit-hash $commit --commit-message 'FRAMVIX Lens manual production release'
+if ($LASTEXITCODE -ne 0) { throw 'Cloudflare Pages deployment failed.' }
+
+Write-Host ''
+Write-Host 'Production deployment command completed.'
+Write-Host 'Open https://framvix-lens.pages.dev and smoke-test Studio, Client, Guest and Watermark flows.'
