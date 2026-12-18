@@ -687,7 +687,7 @@ function Workspace() {
       : asset.blob;
     if (!source) throw new Error('The original is not available in Drive or this browser. Re-sync the event folder.');
     const logo = watermark.enabled && watermark.logoDriveFileId && studio && supabase
-      ? await fetchDriveMediaBlob('', undefined, 'watermark', { studio })
+      ? await fetchDriveMediaBlob('', undefined, 'watermark', { studio, expectedMimeType: 'image/png' })
       : null;
     const prepared = await createDeliveryBlob(source, logo, watermark);
     const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-media';
