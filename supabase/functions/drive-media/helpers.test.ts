@@ -1,4 +1,4 @@
-import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension } from './helpers.ts';
+import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension, resizeGoogleThumbnailUrl } from './helpers.ts';
 
 Deno.test('Drive media variant parser recognises the studio original variant', () => {
   if (parseDriveMediaVariant('original') !== 'original') {
@@ -89,5 +89,22 @@ Deno.test('compressed gallery previews use the configured bounded max dimension'
   }
   if (getCompressedPreviewMaxDimension('thumbnail', 'compressed', 2400) !== undefined) {
     throw new Error('Thumbnail grid requests must not be enlarged.');
+  }
+});
+
+
+Deno.test('Google compressed preview URL replaces the default thumbnail size', () => {
+  const url = new URL('https://lh3.googleusercontent.com/private-image=s220');
+  const resized = resizeGoogleThumbnailUrl(url, 2400);
+  if (!resized.endsWith('=s2400')) {
+    throw new Error('The default Google thumbnail size was not upgraded to the configured preview size.');
+  }
+});
+
+Deno.test('Google compressed preview URL safely adds a size when one is absent', () => {
+  const url = new URL('https://lh3.googleusercontent.com/private-image');
+  const resized = resizeGoogleThumbnailUrl(url, 4000);
+  if (!resized.endsWith('=s4000')) {
+    throw new Error('A configured compressed preview size was not added to the Google thumbnail URL.');
   }
 });
