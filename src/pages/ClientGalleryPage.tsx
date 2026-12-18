@@ -210,7 +210,11 @@ function CloudClientGallery({
   const visible = folderFilter === 'all'
     ? filtered
     : filtered.filter((asset) => asset.folder_id === folderFilter);
-  const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
+  const storedWatermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...gallery.event.watermark };
+  const watermarkSettings: WatermarkSettings = {
+    ...storedWatermarkSettings,
+    enabled: Boolean(storedWatermarkSettings.enabled && storedWatermarkSettings.logoDriveFileId),
+  };
   const showWatermark = Boolean((watermarkSettings.enabled || gallery.event.screenshot_watermark || gallery.permissions?.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   const designStyle = galleryDesignStyle(design);
   useEffect(() => {
