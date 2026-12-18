@@ -41,13 +41,33 @@ function randomState() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
-function redirectUri() {
+function redirectUri(requested?: unknown) {
   const configured = env('GOOGLE_REDIRECT_URI');
-  if (!configured) throw new Error('GOOGLE_REDIRECT_URI must point to the signed-in Lens app callback route.');
-  const url = new URL(configured);
+  const allowed = env('GOOGLE_REDIRECT_URIS')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (configured && !allowed.includes(configured)) allowed.unshift(configured);
+
+  const candidate = typeof requested === 'string' && requested.trim()
+    ? requested.trim()
+    : configured;
+  if (!candidate) {
+    throw new Error('Set GOOGLE_REDIRECT_URI or GOOGLE_REDIRECT_URIS to the Lens /drive/callback URL.');
+  }
+  if (!allowed.includes(candidate)) {
+    throw new Error('This Lens domain is not in GOOGLE_REDIRECT_URIS. Add its exact HTTPS /drive/callback URL to the Supabase Edge Function secrets.');
+  }
+
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    throw new Error('The Google OAuth callback URL is invalid.');
+  }
   const secure = url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost');
   if (!secure || url.pathname !== '/drive/callback' || url.search || url.hash) {
-    throw new Error('GOOGLE_REDIRECT_URI must be an HTTPS app URL ending exactly in /drive/callback (localhost is allowed for development).');
+    throw new Error('Google OAuth callbacks must use HTTPS and end exactly in /drive/callback (localhost is allowed only for development).');
   }
   return url.toString();
 }
@@ -63,7 +83,7 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
   const actorId = getActorId(ctx as Context);
   if (!actorId) return json({ error: 'Sign in to FRAMVIX Lens before connecting Drive.' }, 401);
 
-  let body: { action?: unknown; code?: unknown; state?: unknown };
+  let body: { action?: unknown; code?: unknown; state?: unknown; redirect_uri?: unknown };
   try {
     body = await req.json() as typeof body;
   } catch {
@@ -75,7 +95,7 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
     let callback: string;
     let credentials: ReturnType<typeof getGoogleCredentials>;
     try {
-      callback = redirectUri();
+      callback = redirectUri(body.redirect_uri);
       credentials = getGoogleCredentials();
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Google OAuth is not configured.' }, 503);
@@ -122,7 +142,7 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
     let callback: string;
     let credentials: ReturnType<typeof getGoogleCredentials>;
     try {
-      callback = redirectUri();
+      callback = redirectUri(body.redirect_uri);
       credentials = getGoogleCredentials();
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Google OAuth is not configured.' }, 503);

@@ -33,6 +33,11 @@ export default function AuthScreen() {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
+          options: {
+            // Keep confirmation links on the same host the user is currently using.
+            // Supabase's Site URL remains the fallback, but should not force localhost in production.
+            emailRedirectTo: window.location.origin,
+          },
         });
         if (signUpError) throw signUpError;
         if (!data.session) {

@@ -84,6 +84,7 @@ type EventTab =
 
 type Props = {
   event: LensEvent;
+  studioOwnerId?: string;
   media: MediaAsset[];
   uploading: boolean;
   onEdit: (event: LensEvent) => void;
@@ -382,6 +383,7 @@ function CoverPreview({ design, event, cover, photos, favouriteCount, selectedCo
 
 export default function EventStudioWorkspace({
   event,
+  studioOwnerId,
   media,
   uploading,
   onEdit,
@@ -730,12 +732,18 @@ export default function EventStudioWorkspace({
               <div className="event-watermark-logo-copy">
                 <strong>{watermarkDraft.logoFileName || 'Upload a transparent logo'}</strong>
                 <small>PNG or WebP with transparent background · Max 5 MB · Saved in this event’s Google Drive folder.</small>
+                {!event.driveDestination && (
+                  <div className="event-inline-note">
+                    <HardDrive size={14} /> Choose this event's Google Drive destination before uploading its watermark logo.
+                    <button className="btn-outline" type="button" onClick={() => setTab('drive')}>Set up Drive destination <ArrowRight size={13} /></button>
+                  </div>
+                )}
                 <label className="btn-outline">
                   <Upload size={14} /> {watermarkUploading ? 'Uploading logo…' : 'Upload watermark logo'}
                   <input
                     type="file"
                     accept="image/png,image/webp"
-                    disabled={watermarkUploading || uploading}
+                    disabled={watermarkUploading || uploading || !event.driveDestination}
                     onChange={(change) => {
                       const file = change.target.files?.[0];
                       change.target.value = '';
@@ -782,7 +790,15 @@ export default function EventStudioWorkspace({
               title="Enable logo watermark on downloads"
               description="Bake the uploaded transparent logo into every client and guest photo download. The Drive original stays untouched."
               value={watermarkDraft.enabled}
-              onChange={(value) => { setWatermarkDraft((current) => ({ ...current, enabled: value })); setWatermarkSaved(false); }}
+              onChange={(value) => {
+                if (value && !watermarkDraft.logoDriveFileId) {
+                  setWatermarkUploadError('Upload your transparent logo before enabling watermark downloads.');
+                  return;
+                }
+                setWatermarkDraft((current) => ({ ...current, enabled: value }));
+                setWatermarkUploadError('');
+                setWatermarkSaved(false);
+              }}
               tone="green"
             />
 
@@ -825,7 +841,22 @@ export default function EventStudioWorkspace({
             </div>
             <div className="event-watermark-actions">
               <span>{watermarkSaved ? <><CheckCircle2 size={13} /> Saved to this event</> : 'Changes not saved yet'}</span>
-              <button className="btn-primary" onClick={() => { void save({ watermark: watermarkDraft }, 'Delivery watermark updated', (watermarkDraft.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + watermarkDraft.downloadQuality + ' quality').then(() => setWatermarkSaved(true)); }} disabled={watermarkSaved || watermarkUploading}><Check size={14} /> Save watermark settings</button>
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  void save(
+                    { watermark: watermarkDraft },
+                    'Delivery watermark updated',
+                    (watermarkDraft.enabled ? 'Logo watermark enabled' : 'Logo watermark disabled') + ' · ' + watermarkDraft.downloadQuality + ' quality',
+                  ).then(() => {
+                    setWatermarkSaved(true);
+                    setWatermarkUploadError('');
+                  }).catch((error: unknown) => {
+                    setWatermarkUploadError(error instanceof Error ? error.message : 'Could not save watermark settings.');
+                  });
+                }}
+                disabled={watermarkSaved || watermarkUploading}
+              ><Check size={14} /> Save watermark settings</button>
             </div>
             <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>

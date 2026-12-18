@@ -184,7 +184,7 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotos = guestAccess?.permissions?.all_photos_allowed && guestAccess.permissions.access_mode === 'all-photos'
     ? guestAccess.media ?? []
     : [];
-  const coverPhoto = allPhotos.find((asset) => asset.id === event?.cover_media_id);
+  const coverPhoto = allPhotos.find((asset) => asset.id === event?.cover_media_id) ?? allPhotos[0];
   const allPhotoMatches: GuestMatch[] = allPhotos.map((asset) => ({
     ...asset,
     distance: 0,

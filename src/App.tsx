@@ -661,7 +661,7 @@ function Workspace() {
       return;
     }
     const { data, error } = await supabase.functions.invoke('drive-connect', {
-      body: { action: 'start' },
+      body: { action: 'start', redirect_uri: window.location.origin + '/drive/callback' },
     });
     if (error || !data?.authorize_url) {
       notify(data?.error || error?.message || 'Could not start the secure Google Drive connection.', 'error');
@@ -1892,7 +1892,7 @@ function DriveOAuthCallback({ onComplete }: {
 
     void (async () => {
       const { data, error } = await supabase.functions.invoke('drive-connect', {
-        body: { action: 'exchange', code, state },
+        body: { action: 'exchange', code, state, redirect_uri: window.location.origin + '/drive/callback' },
       });
       if (error || data?.connected !== true) {
         const message = data?.error || error?.message || 'Could not securely finish the Google Drive connection.';
