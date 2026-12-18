@@ -231,3 +231,70 @@
   .client-photo-card img,
   .client-photo-card video { transition: none; }
 }
+
+/* FRAMVIX public client portal — dark editorial system */
+.client-gallery-shell.client-portal-dark {
+  --gallery-paper:#0b0d10;--gallery-ink:#f3eee6;--gallery-muted:#a29a90;--gallery-surface:#15191e;--gallery-accent:#d3a66e;--gallery-header-bg:#101317;--gallery-button-bg:#d3a66e;--gallery-button-text:#17130f;
+  color:#f3eee6!important;background:#0b0d10!important;
+}
+.client-gallery-shell.client-portal-dark .client-gallery-header { min-height:76px;border-bottom:1px solid rgba(255,255,255,.075);background:rgba(10,12,15,.9);box-shadow:0 8px 32px rgba(0,0,0,.18); }
+.client-gallery-shell.client-portal-dark .client-gallery-header>img,.client-gallery-shell.client-portal-dark .client-gallery-footer>img { filter:brightness(0) invert(1);opacity:.95; }
+.client-gallery-shell.client-portal-dark .client-header-right>span:first-child { border-color:rgba(211,166,110,.28);color:#dfc39d;background:rgba(211,166,110,.07); }
+.client-gallery-shell.client-portal-dark .client-avatar { border-color:rgba(211,166,110,.42);color:#f4e9d9;background:#25201b; }
+.client-gallery-shell.client-portal-dark .client-gallery-main { padding-bottom:64px; }
+.client-gallery-shell.client-portal-dark .client-cover { min-height:clamp(520px,68vw,790px);margin-top:18px;border-color:rgba(255,255,255,.1);border-radius:7px 7px 28px 28px;background:#15181c;box-shadow:0 28px 90px rgba(0,0,0,.36); }
+.client-gallery-shell.client-portal-dark .client-cover-image { background:radial-gradient(circle at 68% 38%,#66513f,#121417 72%); }
+.client-gallery-shell.client-portal-dark .client-cover-shade { opacity:1!important;background:linear-gradient(90deg,rgba(5,7,9,.87) 0%,rgba(8,10,13,.62) 43%,rgba(8,10,13,.17) 100%),linear-gradient(0deg,rgba(5,7,9,.68),transparent 64%)!important; }
+.client-gallery-shell.client-portal-dark .client-cover-content { width:min(820px,90%); }
+.client-gallery-shell.client-portal-dark .client-cover-kicker { display:flex;align-items:center;gap:10px;color:#e3bd8d;font-size:9px;font-weight:850;letter-spacing:.2em; }
+.client-gallery-shell.client-portal-dark .client-cover-kicker i { display:inline-block;width:22px;height:1px;background:rgba(227,189,141,.6); }
+.client-gallery-shell.client-portal-dark .client-cover-content h1 { color:#fff8ee;text-shadow:0 7px 28px rgba(0,0,0,.25);font-size:clamp(54px,8.5vw,116px);line-height:.88; }
+.client-gallery-shell.client-portal-dark .client-cover-content p { color:rgba(255,248,238,.78); }
+.client-gallery-shell.client-portal-dark .client-cover-meta { color:rgba(255,248,238,.82); }
+.client-gallery-shell.client-portal-dark .client-cover-cta { min-height:50px;margin-top:30px;border:1px solid rgba(236,199,151,.5)!important;border-radius:5px 18px 5px 18px!important;padding:0 21px;color:#17130f!important;background:linear-gradient(125deg,#edcfaa,#c89760)!important;box-shadow:0 12px 30px rgba(0,0,0,.25);font-size:9px;font-weight:900;letter-spacing:.14em; }
+.client-gallery-shell.client-portal-dark .client-cover-cta:hover { transform:translateY(-2px);filter:brightness(1.07); }
+.client-gallery-shell.client-portal-dark .client-cover-index { color:rgba(255,248,238,.68); }
+.client-gallery-shell.client-portal-dark .client-cover-index b { color:#e7c79d; }
+.client-gallery-shell.client-portal-dark .client-gallery-intro { border-bottom:1px solid rgba(255,255,255,.1);color:#f2ece2; }
+.client-gallery-shell.client-portal-dark .client-gallery-intro .eyebrow { color:#d3a66e; }
+.client-gallery-shell.client-portal-dark .client-gallery-intro h2 { color:#f4eee6; }
+.client-gallery-shell.client-portal-dark .client-gallery-intro p { color:#a79e93; }
+.client-gallery-shell.client-portal-dark .client-gallery-counts strong { color:#f2e8d9; }
+.client-gallery-shell.client-portal-dark .client-gallery-counts span { color:#958a7d; }
+.client-gallery-shell.client-portal-dark .client-event-folders button,.client-gallery-shell.client-portal-dark .client-filter-tabs button { border-color:rgba(255,255,255,.12);color:#c1b8ac;background:#15191e; }
+.client-gallery-shell.client-portal-dark .client-event-folders button.is-active,.client-gallery-shell.client-portal-dark .client-filter-tabs button.is-active { border-color:#c79b68;color:#17130f;background:#d3a66e; }
+.client-gallery-shell.client-portal-dark .client-results-count { color:#a99a88; }
+.client-gallery-shell.client-portal-dark .client-photo-card { border:1px solid rgba(255,255,255,.1);background:#15191e;box-shadow:0 12px 30px rgba(0,0,0,.2); }
+.client-gallery-shell.client-portal-dark .client-photo-overlay { background:linear-gradient(0deg,rgba(4,6,8,.78),transparent); }
+.client-gallery-shell.client-portal-dark .client-gallery-empty,.client-gallery-shell.client-portal-dark .client-selection-callout,.client-gallery-shell.client-portal-dark .client-selection-hint { border-color:rgba(211,166,110,.22);color:#c5b9a9;background:#15191e; }
+.client-gallery-shell.client-portal-dark .client-gallery-empty strong { color:#f4eee6; }
+.client-gallery-shell.client-portal-dark .client-gallery-empty span { color:#a49a8f; }
+.client-gallery-shell.client-portal-dark .client-selection-callout strong { color:#f1e7d9; }
+.client-gallery-shell.client-portal-dark .client-selection-callout span { color:#a99f94; }
+.client-gallery-shell.client-portal-dark .client-selection-icon { color:#e4bd8b;background:rgba(211,166,110,.12); }
+.client-gallery-shell.client-portal-dark .client-gallery-footer { border-top:1px solid rgba(255,255,255,.08);color:#9d9388;background:#080a0d; }
+.client-gallery-shell.client-portal-dark .client-gallery-footer>span,.client-gallery-shell.client-portal-dark .client-gallery-footer small { color:#9f968b; }
+.client-gallery-shell.client-portal-dark .client-swipe-selection { border-color:rgba(211,166,110,.2);color:#f3eee6;background:linear-gradient(145deg,#171b20,#101317);box-shadow:0 22px 55px rgba(0,0,0,.28); }
+.client-gallery-shell.client-portal-dark .client-swipe-heading h3,.client-gallery-shell.client-portal-dark .client-swipe-complete strong { color:#f4eee6; }
+.client-gallery-shell.client-portal-dark .client-swipe-heading p,.client-gallery-shell.client-portal-dark .client-swipe-complete span { color:#aaa094; }
+.client-gallery-shell.client-portal-dark .client-swipe-counter { border-color:rgba(211,166,110,.24);background:#22201c; }
+.client-gallery-shell.client-portal-dark .client-swipe-counter strong { color:#e9c99e; }
+.client-gallery-shell.client-portal-dark .client-swipe-actions .client-swipe-skip { border-color:rgba(255,255,255,.13);color:#d3c9bd;background:#22262b; }
+.client-gallery-shell.client-portal-dark .client-swipe-actions .client-swipe-select { border-color:#c99d6c;color:#17130f;background:linear-gradient(130deg,#efd1aa,#c59661); }
+.client-gallery-shell.client-portal-dark .client-swipe-complete { border-color:rgba(211,166,110,.22);color:#b7ab9d;background:#12161a; }
+.client-gallery-shell.client-portal-dark .client-swipe-complete>svg { color:#9dc49a; }
+.client-gallery-shell.client-portal-dark .client-swipe-back { color:#d6b68c; }
+.client-gallery-shell.client-portal-dark .client-viewer { border:1px solid rgba(211,166,110,.2);background:#111419; }
+.client-gallery-shell.client-portal-dark .client-viewer-top,.client-gallery-shell.client-portal-dark .client-viewer-foot { border-color:rgba(255,255,255,.08); }
+.client-gallery-shell.client-portal-dark .client-viewer-actions button { border:1px solid rgba(255,255,255,.12);color:#f0e7dc;background:#24282e; }
+.client-gallery-shell.client-portal-dark .client-viewer-actions button:hover:not(:disabled) { border-color:#d3a66e;color:#f4d5aa; }
+.client-gallery-shell.client-portal-dark a:focus-visible,.client-gallery-shell.client-portal-dark button:focus-visible { outline:2px solid #edc58f;outline-offset:3px; }
+@media(max-width:760px) {
+  .client-gallery-shell.client-portal-dark .client-gallery-main { padding-inline:12px; }
+  .client-gallery-shell.client-portal-dark .client-cover { min-height:clamp(510px,78svh,700px);margin-top:10px;border-radius:7px 7px 21px 21px; }
+  .client-gallery-shell.client-portal-dark .client-cover-content { width:100%;padding:28px 22px 70px; }
+  .client-gallery-shell.client-portal-dark .client-cover-content h1 { font-size:clamp(48px,13vw,76px); }
+  .client-gallery-shell.client-portal-dark .client-cover-content p { font-size:19px; }
+  .client-gallery-shell.client-portal-dark .client-cover-index { right:17px;bottom:16px; }
+  .client-gallery-shell.client-portal-dark .client-gallery-intro { padding:35px 3px 22px; }
+}
