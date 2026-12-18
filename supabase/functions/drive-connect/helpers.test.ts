@@ -48,3 +48,18 @@ Deno.test('Google OAuth rejects missing, unknown and insecure origins', () => {
     if (!rejected) throw new Error('An untrusted Google OAuth origin was accepted: ' + String(origin));
   }
 });
+
+
+Deno.test('production Lens origin remains approved when legacy secrets only list localhost', () => {
+  const callback = createGoogleRedirectUri('https://lens.framvix.in', 'http://localhost:5173');
+  if (callback !== 'https://lens.framvix.in/drive/callback') {
+    throw new Error('Production Google OAuth must return to the production Lens host.');
+  }
+});
+
+Deno.test('local development redirects remain available when production is configured', () => {
+  const callback = createGoogleRedirectUri('http://localhost:5173', 'https://lens.framvix.in');
+  if (callback !== 'http://localhost:5173/drive/callback') {
+    throw new Error('Local development callback should remain supported.');
+  }
+});
