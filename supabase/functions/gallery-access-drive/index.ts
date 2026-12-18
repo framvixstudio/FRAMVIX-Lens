@@ -55,6 +55,12 @@ type SupabaseError = { code?: string; name?: string; message?: string } | null;
 type SupabaseResult<T> = { data: T | null; error: SupabaseError };
 type GalleryFolderRow = { id: string; name: string; color: string; sort_order: number };
 type ClientStateRow = { media_asset_id: string };
+type StudioProfileRow = { brand_settings: unknown };
+type StudioProfileQuery<T> = PromiseLike<SupabaseResult<T>> & {
+  select(columns: string): StudioProfileQuery<T>;
+  eq(column: string, value: unknown): StudioProfileQuery<T>;
+  maybeSingle(): Promise<SupabaseResult<T>>;
+};
 type GalleryQuery<T> = PromiseLike<SupabaseResult<T[]>> & {
   select(columns: string): GalleryQuery<T>;
   eq(column: string, value: unknown): GalleryQuery<T>;
@@ -69,6 +75,7 @@ type SupabaseAdminClient = {
   from(table: 'event_folders'): GalleryQuery<GalleryFolderRow>;
   from(table: 'client_selections'): GalleryQuery<ClientStateRow>;
   from(table: 'client_favorites'): GalleryQuery<ClientStateRow>;
+  from(table: 'studio_profiles'): StudioProfileQuery<StudioProfileRow>;
 };
 type EdgeContext = {
   authMode: string;
@@ -438,6 +445,36 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
   if (!isUuid(access.owner_id) || !isUuid(access.event_id) || !isUuid(access.token_id) ||
       !access.event || typeof access.event !== 'object') {
     return jsonResponse({ error: 'This gallery link is unavailable.' }, 404);
+  }
+
+  // The studio watermark is configured once in its private profile, then exposed
+  // only as a token-authorized media-proxy descriptor to this gallery.
+  const { data: studioProfile, error: studioProfileError } = await admin.from('studio_profiles')
+    .select('brand_settings')
+    .eq('owner_id', access.owner_id)
+    .maybeSingle();
+  if (studioProfileError) {
+    console.error('studio watermark profile lookup failed:', studioProfileError.code ?? 'unknown');
+    return jsonResponse({ error: 'The studio gallery branding could not be loaded.' }, 503);
+  }
+  const brandSettings = studioProfile?.brand_settings;
+  const rawStudioWatermark = brandSettings && typeof brandSettings === 'object' && !Array.isArray(brandSettings)
+    ? (brandSettings as Record<string, unknown>).watermark
+    : null;
+  if (rawStudioWatermark && typeof rawStudioWatermark === 'object' && !Array.isArray(rawStudioWatermark)) {
+    const studioWatermark = rawStudioWatermark as Record<string, unknown>;
+    const logoPath = studioWatermark.logoStoragePath;
+    if (typeof logoPath === 'string' &&
+        logoPath.startsWith(access.owner_id + '/watermark/') &&
+        !logoPath.split('/').some((part) => part === '..')) {
+      access.event.watermark = {
+        ...studioWatermark,
+        logoDriveFileId: 'studio-storage',
+      };
+    } else if (typeof studioWatermark.logoDriveFileId === 'string' && studioWatermark.logoDriveFileId) {
+      // Backward-compatible display for watermark logos stored in Drive before this release.
+      access.event.watermark = studioWatermark;
+    }
   }
 
   let folders: Array<{ id: string; name: string; color: string; sort_order: number }> = [];
