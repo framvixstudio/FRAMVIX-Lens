@@ -364,10 +364,10 @@ function CloudClientGallery({
             <div className="client-cover-kicker"><span /> FRAMVIX STUDIO <i /> PRIVATE CLIENT COLLECTION</div>
             <h1>{coverTitle}</h1>
             {design.welcomeMessage && <p>{welcome}</p>}
-            {(design.showDate || design.showVenue) && (
+            {(gallery.event.event_date || gallery.event.venue) && (
               <div className="client-cover-meta">
-                {design.showDate && gallery.event.event_date && <span><CalendarDays size={14} /> {formatDate(gallery.event.event_date)}</span>}
-                {design.showVenue && gallery.event.venue && <span>{gallery.event.venue}</span>}
+                {gallery.event.event_date && <span><CalendarDays size={14} /> {formatDate(gallery.event.event_date)}</span>}
+                {gallery.event.venue && <span>{gallery.event.venue}</span>}
               </div>
             )}
             <a className="client-cover-cta" href="#client-collection">VIEW YOUR COLLECTION <ArrowRight size={14} /></a>
@@ -613,7 +613,7 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
 
   if (supabase && secureTokenFormat && cloudState === 'password') {
     return (
-      <div className="client-gallery-shell client-link-unavailable">
+      <div className="client-gallery-shell client-portal-dark client-link-unavailable">
         <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
         <form className="client-unavailable-card gallery-password-gate" onSubmit={(submit) => { submit.preventDefault(); setPasswordError(''); setCloudRefresh((value) => value + 1); }}>
           <span><LockKeyhole size={25} /></span>
@@ -629,12 +629,12 @@ export default function ClientGalleryPage({ events, media, onFavorite, onSelect,
   }
 
   if (supabase && secureTokenFormat && cloudState === 'loading') {
-    return <div className="client-gallery-shell client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">SECURE GALLERY</div><h1>Opening your private gallery…</h1><p>Verifying your access and connecting to the studio's Google Drive gallery.</p></div></div>;
+    return <div className="client-gallery-shell client-portal-dark client-link-unavailable"><header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header><div className="client-unavailable-card"><span><ShieldCheck size={25} /></span><div className="eyebrow">SECURE GALLERY</div><h1>Opening your private gallery…</h1><p>Verifying your access and connecting to the studio's Google Drive gallery.</p></div></div>;
   }
 
   if (!event || (supabase && secureTokenFormat && cloudState === 'unavailable')) {
     return (
-      <div className="client-gallery-shell client-link-unavailable">
+      <div className="client-gallery-shell client-portal-dark client-link-unavailable">
         <header className="client-gallery-header"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /></header>
         <div className="client-unavailable-card"><span><LockKeyhole size={25} /></span><div className="eyebrow">PRIVATE GALLERY</div><h1>This gallery is unavailable.</h1><p>The event may not be published, the link may have been paused or regenerated, or this local preview is being opened in another browser.</p><small>FRAMVIX STUDIO · PRIVATE EVENT DELIVERY</small></div>
       </div>
