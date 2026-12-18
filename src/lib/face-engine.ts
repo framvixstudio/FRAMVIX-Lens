@@ -81,7 +81,7 @@ export async function extractFaceDescriptors(blob: Blob): Promise<FaceScanResult
   const { image, url } = await decodeImage(blob);
   try {
     let detections = await faceapi
-      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.28, maxResults: 100, inputSize: 512 }))
+      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.28, maxResults: 100 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
 
