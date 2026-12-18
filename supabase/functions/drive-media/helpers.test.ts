@@ -9,7 +9,7 @@ Deno.test('Drive media variant parser recognises the studio original variant', (
   }
 });
 
-Deno.test('full-resolution originals are restricted to authenticated studio requests', () => {
+Deno.test('direct original variant requests are restricted to authenticated studio requests', () => {
   if (!canServeDriveOriginal('original', true)) {
     throw new Error('A signed-in studio request should be allowed to view the original.');
   }
