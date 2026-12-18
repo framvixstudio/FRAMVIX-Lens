@@ -57,9 +57,11 @@ export default function DriveMediaImage({
 
     const load = async () => {
       const fallbackIds = fallbackMediaAssetIdsKey ? fallbackMediaAssetIdsKey.split('|') : [];
-      const candidates = [mediaAssetId, ...fallbackIds].filter((value, index, all): value is string =>
-        Boolean(value) && all.indexOf(value) === index
-      );
+      const candidates: Array<string | undefined> = mediaAssetId
+        ? [mediaAssetId, ...fallbackIds].filter((value, index, all): value is string =>
+            Boolean(value) && all.indexOf(value) === index
+          )
+        : variant === 'watermark' ? [undefined] : [];
       let lastError: unknown = null;
       for (const candidate of candidates) {
         try {
@@ -68,6 +70,7 @@ export default function DriveMediaImage({
             noticeVersion,
             passwordSession,
             ...(mimeType ? { expectedMimeType: mimeType } : {}),
+            timeoutMs: variant === 'thumbnail' ? 20_000 : variant === 'watermark' ? 15_000 : variant === 'preview' ? 45_000 : undefined,
             ...(studioOwnerId && eventId ? { studio: { ownerId: studioOwnerId, eventId } } : {}),
           });
           if (!active) return;
@@ -75,7 +78,9 @@ export default function DriveMediaImage({
           setUrl(objectUrl);
           return;
         } catch (error) {
-          lastError = error;
+          lastError = error instanceof DOMException && error.name === 'TimeoutError'
+            ? new Error('Photo preview timed out. Check your connection and refresh the gallery.')
+            : error;
         }
       }
       if (active) {

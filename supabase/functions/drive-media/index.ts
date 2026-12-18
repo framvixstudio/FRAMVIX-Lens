@@ -451,6 +451,17 @@ async function mediaHandler(req: Request, ctx: Context) {
     const contentLength = upstream.headers.get('Content-Length');
     if (contentLength) headers.set('Content-Length', contentLength);
     if (isVideo && upstream.headers.has('Accept-Ranges')) headers.set('Accept-Ranges', upstream.headers.get('Accept-Ranges')!);
+
+    // Drive thumbnail/preview bodies are small. Buffer them before returning from the
+    // Edge Function instead of handing Deno an upstream stream that may already be
+    // closed by the Google fetch lifecycle (seen as BadResource in respondWith).
+    // Keep original/download responses streamed to avoid buffering large wedding files.
+    if (['thumbnail', 'preview', 'watermark'].includes(upstreamVariant)) {
+      const previewBytes = await upstream.arrayBuffer();
+      headers.set('Content-Length', String(previewBytes.byteLength));
+      return new Response(previewBytes, { status: 200, headers });
+    }
+
     return new Response(upstream.body, { status: 200, headers });
   } catch (error) {
     console.error('Drive media proxy failed:', error);
