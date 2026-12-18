@@ -5,7 +5,7 @@ const MODEL_URLS = [
   'https://unpkg.com/@vladmandic/face-api@1.7.15/model/',
 ] as const;
 let modelLoadPromise: Promise<void> | null = null;
-const loadedModels = { detector: false, landmarks: false, recognition: false };
+const loadedModels = { detector: false, landmarks: false, recognition: false, tinyDetector: false };
 
 export interface FaceScanResult {
   descriptors: number[][];
@@ -39,6 +39,11 @@ export async function loadFaceModels(onProgress?: (message: string) => void) {
             onProgress?.('Loading face recognition model…');
             await faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl);
             loadedModels.recognition = true;
+          }
+          if (!loadedModels.tinyDetector) {
+            onProgress?.('Loading lightweight selfie detection fallback…');
+            await faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl);
+            loadedModels.tinyDetector = true;
           }
           return;
         } catch (error) {
@@ -75,10 +80,19 @@ export async function extractFaceDescriptors(blob: Blob): Promise<FaceScanResult
   if (!blob.type.startsWith('image/')) return { descriptors: [], faceCount: 0 };
   const { image, url } = await decodeImage(blob);
   try {
-    const detections = await faceapi
-      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35, maxResults: 100 }))
+    let detections = await faceapi
+      .detectAllFaces(image, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.28, maxResults: 100, inputSize: 512 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
+
+    // Front-camera selfies can be softer, smaller or more compressed than event photos.
+    // Retry with TinyFaceDetector before concluding there is no face in the capture.
+    if (detections.length === 0) {
+      detections = await faceapi
+        .detectAllFaces(image, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.2 }))
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+    }
     return {
       descriptors: detections.map((detection) => Array.from(detection.descriptor)),
       faceCount: detections.length,
