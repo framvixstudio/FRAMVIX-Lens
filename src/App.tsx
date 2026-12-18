@@ -987,6 +987,8 @@ function Workspace() {
         <PhotoViewer
           asset={snapshot.media.find((item) => item.id === selectedPhoto.id) ?? selectedPhoto}
           assets={snapshot.media.filter((item) => item.eventId === selectedPhoto.eventId).sort((left, right) => left.createdAt.localeCompare(right.createdAt))}
+          studioOwnerId={authUserId}
+          watermarkSettings={studioWatermark}
           onNavigate={setSelectedPhoto}
           onClose={() => setSelectedPhoto(null)}
           onFavorite={handleFavorite}
@@ -1446,7 +1448,7 @@ function MediaThumb({ asset, onClick, onFavorite, compact = false }: { asset: Me
   );
 }
 
-function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
+function PhotoViewer({ asset, assets, studioOwnerId, watermarkSettings, onNavigate, onClose, onFavorite, onDelete, onDownload }: { asset: MediaAsset; assets: MediaAsset[]; studioOwnerId?: string; watermarkSettings: WatermarkSettings; onNavigate: (asset: MediaAsset) => void; onClose: () => void; onFavorite: (asset: MediaAsset) => void; onDelete: (asset: MediaAsset) => void; onDownload: (asset: MediaAsset) => Promise<void> }) {
   const [url, setUrl] = useState('');
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
@@ -1534,6 +1536,22 @@ function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete,
             : url && (isVideo
               ? <video className="viewer-original-image" src={url} controls autoPlay onLoadedMetadata={(event) => handleMediaLoad(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} />
               : <img className="viewer-original-image" src={url} alt={asset.name} onLoad={(event) => handleMediaLoad(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />)}
+          {!isVideo && watermarkSettings.enabled && (watermarkSettings.logoStoragePath || watermarkSettings.logoDriveFileId) && (asset.driveOwnerId || studioOwnerId) && (
+            <div
+              className="studio-viewer-watermark"
+              style={{
+                width: Math.max(5, Math.min(35, watermarkSettings.sizePercent)) + '%',
+                opacity: Math.max(8, Math.min(100, watermarkSettings.opacity)) / 100,
+                left: watermarkSettings.position.includes('left') ? '4%' : watermarkSettings.position === 'center' ? '50%' : undefined,
+                right: watermarkSettings.position.includes('right') ? '4%' : undefined,
+                top: watermarkSettings.position.includes('top') ? '4%' : watermarkSettings.position === 'center' ? '50%' : undefined,
+                bottom: watermarkSettings.position.includes('bottom') ? '4%' : undefined,
+                transform: watermarkSettings.position === 'center' ? 'translate(-50%, -50%)' : undefined,
+              }}
+            >
+              <DriveMediaImage token="" studioOwnerId={asset.driveOwnerId ?? studioOwnerId} eventId={asset.eventId} variant="watermark" alt="FRAMVIX Studio watermark" loading="eager" />
+            </div>
+          )}
           {isVideo && asset.driveFileId && <p className="viewer-private">Video original is safely stored in Google Drive. Open Drive to play or hand it over.</p>}
         </div>
         {canNavigate && <button className="viewer-nav viewer-nav-next" onClick={() => navigate(1)} disabled={assetIndex === assets.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
