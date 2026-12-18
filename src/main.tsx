@@ -1,11 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const root = document.getElementById('root');
+const rootElement = document.getElementById('root');
 
-if (!root) {
+if (!rootElement) {
   throw new Error('FRAMVIX Lens root element was not found.');
 }
+
+const root = createRoot(rootElement);
 
 async function mountApplication() {
   const guestRoute = /^\/(?:guest|gallery)\//.test(window.location.pathname);
@@ -33,5 +35,5 @@ async function mountApplication() {
 
 void mountApplication().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : 'The application could not be opened.';
-  root.innerHTML = '<main style="min-height:100vh;display:grid;place-items:center;padding:24px;font:16px system-ui;color:#342a20;background:#f4eade"><p>' + message.replace(/[<>&]/g, '') + '</p></main>';
+  rootElement.innerHTML = '<main style="min-height:100vh;display:grid;place-items:center;padding:24px;font:16px system-ui;color:#342a20;background:#f4eade"><p>' + message.replace(/[<>&]/g, '') + '</p></main>';
 });
