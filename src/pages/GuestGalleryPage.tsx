@@ -289,11 +289,11 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
   const viewerPhotos = allPhotosMode ? visiblePhotos : matches;
   const activePhotoIndex = activePhoto ? viewerPhotos.findIndex((asset) => asset.id === activePhoto.id) : -1;
-  const navigateViewerPhoto = (direction: -1 | 1) => {
+  const navigateViewerPhoto = useCallback((direction: -1 | 1) => {
     if (activePhotoIndex < 0) return;
     const nextIndex = Math.min(viewerPhotos.length - 1, Math.max(0, activePhotoIndex + direction));
     if (nextIndex !== activePhotoIndex) setActivePhoto(viewerPhotos[nextIndex]);
-  };
+  }, [activePhotoIndex, viewerPhotos]);
   useEffect(() => {
     if (!activePhoto) return;
     const handleViewerKeys = (keyboard: KeyboardEvent) => {
@@ -303,7 +303,7 @@ export default function GuestGalleryPage(props: Props) {
     };
     window.addEventListener('keydown', handleViewerKeys);
     return () => window.removeEventListener('keydown', handleViewerKeys);
-  }, [activePhoto?.id, viewerPhotos]);
+  }, [activePhoto?.id, navigateViewerPhoto]);
   const coverFallbackMediaAssetIds = useMemo(() => allPhotos.filter((asset) => asset.id !== event?.cover_media_id).slice(0, 6).map((asset) => asset.id), [allPhotos, event?.cover_media_id]);
   const requiredFields = useMemo(() => ({
     name: Boolean(event?.guest_registration_required && event?.guest_require_name !== false),
