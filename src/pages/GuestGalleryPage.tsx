@@ -317,6 +317,18 @@ export default function GuestGalleryPage(props: Props) {
   const [helpExpanded, setHelpExpanded] = useState(false);
   const [downloadHistory, setDownloadHistory] = useState<GuestDownloadRecord[]>([]);
   const downloadHistoryKey = 'framvix-lens:guest-downloads:' + token;
+  const guestProfileKey = 'framvix-lens:guest-profile:' + token;
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(guestProfileKey) ?? '{}') as Record<string, unknown>;
+      if (typeof saved.name === 'string') setGuestName(saved.name);
+      if (typeof saved.mobile === 'string') setGuestMobile(saved.mobile);
+      if (typeof saved.email === 'string') setGuestEmail(saved.email);
+    } catch {
+      // Keep the guest form empty if this browser has no saved profile details.
+    }
+  }, [guestProfileKey]);
 
   useEffect(() => {
     try {
@@ -492,6 +504,7 @@ export default function GuestGalleryPage(props: Props) {
         throw new Error(resolvedGuest?.error || resolveGuestError?.message || 'Your guest registration succeeded, but the gallery could not be opened. Reopen this link and try again.');
       }
       sessionStorage.setItem('framvix-lens:individual-token:' + token, data.token);
+      sessionStorage.setItem(guestProfileKey, JSON.stringify({ name: guestName.trim(), mobile: guestMobile.trim(), email: guestEmail.trim() }));
       setIndividualToken(data.token);
       const registeredResponse: GuestResponse = {
         ...(resolvedGuest as GuestResponse),
