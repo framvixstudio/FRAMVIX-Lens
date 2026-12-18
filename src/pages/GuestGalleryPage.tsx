@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert,
-  Download, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck,
+  Download, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck, CircleHelp,
   Smartphone, Sparkles, UserRound, X, XCircle, ZoomIn,
 } from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
@@ -82,6 +82,7 @@ type GuestMatch = GuestMedia & {
   screenshot_watermark: boolean;
   favorited?: boolean;
 };
+type GuestDownloadRecord = { name: string; downloadedAt: string };
 
 function getSessionId(eventToken: string) {
   const key = 'framvix-lens:guest-session:' + eventToken;
@@ -311,6 +312,21 @@ export default function GuestGalleryPage(props: Props) {
   const [activePhoto, setActivePhoto] = useState<GuestMatch | null>(null);
   const [downloadingId, setDownloadingId] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [helpExpanded, setHelpExpanded] = useState(false);
+  const [downloadHistory, setDownloadHistory] = useState<GuestDownloadRecord[]>([]);
+  const downloadHistoryKey = 'framvix-lens:guest-downloads:' + token;
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(downloadHistoryKey) ?? '[]') as unknown;
+      setDownloadHistory(Array.isArray(saved) ? saved.filter((item): item is GuestDownloadRecord =>
+        Boolean(item && typeof item === 'object' && typeof (item as GuestDownloadRecord).name === 'string' && typeof (item as GuestDownloadRecord).downloadedAt === 'string')
+      ).slice(0, 30) : []);
+    } catch {
+      setDownloadHistory([]);
+    }
+  }, [downloadHistoryKey]);
 
   const event = guestAccess?.event ?? eventTokenResponse?.event;
   const permissions = guestAccess?.permissions ?? {};
@@ -637,6 +653,9 @@ export default function GuestGalleryPage(props: Props) {
       const prepared = await createDeliveryBlob(source, logo, watermark);
       const baseName = asset.name.replace(/\.[^.]+$/, '') || 'framvix-photo';
       triggerBlobDownload(prepared.blob, baseName + (watermark.enabled ? '-watermarked.' : '.') + prepared.extension);
+      const nextHistory = [{ name: asset.name, downloadedAt: new Date().toISOString() }, ...downloadHistory].slice(0, 30);
+      setDownloadHistory(nextHistory);
+      try { localStorage.setItem(downloadHistoryKey, JSON.stringify(nextHistory)); } catch { /* Device storage may be full; download itself has already succeeded. */ }
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : 'Could not prepare this download.');
     } finally {
@@ -732,7 +751,7 @@ export default function GuestGalleryPage(props: Props) {
     <div className="guest-portal-shell guest-dashboard-shell">
       <header className="guest-dashboard-header" id="guest-dashboard-top">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-        <button type="button" className="guest-profile-button" title="Guest profile"><span>{displayName.slice(0,1).toUpperCase()}</span><small>Profile</small></button>
+        <button type="button" className="guest-profile-button" title="Guest profile" aria-label="Open guest profile" onClick={() => setProfileOpen(true)}><span>{displayName.slice(0,1).toUpperCase()}</span><small>Profile</small></button>
       </header>
       <main className="guest-dashboard-main">
         <section className="guest-dashboard-hero">
@@ -807,8 +826,62 @@ export default function GuestGalleryPage(props: Props) {
           {allPhotosMode || permissions.access_mode === 'selected-folders' ? <Images size={18} /> : <Camera size={18} />}
           <span>{allPhotosMode || permissions.access_mode === 'selected-folders' ? 'Collection' : 'Find my photos'}</span>
         </a>
+        <button type="button" className="is-profile" onClick={() => setProfileOpen(true)} aria-label="Open profile"><UserRound size={18} /><span>Profile</span></button>
       </nav>
       <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. KEPT CLOSE.</span><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
+
+      {profileOpen && (
+        <div className="guest-profile-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) setProfileOpen(false); }}>
+          <section className="guest-profile-sheet" role="dialog" aria-modal="true" aria-labelledby="guest-profile-title">
+            <header className="guest-profile-sheet-head">
+              <button type="button" onClick={() => setProfileOpen(false)} aria-label="Back to gallery"><ArrowLeft size={20} /></button>
+              <h2 id="guest-profile-title">Your profile</h2>
+              <button type="button" onClick={() => setProfileOpen(false)} aria-label="Close profile"><X size={19} /></button>
+            </header>
+            <div className="guest-profile-identity">
+              <span className="guest-profile-avatar">{displayName.slice(0, 1).toUpperCase()}</span>
+              <div><strong>{displayName}</strong><small>{event?.title || 'Private event gallery'}</small></div>
+              <span className="guest-profile-secure"><ShieldCheck size={14} /> Guest</span>
+            </div>
+            <section className="guest-profile-card">
+              <div className="eyebrow">YOUR DETAILS</div>
+              <div className="guest-profile-detail"><UserRound size={16} /><span>Name</span><strong>{displayName}</strong></div>
+              <div className="guest-profile-detail"><Smartphone size={16} /><span>Mobile</span><strong>{guestMobile.trim() || 'Not added'}</strong></div>
+              <div className="guest-profile-detail"><Mail size={16} /><span>Email</span><strong>{guestEmail.trim() || 'Not added'}</strong></div>
+              <div className="guest-profile-detail"><CalendarDays size={16} /><span>Event</span><strong>{event?.title || 'Private collection'}</strong></div>
+            </section>
+            <section className="guest-profile-card">
+              <div className="guest-profile-section-title"><div><div className="eyebrow">ON THIS DEVICE</div><h3>Downloaded photos</h3></div><span>{downloadHistory.length}</span></div>
+              {downloadHistory.length ? (
+                <div className="guest-download-history">
+                  {downloadHistory.slice(0, 8).map((item, index) => (
+                    <div className="guest-download-history-row" key={item.name + item.downloadedAt + index}>
+                      <span><Download size={15} /></span>
+                      <div><strong>{item.name}</strong><small>{new Date(item.downloadedAt).toLocaleString()}</small></div>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="guest-profile-muted">Photos you successfully download on this device will appear here. Your files remain in your phone's Downloads folder.</p>}
+            </section>
+            <section className="guest-profile-card guest-profile-help">
+              <button type="button" onClick={() => setHelpExpanded((value) => !value)} aria-expanded={helpExpanded}>
+                <span><CircleHelp size={18} /> Help & Questions</span><span>{helpExpanded ? '−' : '+'}</span>
+              </button>
+              {helpExpanded && (
+                <div className="guest-profile-faq">
+                  <strong>Why can I not see every photo?</strong>
+                  <p>Guest Discovery only shows possible matches for your event. Full gallery access is available only when the studio has explicitly shared it with your link.</p>
+                  <strong>Is my selfie uploaded?</strong>
+                  <p>No. Face analysis runs in this browser. A one-time descriptor is sent for matching within this event; the selfie file is not uploaded or saved by FRAMVIX Lens.</p>
+                  <strong>Why is download unavailable?</strong>
+                  <p>The studio controls download access for each event. Contact the studio if you need an original file.</p>
+                </div>
+              )}
+            </section>
+            <div className="guest-profile-sheet-foot">CLICKS BY · FRAMVIX STUDIO</div>
+          </section>
+        </div>
+      )}
 
       {activePhoto && (
         <div className="guest-photo-viewer-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) closeViewer(); }}>
