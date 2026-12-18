@@ -1398,11 +1398,11 @@ function PhotoViewer({ asset, assets, onNavigate, onClose, onFavorite, onDelete,
   const [downloadError, setDownloadError] = useState('');
   const assetIndex = Math.max(0, assets.findIndex((item) => item.id === asset.id));
   const canNavigate = assets.length > 1;
-  const navigate = (direction: -1 | 1) => {
+  const navigate = useCallback((direction: -1 | 1) => {
     if (!canNavigate) return;
     const nextIndex = Math.min(assets.length - 1, Math.max(0, assetIndex + direction));
     if (nextIndex !== assetIndex) onNavigate(assets[nextIndex]);
-  };
+  }, [canNavigate, assets, assetIndex, onNavigate]);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
