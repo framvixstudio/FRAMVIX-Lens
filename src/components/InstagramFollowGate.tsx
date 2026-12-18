@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ExternalLink, Instagram, ShieldCheck } from 'lucide-react';
+
+const BRAND_LOGO = 'https://raw.githubusercontent.com/framvixstudio/Framvix/main/public/brand/framvix-logo-horizontal.png';
 import './InstagramFollowGate.css';
 
 type Props = {
@@ -25,7 +27,7 @@ export default function InstagramFollowGate({ profileUrl, eventName, onContinue 
   return (
     <main className="instagram-follow-page">
       <section className="instagram-follow-card">
-        <div className="instagram-follow-brand"><span>FRAMVIX</span><small>STUDIO</small></div>
+        <div className="instagram-follow-brand"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>PRIVATE GALLERY ACCESS</span></div>
         <div className="instagram-follow-gradient">FRAMVIX Studio<br /><span>Follow our Instagram page to continue</span></div>
         <div className="instagram-follow-content">
           <Instagram size={68} strokeWidth={1.8} />
