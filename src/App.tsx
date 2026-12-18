@@ -1464,7 +1464,7 @@ function PhotoViewer({ asset, onClose, onFavorite, onDelete, onDownload }: { ass
         <div className="viewer-bottom">
           <span className="viewer-private"><ShieldCheck size={14} /> {asset.driveFileId ? 'Private Google Drive source' : 'Local recovery file'}</span>
           <div className="viewer-actions">
-            <button className="btn-outline" onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button>
+            <button className={'btn-outline' + (asset.favorite ? ' is-active' : '')} onClick={() => onFavorite(asset)}><Heart size={14} fill={asset.favorite ? 'currentColor' : 'none'} />{asset.favorite ? 'Favourited' : 'Favourite'}</button>
             <button className="btn-outline" onClick={() => void handleDownloadClick()} disabled={downloading}><Download size={14} /> {downloading ? 'Preparing…' : 'Download'}</button>
             <button className="btn-outline btn-danger-outline" onClick={() => onDelete(asset)}><Trash2 size={14} /> Delete</button>
           </div>
