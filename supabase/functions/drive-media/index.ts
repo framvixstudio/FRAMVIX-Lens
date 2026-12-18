@@ -1,5 +1,5 @@
 import { withSupabase } from '@supabase/server';
-import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, parseDriveMediaVariant } from './helpers.ts';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant } from './helpers.ts';
 
 type Context = {
   authMode: string;
