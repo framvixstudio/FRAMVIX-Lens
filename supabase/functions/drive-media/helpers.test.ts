@@ -1,4 +1,4 @@
-import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, parseDriveMediaVariant } from './helpers.ts';
+import { canServeDriveOriginal, canFallbackToOriginalForGalleryCover, canAccessGalleryMediaType, parseDriveMediaVariant } from './helpers.ts';
 
 Deno.test('Drive media variant parser recognises the studio original variant', () => {
   if (parseDriveMediaVariant('original') !== 'original') {
@@ -40,4 +40,20 @@ Deno.test('only the configured event cover may fall back to a Drive original for
     canFallbackToOriginalForGalleryCover('download', 'client', coverId, coverId, false),
   ];
   if (denied.some(Boolean)) throw new Error('A non-cover or selfie-only photo was allowed to fall back to original.');
+});
+
+
+Deno.test('root guest tokens can access only the selected landing cover', () => {
+  if (!canAccessGalleryMediaType('guest', true)) {
+    throw new Error('The selected event cover should be allowed for the guest landing page.');
+  }
+  if (canAccessGalleryMediaType('guest', false)) {
+    throw new Error('A guest discovery token must not browse arbitrary photos before registration.');
+  }
+  if (!canAccessGalleryMediaType('client', false) || !canAccessGalleryMediaType('individual', false)) {
+    throw new Error('Registered/client gallery access should remain available.');
+  }
+  if (canAccessGalleryMediaType('unknown', true)) {
+    throw new Error('Unknown access types must remain denied.');
+  }
 });
