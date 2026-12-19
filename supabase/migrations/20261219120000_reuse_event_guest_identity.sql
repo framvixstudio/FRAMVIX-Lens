@@ -15,7 +15,7 @@ as $function$
   select case
     when value ~ '^0091[0-9]{10}$' then pg_catalog.substr(value, 5)
     when value ~ '^91[0-9]{10}$' then pg_catalog.substr(value, 3)
-    when value ~ '^0[0-9]{10}$' then pg_catalog.substring(value from 2)
+    when value ~ '^0[0-9]{10}$' then pg_catalog.substr(value, 2)
     else nullif(value, '')
   end
   from digits;
