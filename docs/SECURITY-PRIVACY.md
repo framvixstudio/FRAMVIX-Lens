@@ -34,10 +34,10 @@ These controls do not replace legal/privacy review. Before broad public use, fin
 
 ## Watermark and public-media delivery
 
-- Public client/guest preview requests are always served from a bounded Google Drive thumbnail rendition. The Studio's "Original" download setting does not allow a public preview request to resolve to the full Drive original.
-- A public download with watermarking enabled is also sourced from a bounded Drive preview rendition; the browser then creates a watermarked copy. If the Drive preview is unavailable, the request fails closed rather than falling back to an unwatermarked original.
+- Public client/guest preview requests are always served from a Google Drive thumbnail rendition capped at 2400 px on its longest edge. The Studio's "Original" download setting does not allow a public preview request to resolve to the full Drive original.
+- A public download with watermarking enabled is also sourced from a Drive preview rendition capped at 2400 px on its longest edge; the browser then creates a watermarked copy. If the Drive preview is unavailable, the request fails closed rather than falling back to an unwatermarked original.
 - An unwatermarked full-resolution public download is available only when the server-side gallery permission explicitly allows it.
-- Watermarking and screenshot overlays are deterrents, not DRM. A recipient can still capture their screen, and a preview rendition can still be saved at its delivered resolution.
+- Watermarking and screenshot overlays are deterrents, not DRM. A recipient can still capture their screen, and a preview rendition can still be saved at its delivered resolution (up to the 2400 px cap).
 
 ## Operational safeguards
 

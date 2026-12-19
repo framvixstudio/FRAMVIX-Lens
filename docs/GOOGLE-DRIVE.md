@@ -144,7 +144,7 @@ The older `gallery-access` endpoint is retained for compatibility. The current L
 5. Google returns to the `drive-connect` callback. The server stores the refresh token encrypted in Vault.
 6. Connect an event source folder (optional) for imports and choose an event destination folder for new original photos/videos. Studio watermark logos are uploaded separately to private Studio Storage; no Drive folder or OAuth popup is required for watermark setup.
 
-The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Public client/guest previews always use a bounded Google Drive thumbnail rendition, even when the Studio selects Original download quality. Google Drive thumbnail links can expire; public previews and watermark-enabled downloads fail closed when a safe rendition is unavailable instead of falling back to the unwatermarked original.
+The server uses the stored refresh token to fetch gallery media. The original Drive links are not sent to clients or guests; they receive media through the authenticated Drive proxy. Public client/guest previews always use a Google Drive thumbnail rendition capped at 2400 px on its longest edge, even when the Studio selects Original download quality. Google Drive thumbnail links can expire; public previews and watermark-enabled downloads fail closed when a safe rendition is unavailable instead of falling back to the unwatermarked original.
 
 ## 7. Import existing media and upload new originals
 
@@ -173,7 +173,7 @@ Supported file types: JPG/JPEG, PNG, WebP, AVIF, MP4, MOV and WebM. The existing
 5. Save the studio-wide settings. The logo can be previewed in the studio and in authorized public galleries.
 6. Generated photo downloads receive a watermarked copy when enabled; original Drive files and video files are never modified. Applying a raster watermark requires re-encoding the delivered image, while PNG/WebP transparency is preserved where the browser supports the source format.
 
-The watermark upload does not need a Google Drive destination or Google popup. Client/Guest watermark images are fetched through the token-authorized private `drive-media` proxy. When watermarking is enabled, public download source bytes come from a bounded Drive preview rendition; the proxy fails closed if that rendition is unavailable. Public previews are also bounded and cannot be upgraded to Drive originals by selecting Original download quality.
+The watermark upload does not need a Google Drive destination or Google popup. Client/Guest watermark images are fetched through the token-authorized private `drive-media` proxy. When watermarking is enabled, public download source bytes come from a Drive preview rendition capped at 2400 px on its longest edge; the proxy fails closed if that rendition is unavailable. Public previews are also capped at 2400 px and cannot be upgraded to Drive originals by selecting Original download quality.
 
 ## 9. Storage boundaries and recovery
 

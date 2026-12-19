@@ -87,11 +87,11 @@ Deno.test('all public gallery previews use a configured bounded max dimension', 
   if (getCompressedPreviewMaxDimension('preview', 'original', 2400) !== 2400) {
     throw new Error('Original delivery setting must not bypass the bounded public preview.');
   }
-  if (getCompressedPreviewMaxDimension('preview', 'compressed', 3600) !== 3600) {
-    throw new Error('The configured compressed preview dimension was not preserved.');
+  if (getCompressedPreviewMaxDimension('preview', 'compressed', 3600) !== 2400) {
+    throw new Error('The public preview must remain capped at 2400 px even when the Studio download setting is larger.');
   }
-  if (getCompressedPreviewMaxDimension('preview', 'original', 99999) !== 6000) {
-    throw new Error('Public preview dimensions must be clamped to the maximum.');
+  if (getCompressedPreviewMaxDimension('preview', 'original', 99999) !== 2400) {
+    throw new Error('Public preview dimensions must be clamped to the 2400 px security cap.');
   }
   if (getCompressedPreviewMaxDimension('preview', 'original', 20) !== 1200) {
     throw new Error('Public preview dimensions must be clamped to the minimum.');
