@@ -13,22 +13,17 @@ export function canServeDriveOriginal(variant: DriveMediaVariant, studioRequest:
 }
 
 
-/** A selected event cover may use the Drive original as a last-resort hero image.
- * This does not grant original-file fallback for other guest/client gallery photos.
+/** Public gallery thumbnails never fall back to the unmodified Drive original,
+ * including the event cover. If Google has no safe thumbnail rendition, fail closed.
  */
 export function canFallbackToOriginalForGalleryCover(
-  variant: string,
-  accessType: string | undefined,
-  mediaAssetId: unknown,
-  coverMediaId: unknown,
-  allPhotosAllowed: boolean,
+  _variant: string,
+  _accessType: string | undefined,
+  _mediaAssetId: unknown,
+  _coverMediaId: unknown,
+  _allPhotosAllowed: boolean,
 ): boolean {
-  if (variant !== 'thumbnail' || typeof mediaAssetId !== 'string' ||
-      typeof coverMediaId !== 'string' || !mediaAssetId || mediaAssetId !== coverMediaId) {
-    return false;
-  }
-  return accessType === 'client' || accessType === 'guest' ||
-    (accessType === 'individual' && allPhotosAllowed);
+  return false;
 }
 
 
