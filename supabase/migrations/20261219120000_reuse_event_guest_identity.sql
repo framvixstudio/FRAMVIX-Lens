@@ -13,8 +13,8 @@ as $function$
     select pg_catalog.regexp_replace(coalesce(p_mobile, ''), '[^0-9]', '', 'g') as value
   )
   select case
-    when value ~ '^0091[0-9]{10}$' then pg_catalog.substring(value from 5)
-    when value ~ '^91[0-9]{10}$' then pg_catalog.substring(value from 3)
+    when value ~ '^0091[0-9]{10}$' then pg_catalog.substr(value, 5)
+    when value ~ '^91[0-9]{10}$' then pg_catalog.substr(value, 3)
     when value ~ '^0[0-9]{10}$' then pg_catalog.substring(value from 2)
     else nullif(value, '')
   end
