@@ -102,6 +102,12 @@ type Props = {
   onFavorite: (asset: MediaAsset) => void;
   onDeleteMedia: (asset: MediaAsset) => void;
   onExport: (event: LensEvent) => void;
+  onUpdateSelection: (eventId: string, mediaAssetId: string, selected: boolean) => Promise<void>;
+  onExportSelected: (
+    event: LensEvent,
+    selectedMedia: MediaAsset[],
+    onProgress: (completed: number, total: number, filename: string) => void,
+  ) => Promise<void>;
   onDeleteEvent: (event: LensEvent) => void;
   onOpenCatEye: (eventId: string) => void;
 };
@@ -406,6 +412,8 @@ export default function EventStudioWorkspace({
   onFavorite,
   onDeleteMedia,
   onExport,
+  onUpdateSelection,
+  onExportSelected,
   onDeleteEvent,
   onOpenCatEye,
 }: Props) {
@@ -437,6 +445,8 @@ export default function EventStudioWorkspace({
   const [watermarkUploadError, setWatermarkUploadError] = useState('');
   const [watermarkLogoPreview, setWatermarkLogoPreview] = useState('');
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
+  const [selectionExporting, setSelectionExporting] = useState(false);
+  const [selectionExportProgress, setSelectionExportProgress] = useState({ completed: 0, total: 0, filename: '' });
 
   useEffect(() => {
     const next = { ...DEFAULT_WATERMARK_SETTINGS, ...studioWatermark };
@@ -644,7 +654,17 @@ export default function EventStudioWorkspace({
               <EventField label="Auto archive after (days)" type="number" min={0} max={3650} value={settings.autoArchiveDays} onChange={(value) => updateSettings({ autoArchiveDays: Math.max(0, Number(value) || 0) }, 'Archive retention updated')} />
             </div>
             <div className="event-toggle-grid">
-              <EventToggle icon={CheckCircle2} title="Lock final selections" description="Prevent further client changes until the studio reopens selections." value={settings.selectionPhase === 'locked'} onChange={(value) => updateSelectionPhase(value ? 'locked' : 'final')} tone="violet" />
+              <EventToggle
+                icon={CheckCircle2}
+                title="Lock final selections"
+                description={settings.selectionPhase === 'shortlist'
+                  ? 'Open the final-selection stage from the Selections tab before locking client picks.'
+                  : 'Prevent further client changes until the studio reopens selections.'}
+                value={settings.selectionPhase === 'locked'}
+                onChange={(value) => updateSelectionPhase(value ? 'locked' : 'final')}
+                tone="violet"
+                disabled={settings.selectionPhase === 'shortlist'}
+              />
               <EventToggle icon={CalendarDays} title="Instagram follow step" description="Ask guests to open the studio Instagram profile before entering this gallery." value={settings.instagramFollowRequired} onChange={(value) => updateSettings({ instagramFollowRequired: value })} tone="blue" />
               <EventField label="Instagram profile URL" type="url" value={settings.instagramProfileUrl ?? "https://www.instagram.com/framvix_studio/"} onChange={(value) => updateSettings({ instagramProfileUrl: value.trim() }, "Instagram profile URL updated")} placeholder="https://www.instagram.com/your-account/" />
               <div className="event-inline-note"><Info size={14} /> Instagram does not provide this gallery with a reliable follow-status check. Guests confirm after opening the profile; the app will not show a fake verification result.</div>
@@ -1227,15 +1247,150 @@ export default function EventStudioWorkspace({
         <EventMetric icon={Users} label="Guest favourites" value={guestFavourites.length} tone="orange" />
         <EventMetric icon={SlidersHorizontal} label="Selection limit" value={settings.maxPhotoSelection || 'Unlimited'} tone="blue" />
       </div>
+
+      <section className="event-config-card event-final-delivery-card">
+        <div className="event-config-heading">
+          <div>
+            <strong>Final album delivery</strong>
+            <small>Shortlist → final selection → lock → download exact original files for album design.</small>
+          </div>
+          <span className={'event-tab-status ' + (settings.selectionPhase === 'locked' ? 'is-ready' : 'is-pending')}>
+            {settings.selectionPhase === 'locked' ? 'LOCKED' : settings.selectionPhase === 'final' ? 'FINAL OPEN' : 'SHORTLIST'}
+          </span>
+        </div>
+        <div className="event-config-body">
+          <div className="event-selection-stage-track" aria-label="Selection workflow progress">
+            <span className={settings.selectionPhase !== 'shortlist' ? 'is-complete' : 'is-current'}><b>01</b> Shortlist</span>
+            <i />
+            <span className={settings.selectionPhase === 'final' ? 'is-current' : settings.selectionPhase === 'locked' ? 'is-complete' : ''}><b>02</b> Final picks</span>
+            <i />
+            <span className={settings.selectionPhase === 'locked' ? 'is-complete is-current' : ''}><b>03</b> Locked</span>
+          </div>
+          <div className="event-selection-export-summary">
+            <div><strong>{finalSelection.length}</strong><span>APPROVED ORIGINALS</span></div>
+            <p>
+              {settings.selectionPhase === 'shortlist'
+                ? 'Review client favourites, then open the final-selection stage.'
+                : settings.selectionPhase === 'final'
+                  ? 'The client can still add or remove final picks. Lock the selection when approval is complete.'
+                  : 'These picks are locked. Download their original Drive files as a ZIP for your album designer.'}
+            </p>
+          </div>
+          <div className="event-selection-export-actions">
+            {settings.selectionPhase === 'shortlist' ? (
+              <button className="btn-primary" onClick={() => updateSelectionPhase('final')}>
+                <CheckCircle2 size={14} /> Open final selection
+              </button>
+            ) : settings.selectionPhase === 'final' ? (
+              <button className="btn-primary" onClick={() => {
+                if (finalSelection.length === 0) {
+                  window.alert('There are no final photos yet. Wait for the client to select photos or promote shortlist picks first.');
+                  return;
+                }
+                if (window.confirm('Lock ' + finalSelection.length + ' final photo(s)? The client will no longer be able to change their picks.')) {
+                  updateSelectionPhase('locked');
+                }
+              }} disabled={finalSelection.length === 0}>
+                <Lock size={14} /> Lock {finalSelection.length} final photo(s)
+              </button>
+            ) : (
+              <button className="btn-outline" onClick={() => {
+                if (window.confirm('Reopen final selection? The client will be able to change their picks again.')) updateSelectionPhase('final');
+              }}>
+                <CheckCircle2 size={14} /> Reopen for changes
+              </button>
+            )}
+            <button
+              className="btn-outline event-selection-original-export"
+              disabled={settings.selectionPhase !== 'locked' || finalSelection.length === 0 || selectionExporting}
+              onClick={async () => {
+                setSelectionExporting(true);
+                setSelectionExportProgress({ completed: 0, total: finalSelection.length, filename: '' });
+                try {
+                  await onExportSelected(event, finalSelection, (completed, total, filename) => {
+                    setSelectionExportProgress({ completed, total, filename });
+                  });
+                } finally {
+                  setSelectionExporting(false);
+                }
+              }}
+            >
+              <Download size={14} />
+              {selectionExporting
+                ? 'Preparing ' + selectionExportProgress.completed + '/' + selectionExportProgress.total
+                : 'Download original ZIP (' + finalSelection.length + ')'}
+            </button>
+          </div>
+          {selectionExporting && (
+            <div className="event-selection-export-progress" role="status">
+              <div><span style={{ width: (selectionExportProgress.total ? selectionExportProgress.completed / selectionExportProgress.total * 100 : 0) + '%' }} /></div>
+              <small>{selectionExportProgress.filename ? 'Fetched original: ' + selectionExportProgress.filename : 'Preparing original files…'}</small>
+            </div>
+          )}
+          <div className="event-inline-note"><ShieldCheck size={14} /> The album ZIP contains original Google Drive files. It does not apply watermarks, resize or recompress photographs; the source files in Drive remain untouched.</div>
+        </div>
+      </section>
+
       <div className="event-selection-header">
-        <div><div className="eyebrow">CLIENT PROOFING</div><strong>Two-stage photo selection</strong><small>Client proofing and guest CatEye favourites sync to this event. Client shortlist and final choices remain separate from guest favourites.</small></div>
-        <EventSelect label="Selection workflow" value={settings.selectionPhase} onChange={(value) => updateSelectionPhase(value as SelectionPhase)} options={[{ value: 'shortlist', label: 'Shortlisting' }, { value: 'final', label: 'Final selection open' }, { value: 'locked', label: 'Locked / submitted' }]} />
+        <div><div className="eyebrow">CLIENT PROOFING</div><strong>Shortlist and approved photographs</strong><small>Client favourites and final picks are read from the secure cloud selection records, not local browser metadata.</small></div>
+        <EventSelect
+          label="Selection workflow"
+          value={settings.selectionPhase}
+          onChange={(value) => {
+            const phase = value as SelectionPhase;
+            if (phase === 'locked' && settings.selectionPhase === 'shortlist') {
+              updateSelectionPhase('final');
+              return;
+            }
+            updateSelectionPhase(phase);
+          }}
+          options={[
+            { value: 'shortlist', label: 'Shortlisting' },
+            { value: 'final', label: 'Final selection open' },
+            { value: 'locked', label: 'Locked / submitted' },
+          ]}
+        />
       </div>
-      <div className="event-mini-tabs"><button className={selectionView === 'shortlist' ? 'is-active' : ''} onClick={() => setSelectionView('shortlist')}>Shortlist ({shortlisted.length})</button><button className={selectionView === 'final' ? 'is-active' : ''} onClick={() => setSelectionView('final')}>Final selection ({finalSelection.length})</button></div>
+      <div className="event-mini-tabs">
+        <button className={selectionView === 'shortlist' ? 'is-active' : ''} onClick={() => setSelectionView('shortlist')}>Shortlist ({shortlisted.length})</button>
+        <button className={selectionView === 'final' ? 'is-active' : ''} onClick={() => setSelectionView('final')}>Final selection ({finalSelection.length})</button>
+      </div>
       {selectionView === 'shortlist' ? (
-        shortlisted.length ? <div className="event-selection-list">{shortlisted.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Shortlisted" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: !asset.clientSelected })} actionLabel={asset.clientSelected ? 'Remove final' : 'Move to final'} />)}</div> : <div className="event-module-empty"><span><Heart size={25} /></span><strong>No client favourites yet.</strong><small>Client favourites will appear here when a client uses the secure gallery link.</small></div>
+        shortlisted.length ? (
+          <div className="event-selection-list">
+            {shortlisted.map((asset) => (
+              <SelectionRow
+                key={asset.id}
+                asset={asset}
+                label="Shortlisted"
+                onOpen={() => onOpenPhoto(asset)}
+                onAction={() => onUpdateSelection(event.id, asset.id, !asset.clientSelected)}
+                actionLabel={asset.clientSelected ? 'Remove final' : 'Move to final'}
+                disabled={settings.selectionPhase !== 'final'}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="event-module-empty"><span><Heart size={25} /></span><strong>No client favourites yet.</strong><small>Client favourites will appear here when a client uses the secure gallery link.</small></div>
+        )
       ) : (
-        finalSelection.length ? <div className="event-selection-list">{finalSelection.map((asset) => <SelectionRow key={asset.id} asset={asset} label="Final choice" onOpen={() => onOpenPhoto(asset)} onAction={() => void onSaveMedia({ ...asset, clientSelected: false })} actionLabel="Remove from final" />)}</div> : <div className="event-module-empty"><span><CheckCircle2 size={25} /></span><strong>No final photos selected yet.</strong><small>Approved client choices will appear here.</small></div>
+        finalSelection.length ? (
+          <div className="event-selection-list">
+            {finalSelection.map((asset) => (
+              <SelectionRow
+                key={asset.id}
+                asset={asset}
+                label="Final choice"
+                onOpen={() => onOpenPhoto(asset)}
+                onAction={() => onUpdateSelection(event.id, asset.id, false)}
+                actionLabel="Remove from final"
+                disabled={settings.selectionPhase === 'locked'}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="event-module-empty"><span><CheckCircle2 size={25} /></span><strong>No final photos selected yet.</strong><small>Client-approved choices will appear here. Promote shortlist picks when the final stage is open.</small></div>
+        )
       )}
       <section className="event-config-card">
         <div className="event-config-heading"><div><strong>Guest CatEye favourites</strong><small>Photos guests favourited from their recent event-specific selfie matches.</small></div><span className="share-asset-count">{guestFavourites.length} photos</span></div>
@@ -1248,8 +1403,12 @@ export default function EventStudioWorkspace({
         )}
       </section>
       <div className="event-selection-footer">
-        <span><ShieldCheck size={14} />{settings.selectionPhase === 'locked' ? 'Client selections are locked.' : 'Final selections remain editable until locked.'}</span>
-        <button className="btn-primary" onClick={() => updateSelectionPhase(settings.selectionPhase === 'locked' ? 'final' : 'locked')}><CheckCircle2 size={14} />{settings.selectionPhase === 'locked' ? 'Reopen selections' : 'Lock final selection'}</button>
+        <span><ShieldCheck size={14} />{settings.selectionPhase === 'locked' ? 'Client selections are locked.' : settings.selectionPhase === 'final' ? 'Final selections remain editable until locked.' : 'Open final selection before you lock client picks.'}</span>
+        {settings.selectionPhase === 'final' && (
+          <button className="btn-primary" disabled={finalSelection.length === 0} onClick={() => {
+            if (window.confirm('Lock ' + finalSelection.length + ' final photo(s)?')) updateSelectionPhase('locked');
+          }}><Lock size={14} /> Lock final selection</button>
+        )}
       </div>
     </div>
   );
@@ -1329,8 +1488,9 @@ export default function EventStudioWorkspace({
   );
 }
 
-function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: MediaAsset; label: string; onOpen: () => void; onAction: () => void; actionLabel: string }) {
+function SelectionRow({ asset, label, onOpen, onAction, actionLabel, disabled = false }: { asset: MediaAsset; label: string; onOpen: () => void; onAction: () => void | Promise<void>; actionLabel: string; disabled?: boolean }) {
   const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!asset.blob || asset.driveFileId) { setUrl(''); return; }
     const objectUrl = URL.createObjectURL(asset.blob);
@@ -1345,7 +1505,14 @@ function SelectionRow({ asset, label, onOpen, onAction, actionLabel }: { asset: 
           : url && <img src={url} alt={asset.name} />}
       </button>
       <div><strong>{asset.name}</strong><small>{label} · {formatBytes(asset.size)}</small></div>
-      <button className="btn-outline" onClick={onAction}>{actionLabel}</button>
+      <button
+        className="btn-outline"
+        disabled={disabled || busy}
+        onClick={async () => {
+          setBusy(true);
+          try { await onAction(); } finally { setBusy(false); }
+        }}
+      >{busy ? 'Saving…' : actionLabel}</button>
     </div>
   );
 }
