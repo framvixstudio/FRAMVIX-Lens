@@ -22,24 +22,20 @@ Deno.test('direct original variant requests are restricted to authenticated stud
 });
 
 
-Deno.test('only the configured event cover may fall back to a Drive original for hero rendering', () => {
+Deno.test('public gallery cover thumbnails never fall back to Drive originals', () => {
   const coverId = '8e18f05e-1a2c-41f0-85f1-3c5b6f3d2977';
-  if (!canFallbackToOriginalForGalleryCover('thumbnail', 'guest', coverId, coverId, false)) {
-    throw new Error('A guest event-cover thumbnail should allow safe hero fallback.');
-  }
-  if (!canFallbackToOriginalForGalleryCover('thumbnail', 'client', coverId, coverId, false)) {
-    throw new Error('A client event-cover thumbnail should allow safe hero fallback.');
-  }
-  if (!canFallbackToOriginalForGalleryCover('thumbnail', 'individual', coverId, coverId, true)) {
-    throw new Error('A full-gallery VIP/guest cover should allow safe hero fallback.');
-  }
-  const denied = [
+  const requests = [
+    canFallbackToOriginalForGalleryCover('thumbnail', 'guest', coverId, coverId, false),
+    canFallbackToOriginalForGalleryCover('thumbnail', 'client', coverId, coverId, false),
+    canFallbackToOriginalForGalleryCover('thumbnail', 'individual', coverId, coverId, true),
     canFallbackToOriginalForGalleryCover('thumbnail', 'individual', coverId, coverId, false),
     canFallbackToOriginalForGalleryCover('thumbnail', 'guest', 'other-photo', coverId, false),
     canFallbackToOriginalForGalleryCover('preview', 'client', coverId, coverId, false),
     canFallbackToOriginalForGalleryCover('download', 'client', coverId, coverId, false),
   ];
-  if (denied.some(Boolean)) throw new Error('A non-cover or selfie-only photo was allowed to fall back to original.');
+  if (requests.some(Boolean)) {
+    throw new Error('No public cover or gallery request may fall back to an unmodified Drive original.');
+  }
 });
 
 
