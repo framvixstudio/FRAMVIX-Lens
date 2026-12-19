@@ -319,10 +319,14 @@ export default function GuestGalleryPage(props: Props) {
   const [downloadHistory, setDownloadHistory] = useState<GuestDownloadRecord[]>([]);
   const downloadHistoryKey = 'framvix-lens:guest-downloads:' + token;
   const guestProfileKey = 'framvix-lens:guest-profile:' + token;
+  const individualTokenKey = 'framvix-lens:individual-token:' + token;
 
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(guestProfileKey) ?? '{}') as Record<string, unknown>;
+      const legacyProfile = sessionStorage.getItem(guestProfileKey);
+      const savedProfile = localStorage.getItem(guestProfileKey) ?? legacyProfile ?? '{}';
+      if (legacyProfile && !localStorage.getItem(guestProfileKey)) localStorage.setItem(guestProfileKey, legacyProfile);
+      const saved = JSON.parse(savedProfile) as Record<string, unknown>;
       if (typeof saved.name === 'string') setGuestName(saved.name);
       if (typeof saved.mobile === 'string') setGuestMobile(saved.mobile);
       if (typeof saved.email === 'string') setGuestEmail(saved.email);
@@ -445,7 +449,9 @@ export default function GuestGalleryPage(props: Props) {
           setGuestName(typeof data.guest_name === 'string' && data.guest_name.trim() ? data.guest_name : (data.link_kind === 'vip' ? 'VIP Guest' : 'Guest'));
           setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + token) === '1');
         }
-        const savedToken = sessionStorage.getItem('framvix-lens:individual-token:' + token) ?? '';
+        const legacySavedToken = sessionStorage.getItem(individualTokenKey) ?? '';
+        const savedToken = localStorage.getItem(individualTokenKey) ?? legacySavedToken;
+        if (legacySavedToken && !localStorage.getItem(individualTokenKey)) localStorage.setItem(individualTokenKey, legacySavedToken);
         if (data.access_type === 'guest' && savedToken && /^[A-Za-z0-9_-]{43}$/.test(savedToken)) {
           const { data: individualData, error: individualError } = await supabase.functions.invoke('gallery-access-drive', {
             body: { action: 'resolve', token: savedToken, ...(verifiedPasswordSession ? { password_session: verifiedPasswordSession } : {}) },
@@ -458,7 +464,8 @@ export default function GuestGalleryPage(props: Props) {
             setSessionId(getSessionId(token));
             setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + savedToken) === '1');
           } else {
-            sessionStorage.removeItem('framvix-lens:individual-token:' + token);
+            localStorage.removeItem(individualTokenKey);
+            sessionStorage.removeItem(individualTokenKey);
           }
         }
       } catch (bootError) {
@@ -470,6 +477,33 @@ export default function GuestGalleryPage(props: Props) {
     void boot();
     return () => { active = false; };
   }, [token, passwordAttempt]);
+
+  const switchGuest = () => {
+    try {
+      localStorage.removeItem(individualTokenKey);
+      localStorage.removeItem(guestProfileKey);
+      sessionStorage.removeItem(individualTokenKey);
+      sessionStorage.removeItem(guestProfileKey);
+      sessionStorage.removeItem('framvix-lens:guest-session:' + token);
+      if (individualToken) sessionStorage.removeItem('framvix-lens:instagram-confirmed:guest:' + individualToken);
+    } catch {
+      // Keep the gallery responsive even when browser storage is unavailable.
+    }
+    setProfileOpen(false);
+    setIndividualToken('');
+    setGuestAccess(null);
+    setGuestName('');
+    setGuestMobile('');
+    setGuestEmail('');
+    setSessionId('');
+    setSelfie(null);
+    setMatches([]);
+    setConsent(false);
+    setConsentSaved(false);
+    setInstagramConfirmed(false);
+    setCameraActive(false);
+    setError('');
+  };
 
   const register = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
@@ -504,8 +538,8 @@ export default function GuestGalleryPage(props: Props) {
       if (resolveGuestError || resolvedGuest?.access_type !== 'individual' || resolvedGuest?.event?.id !== eventTokenResponse.event.id) {
         throw new Error(resolvedGuest?.error || resolveGuestError?.message || 'Your guest registration succeeded, but the gallery could not be opened. Reopen this link and try again.');
       }
-      sessionStorage.setItem('framvix-lens:individual-token:' + token, data.token);
-      sessionStorage.setItem(guestProfileKey, JSON.stringify({ name: guestName.trim(), mobile: guestMobile.trim(), email: guestEmail.trim() }));
+      localStorage.setItem(individualTokenKey, data.token);
+      localStorage.setItem(guestProfileKey, JSON.stringify({ name: guestName.trim(), mobile: guestMobile.trim(), email: guestEmail.trim() }));
       setIndividualToken(data.token);
       const registeredResponse: GuestResponse = {
         ...(resolvedGuest as GuestResponse),
@@ -862,6 +896,7 @@ export default function GuestGalleryPage(props: Props) {
               <div><strong>{displayName}</strong><small>{event?.title || 'Private event gallery'}</small></div>
               <span className="guest-profile-secure"><ShieldCheck size={14} /> Guest</span>
             </div>
+            <button type="button" className="btn-text-danger" onClick={switchGuest}><XCircle size={13} /> Switch guest on this device</button>
             <section className="guest-profile-card">
               <div className="eyebrow">YOUR DETAILS</div>
               <div className="guest-profile-detail"><UserRound size={16} /><span>Name</span><strong>{displayName}</strong></div>
