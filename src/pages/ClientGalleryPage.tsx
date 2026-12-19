@@ -433,7 +433,7 @@ function CloudClientGallery({
                     aria-label="Swipe right to select or left to skip"
                   >
                     <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={selectionDeckPhoto.id} variant="thumbnail" alt={selectionDeckPhoto.name} loading="eager" />
-                    {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
+                    {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
                     <div className="client-swipe-photo-shade" />
                     <span className={'client-swipe-stamp' + (selectionDragX > 24 ? ' is-select' : selectionDragX < -24 ? ' is-skip' : '')}>{selectionDragX > 24 ? 'SELECT' : selectionDragX < -24 ? 'SKIP' : 'YOUR PICK'}</span>
                     <div className="client-swipe-photo-meta"><span>PHOTO {selectionDeckIndex + 1} / {photos.length}</span><strong>{selectionDeckPhoto.name}</strong><small>{(swipeAction === 'selection' ? selectionDeckPhoto.client_selected : selectionDeckPhoto.client_favorited) ? (swipeAction === 'selection' ? 'Already selected for delivery' : 'Already on your shortlist') : 'A moment from your event'}</small></div>
@@ -456,7 +456,7 @@ function CloudClientGallery({
               {visible.map((asset) => (
                 <button className="client-photo-card" key={asset.id} onClick={() => setActivePhoto(asset)} title={asset.name}>
                   <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={asset.id} variant="thumbnail" alt={asset.name} />
-                  {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
+                  {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
                   {(asset.client_selected || asset.client_favorited) && <span className="client-photo-overlay"><span>{asset.client_selected ? 'Selected' : 'Favourite'} <Heart size={13} fill={asset.client_favorited ? 'currentColor' : 'none'} /></span></span>}
                   {!asset.client_selected && !asset.client_favorited && <span className="client-photo-overlay"><span>View moment <ArrowRight size={13} /></span></span>}
                 </button>
@@ -508,7 +508,7 @@ function CloudClientGallery({
             <div className="client-viewer-top"><div><span>FRAMVIX / MOMENT</span><strong>{activePhoto.name}</strong></div>{canMoveViewer && <span className="client-viewer-count">{activePhotoIndex + 1} / {photos.length}</span>}<button onClick={() => setActivePhoto(null)} aria-label="Close photo"><X size={19} /></button></div>
             <div className="client-viewer-media">
               {canMoveViewer && <button type="button" className="client-viewer-nav is-previous" onClick={() => navigateActivePhoto(-1)} disabled={activePhotoIndex <= 0} aria-label="Previous photo"><ChevronLeft size={21} /></button>}
-              <div className="client-viewer-media-inner"><DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="preview" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}</div>
+              <div className="client-viewer-media-inner"><DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" />{showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}</div>
               {canMoveViewer && <button type="button" className="client-viewer-nav is-next" onClick={() => navigateActivePhoto(1)} disabled={activePhotoIndex >= photos.length - 1} aria-label="Next photo"><ChevronRight size={21} /></button>}
             </div>
             <div className="client-viewer-actions">
