@@ -80,3 +80,15 @@ package-lock.local-backup.json
 *.m4v
 *.webm
 *.gif
+*.JPG
+*.JPEG
+*.PNG
+*.WEBP
+*.AVIF
+*.HEIC
+*.HEIF
+*.MP4
+*.MOV
+*.M4V
+*.WEBM
+*.GIF
