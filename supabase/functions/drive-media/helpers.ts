@@ -70,7 +70,9 @@ export function getCompressedPreviewMaxDimension(
     ? configuredMaxDimension
     : Number(configuredMaxDimension);
   const value = Number.isFinite(parsed) && parsed > 0 ? parsed : 2400;
-  return Math.max(1200, Math.min(6000, Math.round(value)));
+  // Public previews are deliberately capped at 2400 px even if the Studio's
+  // compressed-download setting is configured above that size.
+  return Math.max(1200, Math.min(2400, Math.round(value)));
 }
 
 /** Watermarked public downloads must use a preview rendition, never the Drive original. */
