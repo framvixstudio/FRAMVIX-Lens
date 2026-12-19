@@ -127,13 +127,18 @@ export async function createDeliveryBlob(
     const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
+    const sourceMime = source.type.toLowerCase();
+    const preserveTransparency = sourceMime === 'image/png' || sourceMime === 'image/webp';
+    const outputMime = preserveTransparency ? sourceMime : 'image/jpeg';
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext('2d', { alpha: false });
+    const context = canvas.getContext('2d', { alpha: preserveTransparency });
     if (!context) throw new Error('This browser cannot prepare the delivery file.');
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
+    if (!preserveTransparency) {
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, width, height);
+    }
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = 'high';
     context.drawImage(bitmap, 0, 0, width, height);
@@ -161,11 +166,13 @@ export async function createDeliveryBlob(
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (value) => value ? resolve(value) : reject(new Error('Could not encode the delivery photo.')),
-        'image/jpeg',
-        quality,
+        outputMime,
+        outputMime === 'image/png' ? undefined : quality,
       );
     });
-    return { blob, extension: 'jpg' };
+    // Some browsers fall back to PNG when WebP canvas encoding is unavailable.
+    // Derive the extension from the browser's actual output MIME type.
+    return { blob, extension: extensionForMime(blob.type || outputMime) };
   } finally {
     bitmap?.close();
     logoBitmap?.close();

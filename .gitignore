@@ -66,3 +66,29 @@ supabase/.env.drive.local
 # Local generated metadata and dependency backups
 supabase/.temp/
 package-lock.local-backup.json
+
+# Client event exports and private media (keep studio brand assets already tracked in Git)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.avif
+*.heic
+*.heif
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.gif
+*.JPG
+*.JPEG
+*.PNG
+*.WEBP
+*.AVIF
+*.HEIC
+*.HEIF
+*.MP4
+*.MOV
+*.M4V
+*.WEBM
+*.GIF

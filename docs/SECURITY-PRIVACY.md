@@ -32,9 +32,12 @@ Face descriptors and search selfies can be sensitive biometric-related data. Eng
 
 These controls do not replace legal/privacy review. Before broad public use, finalize the notice text, lawful-basis assessment, age/guardian rules, retention schedule, guest deletion/withdrawal workflow and auditable privacy-request process. Test only with a consented dataset. Do not claim legal compliance without current legal review.
 
-## Watermark limitations
+## Watermark and public-media delivery
 
-When watermarking is enabled, public downloads are sourced from a private Drive thumbnail rendition rather than the full original, preventing the public download endpoint from directly returning the unwatermarked original. This may reduce output resolution. Watermarks and screenshot overlays are deterrents, not DRM; users can still photograph or capture their screen.
+- Public client/guest preview requests are always served from a bounded Google Drive thumbnail rendition. The Studio's "Original" download setting does not allow a public preview request to resolve to the full Drive original.
+- A public download with watermarking enabled is also sourced from a bounded Drive preview rendition; the browser then creates a watermarked copy. If the Drive preview is unavailable, the request fails closed rather than falling back to an unwatermarked original.
+- An unwatermarked full-resolution public download is available only when the server-side gallery permission explicitly allows it.
+- Watermarking and screenshot overlays are deterrents, not DRM. A recipient can still capture their screen, and a preview rendition can still be saved at its delivered resolution.
 
 ## Operational safeguards
 

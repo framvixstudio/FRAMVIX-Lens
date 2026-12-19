@@ -1,5 +1,5 @@
 import { withSupabase } from '@supabase/server';
-import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension, resizeGoogleThumbnailUrl } from './helpers.ts';
+import { canFallbackToOriginalForGalleryCover, canServeDriveOriginal, canAccessGalleryMediaType, parseDriveMediaVariant, shouldUseOriginalGalleryPreview, getCompressedPreviewMaxDimension, shouldUsePreviewForWatermarkedPublicDownload, resizeGoogleThumbnailUrl } from './helpers.ts';
 
 type Context = {
   authMode: string;
@@ -391,15 +391,31 @@ async function mediaHandler(req: Request, ctx: Context) {
     const configuredMaxDimension = watermarkSettings && typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings)
       ? (watermarkSettings as Record<string, unknown>).compressedMaxDimension
       : undefined;
+    const configuredWatermark = watermarkSettings && typeof watermarkSettings === 'object' && !Array.isArray(watermarkSettings)
+      ? watermarkSettings as Record<string, unknown>
+      : null;
+    const watermarkEnabled = Boolean(
+      configuredWatermark?.enabled === true &&
+      ((typeof configuredWatermark.logoStoragePath === 'string' && configuredWatermark.logoStoragePath) ||
+       (typeof configuredWatermark.logoDriveFileId === 'string' && configuredWatermark.logoDriveFileId)),
+    );
     const originalQualityPreview = shouldUseOriginalGalleryPreview(variant, access?.access_type, quality);
-    const compressedPreviewMaxDimension = getCompressedPreviewMaxDimension(variant, quality, configuredMaxDimension);
-
-    // Preview source quality follows the Studio's saved Original/Compressed setting.
-    // Downloads always start from the Drive original; the authorized client/guest
-    // browser then applies the configured compression and watermark before saving.
+    const protectedWatermarkedDownload = shouldUsePreviewForWatermarkedPublicDownload(
+      variant,
+      Boolean(access),
+      watermarkEnabled,
+    );
     const upstreamVariant = variant === 'preview' && (studioRequest || originalQualityPreview)
       ? 'original'
-      : variant;
+      : protectedWatermarkedDownload ? 'preview' : variant;
+    // Public previews, and public downloads with watermarking enabled, always use
+    // a bounded Google thumbnail rendition. Only explicitly permitted unwatermarked
+    // public downloads may stream the Drive original.
+    const compressedPreviewMaxDimension = getCompressedPreviewMaxDimension(
+      upstreamVariant,
+      quality,
+      configuredMaxDimension,
+    );
     const authorizedHeroCoverFallback = canFallbackToOriginalForGalleryCover(
       variant,
       access?.access_type,
@@ -408,7 +424,7 @@ async function mediaHandler(req: Request, ctx: Context) {
       access?.permissions?.all_photos_allowed === true,
     );
     const allowOriginalFallback = studioRequest || authorizedHeroCoverFallback ||
-      variant === 'download' || variant === 'watermark';
+      (variant === 'download' && !protectedWatermarkedDownload) || variant === 'watermark';
     const upstream = await driveFetch(
       fileId,
       accessToken,

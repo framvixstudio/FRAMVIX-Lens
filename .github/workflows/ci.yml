@@ -39,6 +39,8 @@ jobs:
         run: |
           test -f dist/_headers
           grep -Fq "Cross-Origin-Opener-Policy: same-origin-allow-popups" dist/_headers
+          grep -Fq "X-Frame-Options: DENY" dist/_headers
+          grep -Fq "Permissions-Policy: camera=(self), microphone=(), geolocation=()" dist/_headers
 
   edge-functions:
     name: Edge Function typecheck and tests
