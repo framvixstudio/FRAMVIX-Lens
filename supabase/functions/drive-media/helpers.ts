@@ -23,6 +23,11 @@ export function canFallbackToOriginalForGalleryCover(
   _coverMediaId: unknown,
   _allPhotosAllowed: boolean,
 ): boolean {
+  void _variant;
+  void _accessType;
+  void _mediaAssetId;
+  void _coverMediaId;
+  void _allPhotosAllowed;
   return false;
 }
 
@@ -44,6 +49,9 @@ export function shouldUseOriginalGalleryPreview(
   _accessType: string | undefined,
   _downloadQuality: unknown,
 ): boolean {
+  void _variant;
+  void _accessType;
+  void _downloadQuality;
   return false;
 }
 
