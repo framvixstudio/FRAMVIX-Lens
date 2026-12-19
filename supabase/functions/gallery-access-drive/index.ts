@@ -793,6 +793,27 @@ async function handleStudioGalleryActions(ctx: EdgeContext) {
   return jsonResponse(data ?? { selections: [], favorites: [] });
 }
 
+async function handleStudioSelection(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user') return jsonResponse({ error: 'Sign in to manage studio final selections.' }, 401);
+  const actorId = getActorId(ctx);
+  if (!actorId) return jsonResponse({ error: 'The signed-in studio user could not be verified.' }, 401);
+  if (!isUuid(body.event_id) || !isUuid(body.media_asset_id) || typeof body.selected !== 'boolean') {
+    return jsonResponse({ error: 'Provide a valid event, photo and final-selection state.' }, 400);
+  }
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_studio_update_client_selection', {
+    p_event_id: body.event_id,
+    p_media_asset_id: body.media_asset_id,
+    p_actor_id: actorId,
+    p_selected: body.selected,
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  return jsonResponse(data);
+}
+
 async function handleRecordClientActivity(body: RequestBody, ctx: EdgeContext) {
   if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
     return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
@@ -943,6 +964,8 @@ const handler = withSupabase(
         return await handleRecordClientActivity(body, ctx);
       case 'studio-gallery-actions':
         return await handleStudioGalleryActions(ctx);
+      case 'studio-selection':
+        return await handleStudioSelection(body, ctx);
       case 'index-faces':
         return await handleIndexFaces(body, ctx);
       case 'set-face-index-consent':
