@@ -1510,7 +1510,7 @@ function SelectionRow({ asset, label, onOpen, onAction, actionLabel, disabled = 
         disabled={disabled || busy}
         onClick={async () => {
           setBusy(true);
-          try { await onAction(); } finally { setBusy(false); }
+          try { await onAction(); } catch { /* The parent action reports a user-facing error. */ } finally { setBusy(false); }
         }}
       >{busy ? 'Saving…' : actionLabel}</button>
     </div>
