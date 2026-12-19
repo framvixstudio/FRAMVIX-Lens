@@ -153,7 +153,7 @@ export async function extractFaceDescriptors(blob: Blob, options: FaceScanOption
   try {
     options.onProgress?.('Optimising the photo for on-device AI…');
     const source = makeInferenceSource(image, maxDimension);
-    let detections: Awaited<ReturnType<ReturnType<typeof faceapi.detectAllFaces>['withFaceLandmarks']>['withFaceDescriptors']>>;
+    let detections: Awaited<ReturnType<typeof runTiny>> = [];
 
     const runTiny = () => faceapi
       .detectAllFaces(source, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.12 }))
