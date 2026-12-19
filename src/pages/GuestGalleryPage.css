@@ -1124,3 +1124,158 @@
 @media(max-width:760px) {
   .guest-app-dock a,.guest-app-dock button { min-width:0;min-height:47px;flex:1;gap:6px;padding:0 6px;font-size:9px; }
 }
+
+
+
+/* FRAMVIX Lens mobile app polish: prevent horizontal clipping and keep guest controls reachable. */
+@media (max-width: 760px) {
+  .guest-portal-shell,
+  .guest-landing-shell,
+  .guest-dashboard-shell {
+    width: 100%;
+    min-width: 0;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  .guest-dashboard-header {
+    position: sticky;
+    top: 0;
+    z-index: 92;
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 13px;
+  }
+
+  .guest-dashboard-header > img {
+    width: min(145px, 46vw);
+    max-height: 36px;
+    object-fit: contain;
+  }
+
+  .guest-dashboard-main {
+    width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+    padding: 12px 12px calc(118px + env(safe-area-inset-bottom));
+  }
+
+  .guest-dashboard-hero {
+    min-height: clamp(300px, 58svh, 430px);
+    width: 100%;
+  }
+
+  .guest-dashboard-hero-copy {
+    max-width: 100%;
+    min-width: 0;
+    padding: 22px 18px 58px;
+  }
+
+  .guest-dashboard-hero-copy h1 {
+    overflow-wrap: anywhere;
+    font-size: clamp(34px, 10vw, 55px);
+  }
+
+  .guest-dashboard-welcome,
+  .guest-search-panel,
+  .guest-dashboard-section,
+  .guest-dashboard-notice {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .guest-dashboard-photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .guest-photo-card,
+  .guest-photo-card:nth-child(n) {
+    min-width: 0;
+    aspect-ratio: 3 / 4;
+  }
+
+  .guest-app-dock {
+    position: fixed;
+    z-index: 100;
+    left: 50%;
+    right: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: grid;
+    width: min(460px, calc(100vw - 18px));
+    max-width: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+    transform: translateX(-50%);
+  }
+
+  .guest-app-dock a,
+  .guest-app-dock button {
+    min-width: 0;
+    min-height: 48px;
+    width: 100%;
+    padding: 0 4px;
+    gap: 5px;
+    font-size: 9px;
+    white-space: normal;
+  }
+
+  .guest-dashboard-footer {
+    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+  }
+
+  .guest-profile-backdrop {
+    z-index: 130;
+    padding-bottom: 0;
+  }
+
+  .guest-profile-sheet {
+    width: 100%;
+    max-height: 91dvh;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .guest-camera-panel,
+  .guest-live-search-panel,
+  .guest-camera-preview {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .guest-camera-panel video,
+  .guest-camera-preview video {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+  }
+
+  .guest-photo-viewer-backdrop {
+    padding: 7px;
+  }
+
+  .guest-photo-viewer {
+    width: 100%;
+    max-width: 100%;
+    height: calc(100dvh - 14px);
+    max-height: calc(100dvh - 14px);
+    border-radius: 18px;
+  }
+
+  .guest-photo-viewer > header,
+  .guest-photo-viewer > footer {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 390px) {
+  .guest-dashboard-main { padding-inline: 9px; }
+  .guest-dashboard-photo-grid { gap: 7px; }
+  .guest-profile-detail { grid-template-columns: 18px 60px minmax(0, 1fr); gap: 7px; }
+  .guest-profile-detail strong { font-size: 10px; }
+}
+
