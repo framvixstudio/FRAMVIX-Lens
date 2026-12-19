@@ -59,9 +59,9 @@ async function prepareTensorFlowBackend(onProgress?: (message: string) => void):
         // Some older mobile browsers cannot initialise WebGL; use TFJS CPU as a safe fallback.
       }
       onProgress?.('GPU acceleration is unavailable. Preparing compatibility mode…');
-      await faceapi.tf.setBackend('cpu');
-      await faceapi.tf.ready();
-      try { faceapi.tf.enableProdMode(); } catch { /* Production mode is an optional optimisation. */ }
+      await tfBackend.setBackend('cpu');
+      await tfBackend.ready();
+      try { tfBackend.enableProdMode?.(); } catch { /* Production mode is an optional optimisation. */ }
       return 'CPU';
     })().catch((error) => {
       backendPromise = null;
@@ -166,11 +166,13 @@ export async function extractFaceDescriptors(blob: Blob, options: FaceScanOption
     const runTiny = () => faceapi
       .detectAllFaces(source, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.12 }))
       .withFaceLandmarks()
-      .withFaceDescriptors();
+      .withFaceDescriptors()
+      .run();
     const runSsd = () => faceapi
       .detectAllFaces(source, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.24, maxResults: 100 }))
       .withFaceLandmarks()
-      .withFaceDescriptors();
+      .withFaceDescriptors()
+      .run();
 
     if (options.preferTinyDetector) {
       options.onProgress?.('Detecting your face with the lightweight mobile AI model…');
