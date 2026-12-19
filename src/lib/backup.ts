@@ -34,6 +34,79 @@ export async function buildEventArchive(event: LensEvent, media: MediaAsset[], w
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 } });
 }
 
+export async function buildSelectedOriginalsArchive(
+  event: LensEvent,
+  selectedMedia: MediaAsset[],
+  loadOriginal: (asset: MediaAsset) => Promise<Blob>,
+  onProgress?: (completed: number, total: number, filename: string) => void,
+) {
+  if (!selectedMedia.length) throw new Error('No final photos are selected for album delivery.');
+
+  const zip = new JSZip();
+  const safeEventName = event.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'Event';
+  const archiveName = 'FRAMVIX-Album-Selection-' + safeEventName;
+  const originals = zip.folder(archiveName + '/Originals')!;
+  const usedNames = new Set<string>();
+  const manifest = [
+    ['Order', 'File name', 'Media ID', 'MIME type', 'Original size (bytes)', 'Event'],
+  ];
+
+  for (let index = 0; index < selectedMedia.length; index += 1) {
+    const asset = selectedMedia[index];
+    const original = await loadOriginal(asset);
+    if (!(original instanceof Blob) || original.size === 0) {
+      throw new Error('The original file was empty or unavailable: ' + asset.name);
+    }
+
+    const rawName = (asset.name || asset.id).replace(/[\\/:*?"<>|\r\n]/g, '_').trim();
+    const dot = rawName.lastIndexOf('.');
+    const base = dot > 0 ? rawName.slice(0, dot) : rawName;
+    const extension = dot > 0 ? rawName.slice(dot) : '.' + extensionFor(asset);
+    let filename = (base || asset.id).slice(0, 150) + extension;
+    let duplicate = 2;
+    while (usedNames.has(filename.toLowerCase())) {
+      filename = (base || asset.id).slice(0, 140) + ' (' + duplicate++ + ')' + extension;
+    }
+    usedNames.add(filename.toLowerCase());
+    originals.file(filename, original);
+    manifest.push([
+      String(index + 1),
+      filename,
+      asset.id,
+      asset.mimeType,
+      String(original.size),
+      event.name,
+    ]);
+    onProgress?.(index + 1, selectedMedia.length, filename);
+  }
+
+  const csv = manifest
+    .map((row) => row.map((value) => '"' + String(value).replace(/"/g, '""') + '"').join(','))
+    .join('\r\n');
+  zip.file(archiveName + '/selection-manifest.csv', csv);
+  zip.file(
+    archiveName + '/README.txt',
+    [
+      'FRAMVIX STUDIO — FINAL ALBUM SELECTION',
+      '',
+      'This archive contains the exact original files for the studio-locked client selection.',
+      'Photo/video bytes are not resized, recompressed, watermarked or otherwise modified.',
+      'Use the selection-manifest.csv file to reconcile file order and media IDs.',
+      '',
+      'Event: ' + event.name,
+      'Event ID: ' + event.id,
+      'Selected originals: ' + selectedMedia.length,
+      'Exported: ' + new Date().toISOString(),
+    ].join('\r\n'),
+  );
+
+  return await zip.generateAsync({
+    type: 'blob',
+    compression: 'STORE',
+    streamFiles: true,
+  });
+}
+
 export async function buildWorkspaceArchive(snapshot: WorkspaceSnapshot) {
   const zip = new JSZip();
   const metadata = {
