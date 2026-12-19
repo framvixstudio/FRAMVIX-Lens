@@ -552,8 +552,12 @@ export default function GuestGalleryPage(props: Props) {
         await loadFaceModels((message) => setEngineState(message));
         setEngineReady(true);
       }
-      setEngineState('Analysing your captured selfie in this browser…');
-      const scan = await extractFaceDescriptors(selfie);
+      setEngineState('Preparing your selfie for fast on-device AI analysis…');
+      const scan = await extractFaceDescriptors(selfie, {
+        maxDimension: 1280,
+        preferTinyDetector: true,
+        onProgress: setEngineState,
+      });
       if (scan.faceCount !== 1 || scan.descriptors.length !== 1) {
         throw new Error(scan.faceCount === 0
           ? 'No face found. Open the camera again and look straight into it.'
@@ -579,7 +583,7 @@ export default function GuestGalleryPage(props: Props) {
           session_id: sessionId,
           notice_version: CONSENT_NOTICE_VERSION,
           descriptor: scan.descriptors[0],
-          threshold: 0.55,
+          threshold: 0.6,
           limit: 50,
           ...(passwordSession ? { password_session: passwordSession } : {}),
         },
@@ -592,7 +596,7 @@ export default function GuestGalleryPage(props: Props) {
       setConsent(false);
       setEngineState(data.match_count
         ? data.match_count + ' possible match(es) found. Review the photos below.'
-        : 'No close matches were found. Try another clear selfie.');
+        : 'Your face was detected, but no close match was found in the photos currently indexed for this event. Ask the studio to finish indexing the remaining photos, or try a clearer front-facing selfie.');
     } catch (searchError) {
       setError(searchError instanceof Error ? searchError.message : 'The selfie search could not be completed.');
     } finally {
