@@ -8,6 +8,14 @@ let modelLoadPromise: Promise<void> | null = null;
 let backendPromise: Promise<string> | null = null;
 const loadedModels = { detector: false, landmarks: false, recognition: false, tinyDetector: false };
 
+type TensorFlowBackendApi = {
+  setBackend: (backend: 'webgl' | 'cpu') => Promise<boolean>;
+  ready: () => Promise<void>;
+  getBackend: () => string;
+  enableProdMode?: () => void;
+};
+const tfBackend = faceapi.tf as unknown as TensorFlowBackendApi;
+
 export interface FaceScanResult {
   descriptors: number[][];
   faceCount: number;
@@ -26,7 +34,7 @@ export interface FaceScanOptions {
   onProgress?: (message: string) => void;
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number, message: string): Promise<T> {
   let timeoutId: number | undefined;
   const timeout = new Promise<T>((_resolve, reject) => {
     timeoutId = window.setTimeout(() => reject(new Error(message)), timeoutMs);
@@ -41,10 +49,10 @@ async function prepareTensorFlowBackend(onProgress?: (message: string) => void):
     backendPromise = (async () => {
       onProgress?.('Preparing hardware-accelerated AI…');
       try {
-        const enabled = await faceapi.tf.setBackend('webgl');
-        await faceapi.tf.ready();
-        if (enabled && faceapi.tf.getBackend() === 'webgl') {
-          try { faceapi.tf.enableProdMode(); } catch { /* Production mode is an optional optimisation. */ }
+        const enabled = await tfBackend.setBackend('webgl');
+        await tfBackend.ready();
+        if (enabled && tfBackend.getBackend() === 'webgl') {
+          try { tfBackend.enableProdMode?.(); } catch { /* Production mode is an optional optimisation. */ }
           return 'WebGL';
         }
       } catch {
