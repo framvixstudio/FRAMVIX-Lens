@@ -71,7 +71,7 @@ import {
   saveEvent,
   saveMedia,
 } from './lib/db';
-import { buildEventArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
+import { buildEventArchive, buildSelectedOriginalsArchive, buildWorkspaceArchive, downloadBlob, restoreWorkspaceArchive } from './lib/backup';
 import type { Session } from '@supabase/supabase-js';
 import type { Json } from './lib/database.types';
 import AuthScreen from './components/AuthScreen';
@@ -650,6 +650,67 @@ function Workspace() {
     else if (action) notify(action + ' saved.', 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
+  const handleStudioSelection = useCallback(async (eventId: string, mediaAssetId: string, selected: boolean) => {
+    if (!supabase || !authUserId) {
+      notify('Sign in to manage final photo selections.', 'error');
+      return;
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke('gallery-access-drive', {
+        body: {
+          action: 'studio-selection',
+          event_id: eventId,
+          media_asset_id: mediaAssetId,
+          selected,
+        },
+      });
+      if (error || data?.error) throw new Error(data?.error || error?.message || 'Could not update the final selection.');
+      await refresh();
+      notify(selected ? 'Photo promoted to final selection.' : 'Photo removed from final selection.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not update the final selection.', 'error');
+    }
+  }, [authUserId, notify, refresh]);
+
+  const handleExportSelectedOriginals = useCallback(async (
+    event: LensEvent,
+    selectedMedia: MediaAsset[],
+    onProgress: (completed: number, total: number, filename: string) => void,
+  ) => {
+    if (!authUserId || !supabase) {
+      notify('Sign in to FRAMVIX Lens before exporting original photographs.', 'error');
+      return;
+    }
+    if (!selectedMedia.length) {
+      notify('No final photos are selected for album delivery.', 'info');
+      return;
+    }
+    try {
+      const archive = await buildSelectedOriginalsArchive(
+        event,
+        selectedMedia,
+        async (asset) => {
+          if (asset.blob && !asset.driveFileId) return asset.blob;
+          const ownerId = asset.driveOwnerId || authUserId;
+          if (!asset.driveFileId || !ownerId) {
+            throw new Error('The Google Drive original is unavailable for: ' + asset.name);
+          }
+          return await fetchDriveMediaBlob('', asset.id, 'original', {
+            studio: { ownerId, eventId: event.id },
+            expectedMimeType: asset.mimeType,
+            timeoutMs: 120_000,
+          });
+        },
+        onProgress,
+      );
+      const safeName = event.name.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'Event';
+      downloadBlob(archive, 'FRAMVIX-Album-Selection-' + safeName + '.zip');
+      notify(selectedMedia.length + ' original photo(s) exported for album design. Source files were not modified.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not prepare the original album-selection ZIP.', 'error');
+    }
+  }, [authUserId, notify]);
+
   const handleSaveStudioWatermark = useCallback(async (settings: WatermarkSettings) => {
     if (!authUserId || !supabase) throw new Error('Sign in before changing studio watermark settings.');
     const { data: profile, error: profileError } = await supabase
@@ -961,7 +1022,7 @@ function Workspace() {
             <Route path="/drive/callback" element={<DriveOAuthCallback onComplete={handleDriveOAuthResult} />} />
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} studioWatermark={studioWatermark} onSaveStudioWatermark={handleSaveStudioWatermark} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} studioWatermark={studioWatermark} onSaveStudioWatermark={handleSaveStudioWatermark} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onUpdateSelection={handleStudioSelection} onExportSelected={handleExportSelectedOriginals} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />

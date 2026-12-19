@@ -417,3 +417,176 @@
 @media(prefers-reduced-motion:reduce) {
   .client-gallery-shell.client-portal-dark .client-app-dock button { transition:none; }
 }
+
+
+
+/* FRAMVIX Lens client portal: phone-first app navigation and stable gallery grid. */
+@media (max-width: 760px) {
+  .client-gallery-shell {
+    width: 100%;
+    min-width: 0;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  .client-gallery-header {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    display: flex;
+    width: 100%;
+    min-height: 60px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 13px;
+  }
+
+  .client-gallery-header > img {
+    width: min(148px, 46vw);
+    max-height: 36px;
+    object-fit: contain;
+  }
+
+  .client-header-right {
+    min-width: 0;
+    gap: 7px;
+  }
+
+  .client-header-right > span:first-child {
+    overflow: hidden;
+    max-width: 46vw;
+    font-size: 7px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .client-gallery-main {
+    width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+    padding: 0 11px calc(116px + env(safe-area-inset-bottom));
+  }
+
+  .client-cover {
+    width: 100%;
+    min-height: clamp(420px, 70svh, 550px);
+    margin-top: 9px;
+  }
+
+  .client-cover-content {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 18px;
+  }
+
+  .client-cover-content h1 {
+    overflow-wrap: anywhere;
+    font-size: clamp(42px, 12vw, 68px);
+  }
+
+  .client-gallery-intro,
+  .client-collection,
+  .client-collection-toolbar,
+  .client-gallery-counts {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .client-photo-grid {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 8px;
+  }
+
+  .client-photo-card,
+  .client-photo-card:nth-child(n) {
+    width: 100%;
+    min-width: 0;
+    grid-column: auto;
+    aspect-ratio: 3 / 4;
+  }
+
+  .client-app-dock {
+    position: fixed;
+    z-index: 100;
+    left: 50%;
+    right: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: grid;
+    width: min(480px, calc(100vw - 18px));
+    max-width: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+    transform: translateX(-50%);
+  }
+
+  .client-app-dock button {
+    display: flex;
+    min-width: 0;
+    min-height: 48px;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 4px;
+    font-size: 9px;
+    white-space: normal;
+  }
+
+  .client-gallery-footer {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+
+  .client-viewer-backdrop {
+    align-items: center;
+    padding: 7px;
+  }
+
+  .client-viewer {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 14px);
+    border-radius: 18px;
+  }
+
+  .client-viewer-media {
+    min-height: 0;
+  }
+
+  .client-viewer-actions {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .client-viewer-actions button {
+    min-width: 0;
+    min-height: 44px;
+    flex: 1 1 130px;
+  }
+
+  .client-swipe-selection,
+  .client-swipe-deck,
+  .client-swipe-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .client-swipe-card {
+    max-width: 360px;
+    touch-action: pan-y;
+  }
+}
+
+@media (max-width: 390px) {
+  .client-gallery-main { padding-inline: 8px; }
+  .client-photo-grid { gap: 6px; }
+  .client-client-counts { gap: 4px; }
+  .client-app-dock { width: calc(100vw - 12px); gap: 2px; padding: 5px; }
+  .client-app-dock button { font-size: 8px; }
+}
+
