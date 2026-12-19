@@ -41,33 +41,42 @@ export function canAccessGalleryMediaType(accessType: string | undefined, isGues
 
 
 /**
- * Client and registered guest viewers may receive a full-resolution preview
- * only when the Studio's shared delivery setting is Original. A compressed
- * Studio setting keeps previews on Google's resized thumbnail rendition.
- * Root guest links never receive full-resolution media before registration.
+ * Public client/guest preview requests must never resolve to a Drive original.
+ * Studio requests are handled separately by the authenticated media handler.
  */
 export function shouldUseOriginalGalleryPreview(
-  variant: string,
-  accessType: string | undefined,
-  downloadQuality: unknown,
+  _variant: string,
+  _accessType: string | undefined,
+  _downloadQuality: unknown,
 ): boolean {
-  return variant === 'preview' &&
-    (accessType === 'client' || accessType === 'individual') &&
-    downloadQuality !== 'compressed';
+  return false;
 }
 
-/** Return the configured compressed preview size, clamped to the Studio UI limits. */
+/**
+ * Use a bounded Google Drive thumbnail rendition for every public preview,
+ * including the Studio's "Original" delivery setting. The setting controls
+ * permitted downloads, not whether a public preview can fetch an unwatermarked original.
+ */
 export function getCompressedPreviewMaxDimension(
   variant: string,
-  downloadQuality: unknown,
+  _downloadQuality: unknown,
   configuredMaxDimension: unknown,
 ): number | undefined {
-  if (variant !== 'preview' || downloadQuality !== 'compressed') return undefined;
+  if (variant !== 'preview') return undefined;
   const parsed = typeof configuredMaxDimension === 'number'
     ? configuredMaxDimension
     : Number(configuredMaxDimension);
   const value = Number.isFinite(parsed) && parsed > 0 ? parsed : 2400;
   return Math.max(1200, Math.min(6000, Math.round(value)));
+}
+
+/** Watermarked public downloads must use a preview rendition, never the Drive original. */
+export function shouldUsePreviewForWatermarkedPublicDownload(
+  variant: string,
+  hasGalleryAccessToken: boolean,
+  watermarkEnabled: boolean,
+): boolean {
+  return variant === 'download' && hasGalleryAccessToken && watermarkEnabled;
 }
 
 
