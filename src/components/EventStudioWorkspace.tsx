@@ -890,7 +890,7 @@ export default function EventStudioWorkspace({
                 });
               }} disabled={watermarkSaved || watermarkUploading || (watermarkDraft.enabled && !(watermarkDraft.logoStoragePath || watermarkDraft.logoDriveFileId))}><Check size={14} /> Save studio watermark settings</button>
             </div>
-            <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Original resolution and quality are retained.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
+            <div className="event-inline-note"><ShieldCheck size={14} /> {watermarkDraft.downloadQuality === 'original' ? 'Full pixel dimensions are retained; applying a watermark re-encodes the image. Public previews remain size-limited.' : 'Compressed downloads use the maximum dimension and JPEG quality selected above.'} Logo watermarking applies only to generated photo copies; Drive originals and video files are not changed.</div>
           </div>
         </div>
       </section>
