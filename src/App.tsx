@@ -81,6 +81,7 @@ import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/f
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from './lib/drive-delivery';
 import ClientGalleryPage from './pages/ClientGalleryPage';
 import GuestGalleryPage from './pages/GuestGalleryPage';
+import ClientAccessPage from './pages/ClientAccessPage';
 import EventStudioWorkspace from './components/EventStudioWorkspace';
 import DriveMediaImage from './components/DriveMediaImage';
 import {
@@ -914,6 +915,8 @@ function Workspace() {
           '/cateye': 'CatEye AI',
           '/settings': 'Studio Settings',
         } as Record<string, string>)[location.pathname] ?? 'Workspace';
+
+  if (location.pathname === '/client') return <ClientAccessPage />;
 
   if (!ready || !authReady) {
     return <div className="boot-screen"><div className="boot-mark"><Aperture size={28} /></div><div className="boot-wordmark">FRAMVIX <span>LENS</span></div><div className="boot-loader" /><p>Opening your studio workspace…</p></div>;
