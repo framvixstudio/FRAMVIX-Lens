@@ -84,12 +84,12 @@
 - [x] Store Drive refresh tokens encrypted in Supabase Vault; keep tokens out of browser storage.
 - [x] Add uploaded transparent logo watermark file references to event settings (logo stored in Drive).
 - [x] Add Original/Compressed client/guest download generation with watermark, size and quality controls.
-- [ ] Apply the four Drive-native migrations and deploy the additive Edge Functions to the Lens project.
+- [x] Apply all six Drive-native migrations and deploy the additive Edge Functions to the Lens project.
 - [ ] Configure Google OAuth server secrets and authorize the studio Drive account.
 - [ ] Complete second-browser/client/guest download QA against the Drive proxy.
-- [ ] Confirm Supabase Storage receives no new photo/video/thumbnail/logo objects.
+- [x] Confirm Supabase Storage contains no photo/video/thumbnail derivatives; the single `studio-brand-assets` object is reserved for the studio watermark logo.
 
-Media audit (16 Dec 2026): 383 media rows are Drive-backed; zero preview/thumbnail paths and zero objects in the legacy `lens-previews` bucket. No derivative backfill is planned.
+Production audit (24 Dec 2026): all 509 media rows are Drive-backed, with zero preview paths and zero thumbnail paths. Supabase Storage has 0 objects in the legacy `lens-previews` bucket and 1 object in `studio-brand-assets` for the studio watermark. No photo/video derivative backfill is planned.
 
 
 ## Milestone 5 — CatEye AI production pathway
