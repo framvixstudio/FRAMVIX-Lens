@@ -147,6 +147,7 @@ Preview routes:
 - / — studio overview (requires sign-in when Supabase env vars are configured)
 - /events — All Galleries
 - /events/<event-id> — event workspace
+- /client — client entry page; paste the private gallery link shared by the studio to open the secure event gallery without a studio-owner login
 - /g/<event-slug>/<token> — secure client gallery (43-character server-issued token); legacy local-preview tokens work only in their original browser profile
 - /guest/<event-slug>/<token> — server-backed guest registration, individual access token, consent-based CatEye matching, favourites and permission-checked watermarked downloads
 - /cateye — studio CatEye AI
