@@ -68,6 +68,7 @@ export default function AuthScreen() {
         </form>
 
         <div className="lens-auth-foot"><ShieldCheck size={14} /> Private owner access · Supabase Auth</div>
+        <a className="lens-auth-client-link" href="/client">Looking for your photos? <span>Open client gallery <ArrowRight size={13} /></span></a>
       </section>
       <div className="lens-auth-footer"><span><Sparkles size={12} /> EVERY FRAME. FOUND IN SECONDS.</span><span>FRAMVIX LENS · {new Date().getFullYear()}</span></div>
     </main>
