@@ -2477,3 +2477,40 @@ html, body { background: #e9eaf4; color: #20263d; }
   .event-selection-row { grid-template-columns: 52px minmax(0,1fr); }
 }
 
+
+
+/* Dedicated client gallery entry */
+.lens-client-access { position:relative;display:grid;min-height:100svh;place-items:center;overflow:hidden;padding:36px 18px 72px;background:radial-gradient(circle at 18% 10%,rgba(214,163,109,.12),transparent 34rem),radial-gradient(circle at 88% 82%,rgba(255,121,0,.07),transparent 30rem),#09090c;color:#f5f1eb; }
+.lens-client-access-glow { position:absolute;width:420px;height:420px;border-radius:50%;filter:blur(100px);pointer-events:none; }
+.lens-client-access-glow-one { top:-300px;left:-180px;background:rgba(214,163,109,.14); }
+.lens-client-access-glow-two { right:-230px;bottom:-300px;background:rgba(255,121,0,.1); }
+.lens-client-access-card { position:relative;width:min(100%,510px);border:1px solid rgba(255,255,255,.1);border-radius:25px;padding:clamp(25px,6vw,48px);background:rgba(18,18,23,.94);box-shadow:0 28px 100px rgba(0,0,0,.42); }
+.lens-client-access-brand { display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none; }
+.lens-client-access-brand img { display:block;width:min(220px,75%);max-height:56px;object-fit:contain; }
+.lens-client-access-brand span { color:#8e8991;font-size:8px;font-weight:850;letter-spacing:.2em; }
+.lens-client-access-icon { display:grid;width:56px;height:56px;place-items:center;margin:38px auto 22px;border:1px solid rgba(214,163,109,.28);border-radius:18px;color:#edc08d;background:rgba(214,163,109,.09); }
+.lens-client-access-card .eyebrow { justify-content:center;text-align:center; }
+.lens-client-access-card h1 { margin:13px 0 0;color:#f5f1eb;font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(40px,8vw,58px);font-weight:500;letter-spacing:-.035em;line-height:.98;text-align:center; }
+.lens-client-access-card h1 em { color:#edc08d;font-weight:400; }
+.lens-client-access-copy { max-width:390px;margin:20px auto 0;color:#a5a0a8;font-size:11px;line-height:1.85;text-align:center; }
+.lens-client-access-form { display:flex;flex-direction:column;gap:10px;margin-top:28px; }
+.lens-client-access-form label { color:#d8d1c8;font-size:9px;font-weight:800;letter-spacing:.13em;text-transform:uppercase; }
+.lens-client-access-form input { width:100%;min-height:48px;border:1px solid rgba(255,255,255,.13);border-radius:11px;padding:0 14px;outline:none;color:#f5f1eb;background:#0b0b0f;font-size:11px; }
+.lens-client-access-form input:focus { border-color:#d6a36d;box-shadow:0 0 0 3px rgba(214,163,109,.12); }
+.lens-client-access-form input::placeholder { color:#716c74; }
+.lens-client-access-form button { display:inline-flex;min-height:48px;align-items:center;justify-content:center;gap:9px;border:1px solid #f28a35;border-radius:11px;margin-top:4px;color:#1a1008;background:linear-gradient(135deg,#ff9b43,#e96b0a);font-size:10px;font-weight:900;cursor:pointer; }
+.lens-client-access-form button:disabled { opacity:.42;cursor:not-allowed; }
+.lens-client-access-error { margin:0;border:1px solid rgba(226,140,131,.22);border-radius:9px;padding:10px 12px;color:#f0aaa2;background:rgba(226,140,131,.07);font-size:10px;line-height:1.6; }
+.lens-client-access-security { display:flex;align-items:center;justify-content:center;gap:7px;margin-top:22px;color:#8c9f8e;font-size:9px; }
+.lens-client-access-help { margin-top:24px;border-top:1px solid rgba(255,255,255,.08);padding-top:18px;color:#8e8991;font-size:9px;text-align:center; }
+.lens-client-access-help a { display:inline-flex;align-items:center;gap:5px;margin-left:4px;color:#edc08d;font-weight:800;text-decoration:none; }
+.lens-client-access-help a:hover { text-decoration:underline; }
+.lens-client-access-footer { position:absolute;right:12px;bottom:23px;left:12px;display:flex;align-items:center;justify-content:center;gap:8px;color:#716c74;font-size:8px;font-weight:850;letter-spacing:.16em;text-align:center; }
+.lens-auth-client-link { display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:20px;color:#969099;font-size:9px;text-decoration:none; }
+.lens-auth-client-link span { display:inline-flex;align-items:center;gap:6px;color:#edc08d;font-weight:850; }
+.lens-auth-client-link:hover span { color:#fff1dd; }
+@media(max-width:520px) {
+  .lens-client-access { padding:18px 13px 64px; }
+  .lens-client-access-card { border-radius:20px;padding:26px 21px; }
+  .lens-client-access-icon { margin-top:30px; }
+}
