@@ -138,26 +138,26 @@ async function copyOriginal(accessToken: string, source: SelectedMedia, folderId
     method: 'POST', body: JSON.stringify(metadata),
   });
 }
-async function shareFolder(accessToken: string, folderId: string, email: string, eventTitle: string) {
+async function shareFolder(accessToken: string, folderId: string, email: string, eventTitle: string): Promise<{ permissionId: string; notificationSent: boolean }> {
   const params = new URLSearchParams({ supportsAllDrives: 'true', fields: 'permissions(id,type,emailAddress,role)' });
   const permissions = await driveRequest<{ permissions?: Array<{ id: string; type: string; emailAddress?: string; role: string }> }>(
     accessToken,
     DRIVE_API + '/files/' + encodeURIComponent(folderId) + '/permissions?' + params.toString(),
   );
   const existing = (permissions.permissions ?? []).find((item) => item.type === 'user' && item.emailAddress?.toLowerCase() === email);
-  if (existing && ['writer', 'owner', 'organizer', 'fileOrganizer'].includes(existing.role)) return existing.id;
+  if (existing && ['writer', 'owner', 'organizer', 'fileOrganizer'].includes(existing.role)) return { permissionId: existing.id, notificationSent: false };
   if (existing) {
     const update = new URLSearchParams({ supportsAllDrives: 'true', fields: 'id,role' });
     const changed = await driveRequest<{ id: string }>(accessToken, DRIVE_API + '/files/' + encodeURIComponent(folderId) + '/permissions/' + encodeURIComponent(existing.id) + '?' + update.toString(), {
       method: 'PATCH', body: JSON.stringify({ role: 'writer' }),
     });
-    return changed.id;
+    return { permissionId: changed.id, notificationSent: false };
   }
   const create = new URLSearchParams({ supportsAllDrives: 'true', sendNotificationEmail: 'true', emailMessage: 'The final photo selection for ' + eventTitle + ' is ready for album design. The folder contains original, unwatermarked files copied by FRAMVIX Lens.', fields: 'id,type,emailAddress,role' });
   const created = await driveRequest<{ id: string }>(accessToken, DRIVE_API + '/files/' + encodeURIComponent(folderId) + '/permissions?' + create.toString(), {
     method: 'POST', body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: email }),
   });
-  return created.id;
+  return { permissionId: created.id, notificationSent: true };
 }
 async function handleCreate(body: { event_id?: unknown }, ctx: Context) {
   if (ctx.authMode !== 'user') return json({ error: 'Sign in to FRAMVIX Lens before creating a designer handoff.' }, 401);
@@ -247,10 +247,10 @@ async function handleCreate(body: { event_id?: unknown }, ctx: Context) {
       completedCount = nextManifest.length;
     }
 
-    const permissionId = await shareFolder(accessToken, folderId, designerEmail, event.title);
+    const sharing = await shareFolder(accessToken, folderId, designerEmail, event.title);
     const finished = await admin.from('selection_deliveries').update({
       status: 'completed', designer_email: designerEmail, file_count: completedCount,
-      share_permission_id: permissionId, shared_at: new Date().toISOString(), last_error: null,
+      share_permission_id: sharing.permissionId, shared_at: new Date().toISOString(), last_error: null,
       drive_folder_url: folderUrl, updated_at: new Date().toISOString(),
     }).eq('id', deliveryId);
     if (finished.error) throw new Error('The Drive folder was shared, but delivery status could not be saved. Retry to reconcile the status.');
@@ -262,7 +262,7 @@ async function handleCreate(body: { event_id?: unknown }, ctx: Context) {
         metadata: { delivery_id: deliveryId, folder_id: folderId, file_count: completedCount, designer_email: designerEmail },
       });
     } catch { /* Delivery success must not depend on optional activity logging. */ }
-    return json({ status: 'completed', delivery_id: deliveryId, folder_id: folderId, folder_url: folderUrl, file_count: completedCount, designer_email: designerEmail, notification_sent: true });
+    return json({ status: 'completed', delivery_id: deliveryId, folder_id: folderId, folder_url: folderUrl, file_count: completedCount, designer_email: designerEmail, notification_sent: sharing.notificationSent });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Google Drive handoff failed.';
     await admin.from('selection_deliveries').update({ status: 'failed', last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq('id', deliveryId);
