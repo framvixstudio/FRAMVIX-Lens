@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import {
   DEFAULT_EVENT_SETTINGS,
   type EventGuest,
+  type EventGuestHistory,
   type EventFolder,
   type GalleryDesign,
   type LensActivity,
@@ -275,6 +276,7 @@ function mapEventFromRow(
   folders: EventFolder[],
   guests: EventGuest[],
   activityLog: LensActivity[],
+  guestHistory: EventGuestHistory[],
 ): LensEvent {
   const customSettings = row.custom_settings as unknown as {
     watermark?: Partial<WatermarkSettings>;
@@ -324,6 +326,7 @@ function mapEventFromRow(
     settings,
     folders,
     guests,
+    guestHistory,
     galleryDesign: (row.gallery_design ?? {}) as Partial<GalleryDesign>,
     galleryWelcome: row.welcome_message ?? undefined,
     coverMediaId: row.cover_media_id ?? undefined,
@@ -339,6 +342,28 @@ function mapEventFromRow(
   };
 }
 
+function mapMissingGuestHistory(activities: ActivityRow[], guests: EventGuest[]): EventGuestHistory[] {
+  const activeIds = new Set(guests.map((guest) => guest.id));
+  const seen = new Set<string>();
+  const history: EventGuestHistory[] = [];
+  for (const activity of activities) {
+    if (activity.action !== 'guest_registered' && activity.action !== 'guest_returned') continue;
+    const metadata = activity.metadata && typeof activity.metadata === 'object' && !Array.isArray(activity.metadata)
+      ? activity.metadata as Record<string, unknown>
+      : {};
+    const guestId = typeof metadata.guest_access_id === 'string' ? metadata.guest_access_id : '';
+    if (!guestId || activeIds.has(guestId) || seen.has(guestId)) continue;
+    seen.add(guestId);
+    history.push({
+      id: guestId,
+      name: activity.actor_label?.trim() || 'Previous guest',
+      registeredAt: activity.created_at,
+      action: activity.action,
+    });
+  }
+  return history;
+}
+
 export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const [eventsResult, foldersResult, guestsResult, activityResult] = await Promise.all([
@@ -352,12 +377,17 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
   if (guestsResult.error) throw guestsResult.error;
   if (activityResult.error) throw activityResult.error;
 
-  return (eventsResult.data ?? []).map((row) => mapEventFromRow(
-    row,
-    (foldersResult.data ?? []).filter((folder) => folder.event_id === row.id).map(mapFolderFromRow),
-    (guestsResult.data ?? []).filter((guest) => guest.event_id === row.id).map(mapGuestFromRow),
-    (activityResult.data ?? []).filter((activity) => activity.event_id === row.id).map(mapActivityFromRow),
-  ));
+  return (eventsResult.data ?? []).map((row) => {
+    const eventGuests = (guestsResult.data ?? []).filter((guest) => guest.event_id === row.id).map(mapGuestFromRow);
+    const eventActivities = (activityResult.data ?? []).filter((activity) => activity.event_id === row.id);
+    return mapEventFromRow(
+      row,
+      (foldersResult.data ?? []).filter((folder) => folder.event_id === row.id).map(mapFolderFromRow),
+      eventGuests,
+      eventActivities.map(mapActivityFromRow),
+      mapMissingGuestHistory(eventActivities, eventGuests),
+    );
+  });
 }
 
 
