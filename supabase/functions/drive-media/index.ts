@@ -40,6 +40,7 @@ type Access = {
   event_id?: string;
   access_type?: string;
   guest_access_id?: string | null;
+  link_kind?: string;
   event?: Record<string, unknown>;
   permissions?: Record<string, unknown>;
 };
@@ -247,14 +248,19 @@ async function mediaHandler(req: Request, ctx: Context) {
       return json({ error: 'This gallery access type cannot open media.' }, 403);
     }
     const downloadMode = String(access.event?.download_mode ?? 'free');
+    const fullGuestAllPhotos = access.access_type === 'individual' &&
+      access.link_kind === 'full-guest' &&
+      permissions.access_mode === 'all-photos' && permissions.all_photos_allowed === true;
+    const fullGuestDownloadsEnabled = fullGuestAllPhotos && access.event?.guest_downloads_enabled === true &&
+      (downloadMode === 'free' || downloadMode === 'client-only');
     if (variant === 'download') {
-      if (permissions.download_allowed !== true) {
+      if (permissions.download_allowed !== true && !fullGuestDownloadsEnabled) {
         return json({ error: 'Downloads are disabled for this gallery.' }, 403);
       }
       const isGuestGallery = access.access_type === 'individual';
       if (isGuestGallery) {
         if (access.event?.guest_downloads_enabled !== true ||
-            downloadMode === 'disabled' || downloadMode === 'paid' || downloadMode === 'client-only') {
+            downloadMode === 'disabled' || downloadMode === 'paid' || (downloadMode === 'client-only' && !fullGuestDownloadsEnabled)) {
           return json({ error: 'Guest downloads are disabled by the studio.' }, 403);
         }
       } else if (access.access_type === 'client') {
