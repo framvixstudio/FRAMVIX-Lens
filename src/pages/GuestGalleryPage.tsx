@@ -63,6 +63,7 @@ type GuestResponse = {
   event: GuestEvent;
   access_type: 'guest' | 'individual';
   guest_access_id?: string | null;
+  instagram_follow_confirmed?: boolean;
   link_kind?: 'guest' | 'client' | 'full-guest' | 'vip';
   guest_name?: string | null;
   permissions?: {
@@ -458,12 +459,6 @@ export default function GuestGalleryPage(props: Props) {
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
   const watermarkEnabled = Boolean((watermarkSettings.enabled || event?.screenshot_watermark || permissions.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   const watermarkStyle = getWatermarkOverlayStyle(watermarkSettings);
-  const sessionInstagramKey = guestInstagramConfirmationKey(
-    event?.id ?? eventTokenResponse?.event.id ?? '',
-    guestAccess?.guest_access_id,
-    individualToken || token,
-  );
-
   useEffect(() => {
     let active = true;
     const boot = async () => {
@@ -518,7 +513,7 @@ export default function GuestGalleryPage(props: Props) {
           setGuestAccess(data as GuestResponse);
           setSessionId(getSessionId(token));
           setGuestName(typeof data.guest_name === 'string' && data.guest_name.trim() ? data.guest_name : (data.link_kind === 'vip' ? 'VIP Guest' : 'Guest'));
-          setInstagramConfirmed(hasGuestInstagramConfirmation(data.event.id, data.guest_access_id, token));
+          setInstagramConfirmed(data.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(data.event.id, data.guest_access_id, token));
         }
         const legacySavedToken = sessionStorage.getItem(individualTokenKey) ?? '';
         const savedToken = localStorage.getItem(individualTokenKey) ?? legacySavedToken;
@@ -533,7 +528,7 @@ export default function GuestGalleryPage(props: Props) {
             setGuestAccess(individualData as GuestResponse);
             setGuestName(typeof individualData.guest_name === 'string' && individualData.guest_name.trim() ? individualData.guest_name : 'Guest');
             setSessionId(getSessionId(token));
-            setInstagramConfirmed(hasGuestInstagramConfirmation(individualData.event.id, individualData.guest_access_id, savedToken));
+            setInstagramConfirmed(individualData.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(individualData.event.id, individualData.guest_access_id, savedToken));
           } else {
             localStorage.removeItem(individualTokenKey);
             sessionStorage.removeItem(individualTokenKey);
@@ -629,7 +624,7 @@ export default function GuestGalleryPage(props: Props) {
       setConsent(false);
       setConsentSaved(false);
       setRegistrationOpen(false);
-      setInstagramConfirmed(hasGuestInstagramConfirmation(registeredResponse.event.id, registeredResponse.guest_access_id, data.token));
+      setInstagramConfirmed(registeredResponse.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(registeredResponse.event.id, registeredResponse.guest_access_id, data.token));
     } catch (registrationError) {
       setError(registrationError instanceof Error ? registrationError.message : 'Could not register for this event.');
     } finally {
@@ -820,7 +815,17 @@ export default function GuestGalleryPage(props: Props) {
   }
 
   if (registered && event.instagram_follow_required && !instagramPassed) {
-    return <div className="guest-portal-shell"><InstagramFollowGate profileUrl={event.instagram_profile_url || ''} eventName={event.title} onContinue={() => { saveGuestInstagramConfirmation(event.id, guestAccess?.guest_access_id, individualToken || token); setInstagramConfirmed(true); }} /></div>;
+    return <div className="guest-portal-shell"><InstagramFollowGate profileUrl={event.instagram_profile_url || ''} eventName={event.title} onContinue={async () => {
+      if (!supabase || !individualToken) throw new Error('Your guest session is unavailable. Reopen the latest event link and register again.');
+      const { data, error: confirmationError } = await supabase.functions.invoke('gallery-access-drive', {
+        body: { action: 'confirm-instagram', token: individualToken, ...(passwordSession ? { password_session: passwordSession } : {}) },
+      });
+      if (confirmationError || data?.confirmed !== true) {
+        throw new Error(data?.error || confirmationError?.message || 'Could not save your Instagram confirmation. Please try again.');
+      }
+      saveGuestInstagramConfirmation(event.id, guestAccess?.guest_access_id, individualToken);
+      setInstagramConfirmed(true);
+    }} /></div>;
   }
 
   if (!registered) {
