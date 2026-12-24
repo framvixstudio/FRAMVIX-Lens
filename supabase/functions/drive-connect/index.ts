@@ -116,7 +116,9 @@ const handler = withSupabase({ auth: ['user'] }, async (req, ctx) => {
       client_id: credentials.clientId,
       redirect_uri: callback,
       response_type: 'code',
-      scope: 'https://www.googleapis.com/auth/drive.readonly',
+      // drive.file is the narrowest scope that lets Lens copy app-created / Picker-opened originals
+      // into the locked designer delivery folder and grant the designer access.
+      scope: 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file',
       access_type: 'offline',
       include_granted_scopes: 'true',
       prompt: 'consent select_account',
