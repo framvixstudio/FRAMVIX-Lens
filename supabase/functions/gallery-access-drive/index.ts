@@ -439,6 +439,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
     event_id?: string;
     access_type?: string;
     guest_access_id?: string | null;
+    link_kind?: string;
     event?: Record<string, unknown>;
     permissions?: Record<string, unknown>;
   };
@@ -479,7 +480,14 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
 
   let folders: Array<{ id: string; name: string; color: string; sort_order: number }> = [];
   let media: Array<Record<string, unknown>> = [];
-  const permissions = access.permissions ?? {};
+  const permissions = { ...(access.permissions ?? {}) };
+  const fullGuestAllPhotos = access.access_type === 'individual' &&
+    access.link_kind === 'full-guest' &&
+    permissions.access_mode === 'all-photos' && permissions.all_photos_allowed === true;
+  const fullGuestDownloadsEnabled = fullGuestAllPhotos &&
+    access.event.guest_downloads_enabled === true &&
+    ['free', 'client-only'].includes(String(access.event.download_mode ?? 'free'));
+  if (fullGuestDownloadsEnabled) permissions.download_allowed = true;
   const shouldListPhotos = access.access_type === 'client' ||
     (access.access_type === 'individual' &&
       permissions.all_photos_allowed === true &&
@@ -556,6 +564,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
   return jsonResponse({
     event: access.event,
     access_type: access.access_type,
+    link_kind: access.link_kind,
     guest_access_id: access.guest_access_id ?? null,
     permissions,
     folders,
