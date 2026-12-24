@@ -1403,3 +1403,22 @@
   .guest-app-dock { width:calc(100vw - 14px); }
   .guest-app-dock a,.guest-app-dock button { font-size:8px; }
 }
+
+
+/* Guest watermark must overlay the photo instead of taking a row in the media layout. */
+.guest-photo-image > .client-watermark-logo,
+.guest-photo-viewer-media > .client-watermark-logo {
+  position: absolute;
+  z-index: 6;
+  display: block;
+  pointer-events: none;
+  object-fit: contain;
+}
+.guest-photo-image > .client-watermark-logo {
+  max-width: 100%;
+  max-height: 100%;
+}
+.guest-photo-viewer-media > .client-watermark-logo {
+  max-width: 96%;
+  max-height: 92%;
+}
