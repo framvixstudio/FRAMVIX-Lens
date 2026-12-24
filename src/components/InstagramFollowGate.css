@@ -31,3 +31,21 @@
 .instagram-follow-content p strong { color:#fff9f0; }
 .instagram-follow-privacy { color:#aaa095; }
 @media(max-width:520px) { .instagram-follow-page { min-height:100svh; }.instagram-follow-content { padding:26px 21px; } }
+
+
+.instagram-follow-main-site {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 14px;
+  border: 1px solid rgba(211,166,110,.32);
+  border-radius: 99px;
+  padding: 10px 15px;
+  color: #e8c99b;
+  background: rgba(255,255,255,.045);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.instagram-follow-main-site:hover { border-color: #d8752c; color: #fff2dc; background: rgba(216,117,44,.13); }
