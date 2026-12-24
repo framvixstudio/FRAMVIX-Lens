@@ -1050,12 +1050,11 @@ export default function EventStudioWorkspace({
             <div><strong>Previous registrations · access needs renewal</strong><small>These people registered earlier, but their active guest records are no longer present. Their old gallery access is not active.</small></div>
             <span className="event-inline-note">{event.guestHistory?.length ?? 0} historical</span>
           </div>
-          <div className="event-guest-list">
+          <div className="event-history-guest-list">
             {(event.guestHistory ?? []).map((guest) => (
-              <div className="event-guest-row" key={guest.id}>
+              <div className="event-history-guest-row" key={guest.id}>
                 <div className="event-guest-identity"><span className="event-guest-avatar">{guest.name.slice(0,1).toUpperCase()}</span><span><strong>{guest.name}</strong><small>{new Date(guest.registeredAt).toLocaleString('en-IN')} · {guest.action === 'guest_returned' ? 'Returning guest' : 'Registered'}</small></span></div>
-                <span className="event-guest-role">NEEDS RE-REGISTRATION</span>
-                <span className="event-module-foot">No active contact or gallery token is stored for this historical record. Ask the guest to register again using the current event link.</span>
+                <div className="event-history-guest-meta"><span>NEEDS RE-REGISTRATION</span><small>No active contact details or gallery token remain. Ask this guest to register again using the current event link.</small></div>
               </div>
             ))}
           </div>
