@@ -448,6 +448,21 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
     return jsonResponse({ error: 'This gallery link is unavailable.' }, 404);
   }
 
+  let instagramFollowConfirmed = false;
+  if (isUuid(access.guest_access_id)) {
+    const { data: guestRecord, error: guestRecordError } = await admin.from('event_guest_access')
+      .select('instagram_confirmed_at')
+      .eq('id', access.guest_access_id)
+      .eq('owner_id', access.owner_id)
+      .eq('event_id', access.event_id)
+      .maybeSingle();
+    if (guestRecordError) {
+      console.error('guest Instagram confirmation lookup failed:', guestRecordError.code ?? 'unknown');
+    } else {
+      instagramFollowConfirmed = Boolean(guestRecord?.instagram_confirmed_at);
+    }
+  }
+
   // The studio watermark is configured once in its private profile, then exposed
   // only as a token-authorized media-proxy descriptor to this gallery.
   const { data: studioProfile, error: studioProfileError } = await admin.from('studio_profiles')
@@ -563,6 +578,7 @@ async function handleResolve(body: RequestBody, ctx: EdgeContext) {
 
   return jsonResponse({
     event: access.event,
+    instagram_follow_confirmed: instagramFollowConfirmed,
     access_type: access.access_type,
     link_kind: access.link_kind,
     guest_access_id: access.guest_access_id ?? null,
@@ -621,6 +637,25 @@ async function handleRegisterGuest(body: RequestBody, ctx: EdgeContext) {
     token: individualToken,
     password_session: isGalleryToken(body.password_session) ? body.password_session : undefined,
   }, 201);
+}
+
+async function handleConfirmGuestInstagram(body: RequestBody, ctx: EdgeContext) {
+  if (ctx.authMode !== 'user' && ctx.authMode !== 'publishable') {
+    return jsonResponse({ error: 'A valid FRAMVIX Lens app key is required.' }, 401);
+  }
+  if (!isGalleryToken(body.token)) return jsonResponse({ error: 'This registered guest link is unavailable.' }, 404);
+  const admin = ctx.supabaseAdmin as SupabaseAdminClient;
+  const { data, error } = await admin.rpc('lens_confirm_guest_instagram', {
+    p_token_hash: await hashGalleryToken(body.token),
+  });
+  if (error) {
+    const mapped = mapRpcError(error);
+    return jsonResponse({ error: mapped.message }, mapped.status);
+  }
+  const result = data && typeof data === 'object' && !Array.isArray(data)
+    ? data as Record<string, unknown>
+    : {};
+  return jsonResponse({ confirmed: result.confirmed === true, confirmed_at: result.confirmed_at ?? null });
 }
 
 async function handleConsent(body: RequestBody, ctx: EdgeContext) {
@@ -938,6 +973,7 @@ const handler = withSupabase(
     const passwordGatedActions = new Set([
       'resolve',
       'register-guest',
+      'confirm-instagram',
       'set-consent',
       'search-guest',
       'client-selection',
@@ -959,6 +995,8 @@ const handler = withSupabase(
         return await handleResolve(body, ctx);
       case 'register-guest':
         return await handleRegisterGuest(body, ctx);
+      case 'confirm-instagram':
+        return await handleConfirmGuestInstagram(body, ctx);
       case 'set-consent':
         return await handleConsent(body, ctx);
       case 'search-guest':
