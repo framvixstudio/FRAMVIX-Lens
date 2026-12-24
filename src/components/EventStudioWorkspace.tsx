@@ -1044,6 +1044,23 @@ export default function EventStudioWorkspace({
           </div>
         )}
       </section>
+      {(event.guestHistory ?? []).length > 0 && (
+        <section className="event-config-card">
+          <div className="event-config-heading">
+            <div><strong>Previous registrations · access needs renewal</strong><small>These people registered earlier, but their active guest records are no longer present. Their old gallery access is not active.</small></div>
+            <span className="event-inline-note">{event.guestHistory?.length ?? 0} historical</span>
+          </div>
+          <div className="event-guest-list">
+            {(event.guestHistory ?? []).map((guest) => (
+              <div className="event-guest-row" key={guest.id}>
+                <div className="event-guest-identity"><span className="event-guest-avatar">{guest.name.slice(0,1).toUpperCase()}</span><span><strong>{guest.name}</strong><small>{new Date(guest.registeredAt).toLocaleString('en-IN')} · {guest.action === 'guest_returned' ? 'Returning guest' : 'Registered'}</small></span></div>
+                <span className="event-guest-role">NEEDS RE-REGISTRATION</span>
+                <span className="event-module-foot">No active contact or gallery token is stored for this historical record. Ask the guest to register again using the current event link.</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="event-module-foot"><ShieldCheck size={14} /> A gallery link is not a per-person identity. Public guest access is validated against each individual's server-issued token; blocking or revoking a guest denies future requests.</div>
     </div>
   );
