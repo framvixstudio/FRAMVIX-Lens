@@ -230,7 +230,6 @@ function CloudClientGallery({
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
-  const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const swipeModeOpen = selectionPhase !== 'locked' && !(selectionPhase === 'final' && selectionExpired);
   const swipeAction: 'favorite' | 'selection' = selectionPhase === 'final' ? 'selection' : 'favorite';
   const swipeCount = swipeAction === 'selection' ? selected.length : favorites.length;
@@ -245,7 +244,7 @@ function CloudClientGallery({
   }, [activePhotoIndex, photos]);
   const selectionDeckPhoto = photos[Math.min(selectionDeckIndex, Math.max(0, photos.length - 1))] ?? null;
   const decideSelectionDeck = async (select: boolean) => {
-    if (!selectionDeckPhoto) return;
+    if (!selectionDeckPhoto || busyPhoto) return;
     const alreadyChosen = swipeAction === 'selection'
       ? Boolean(selectionDeckPhoto.client_selected)
       : Boolean(selectionDeckPhoto.client_favorited);
@@ -267,8 +266,11 @@ function CloudClientGallery({
     setSelectionDragX(0);
   };
   const handleDeckPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!selectionOpen || !selectionDeckPhoto) return;
+    // Shortlist is the default phase; allow the swipe deck in both shortlist and final phases.
+    // The previous selectionOpen-only guard accidentally disabled Tinder gestures during shortlist.
+    if (!swipeModeOpen || !selectionDeckPhoto || busyPhoto) return;
     selectionPointerRef.current = { pointerId: event.pointerId, startX: event.clientX };
+    setSelectionDragX(0);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const handleDeckPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -439,8 +441,8 @@ function CloudClientGallery({
                     <div className="client-swipe-photo-meta"><span>PHOTO {selectionDeckIndex + 1} / {photos.length}</span><strong>{selectionDeckPhoto.name}</strong><small>{(swipeAction === 'selection' ? selectionDeckPhoto.client_selected : selectionDeckPhoto.client_favorited) ? (swipeAction === 'selection' ? 'Already selected for delivery' : 'Already on your shortlist') : 'A moment from your event'}</small></div>
                   </div>
                   <div className="client-swipe-actions">
-                    <button type="button" className="client-swipe-skip" onClick={() => void decideSelectionDeck(false)}><X size={19} /> Skip</button>
-                    <button type="button" className="client-swipe-select" onClick={() => void decideSelectionDeck(true)} disabled={!swipeModeOpen || (swipeAction === 'selection' && !selectionDeckPhoto.client_selected && maxSelections > 0 && selected.length >= maxSelections)}><Check size={19} /> {swipeAction === 'selection' ? (selectionDeckPhoto.client_selected ? 'Already selected' : 'Select for delivery') : (selectionDeckPhoto.client_favorited ? 'Already shortlisted' : 'Add to shortlist')}</button>
+                    <button type="button" className="client-swipe-skip" onClick={() => void decideSelectionDeck(false)} disabled={Boolean(busyPhoto)}><X size={19} /> Skip</button>
+                    <button type="button" className="client-swipe-select" onClick={() => void decideSelectionDeck(true)} disabled={Boolean(busyPhoto) || !swipeModeOpen || (swipeAction === 'selection' && !selectionDeckPhoto.client_selected && maxSelections > 0 && selected.length >= maxSelections)}><Check size={19} /> {swipeAction === 'selection' ? (selectionDeckPhoto.client_selected ? 'Already selected' : 'Select for delivery') : (selectionDeckPhoto.client_favorited ? 'Already shortlisted' : 'Add to shortlist')}</button>
                   </div>
                   {selectionDeckIndex > 0 && <button type="button" className="client-swipe-back" onClick={() => { setSelectionDeckIndex((index) => Math.max(0, index - 1)); setSelectionDragX(0); }}>Review previous photo</button>}
                 </div>
