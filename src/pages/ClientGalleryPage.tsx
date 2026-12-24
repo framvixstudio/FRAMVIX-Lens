@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import {
   ArrowRight,
   Aperture,
+  ExternalLink,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -385,7 +386,7 @@ function CloudClientGallery({
     <div className={galleryDesignClasses(design)} style={designStyle}>
       <header className="client-gallery-header">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-        <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT COLLECTION</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
+        <div className="client-header-right"><a className="client-main-site-link" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Main website <ExternalLink size={13} /></a><span><ShieldCheck size={13} /> PRIVATE CLIENT COLLECTION</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
       </header>
       <main className="client-gallery-main">
         <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">
