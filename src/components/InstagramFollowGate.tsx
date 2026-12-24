@@ -45,6 +45,7 @@ export default function InstagramFollowGate({ profileUrl, eventName, onContinue 
             I've followed — continue <ArrowRight size={17} />
           </button>
           <div className="instagram-follow-privacy"><ShieldCheck size={16} /><span>Instagram does not provide this gallery with a reliable follow-status check. Your confirmation is manual; this page will not pretend a follow was automatically verified.</span></div>
+          <a className="instagram-follow-main-site" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Visit FRAMVIX website <ExternalLink size={13} /></a>
           <small className="instagram-follow-handle">FRAMVIX STUDIO · PRIVATE EVENT GALLERY</small>
         </div>
       </section>
