@@ -108,6 +108,7 @@ type Props = {
     selectedMedia: MediaAsset[],
     onProgress: (completed: number, total: number, filename: string) => void,
   ) => Promise<void>;
+  onCreateSelectionDelivery: (event: LensEvent) => Promise<{ folderUrl: string; folderId: string; fileCount: number; designerEmail: string; notificationSent: boolean }>;
   onDeleteEvent: (event: LensEvent) => void;
   onOpenCatEye: (eventId: string) => void;
 };
@@ -414,6 +415,7 @@ export default function EventStudioWorkspace({
   onExport,
   onUpdateSelection,
   onExportSelected,
+  onCreateSelectionDelivery,
   onDeleteEvent,
   onOpenCatEye,
 }: Props) {
@@ -447,6 +449,9 @@ export default function EventStudioWorkspace({
   const [selectionView, setSelectionView] = useState<'shortlist' | 'final'>('shortlist');
   const [selectionExporting, setSelectionExporting] = useState(false);
   const [selectionExportProgress, setSelectionExportProgress] = useState({ completed: 0, total: 0, filename: '' });
+  const [selectionDeliveryBusy, setSelectionDeliveryBusy] = useState(false);
+  const [selectionDeliveryError, setSelectionDeliveryError] = useState('');
+  const [selectionDelivery, setSelectionDelivery] = useState<{ folderUrl: string; folderId: string; fileCount: number; designerEmail: string; notificationSent: boolean } | null>(null);
 
   useEffect(() => {
     const next = { ...DEFAULT_WATERMARK_SETTINGS, ...studioWatermark };
@@ -622,11 +627,35 @@ export default function EventStudioWorkspace({
     void save({ coverMediaId: assetId || undefined }, 'Cover photo changed', assetId ? 'Selected cover photo updated' : 'Cover photo reset');
   };
 
-  const updateSelectionPhase = (phase: SelectionPhase) => {
-    updateSettings({
-      selectionPhase: phase,
-      selectionLockedAt: phase === 'locked' ? new Date().toISOString() : undefined,
-    }, phase === 'locked' ? 'Client selection locked' : 'Client selection phase changed');
+  const runSelectionDelivery = async () => {
+    if (settings.selectionPhase !== 'locked' || finalSelection.length === 0 || selectionDeliveryBusy) return;
+    setSelectionDeliveryBusy(true);
+    setSelectionDeliveryError('');
+    try {
+      const result = await onCreateSelectionDelivery(event);
+      setSelectionDelivery(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not create the Drive handoff.';
+      setSelectionDeliveryError(message);
+    } finally {
+      setSelectionDeliveryBusy(false);
+    }
+  };
+
+  const updateSelectionPhase = async (phase: SelectionPhase) => {
+    await save({
+      settings: {
+        ...settings,
+        selectionPhase: phase,
+        selectionLockedAt: phase === 'locked' ? new Date().toISOString() : undefined,
+      },
+    }, phase === 'locked' ? 'Client selection locked' : 'Client selection phase changed', 'Selection workflow changed to ' + phase);
+    if (phase === 'locked') {
+      await runSelectionDelivery();
+    } else {
+      setSelectionDelivery(null);
+      setSelectionDeliveryError('');
+    }
   };
 
   const handleMediaOpen = (asset: MediaAsset) => onOpenPhoto(asset);
@@ -1273,7 +1302,9 @@ export default function EventStudioWorkspace({
                 ? 'Review client favourites, then open the final-selection stage.'
                 : settings.selectionPhase === 'final'
                   ? 'The client can still add or remove final picks. Lock the selection when approval is complete.'
-                  : 'These picks are locked. Download their original Drive files as a ZIP for your album designer.'}
+                  : selectionDelivery
+                    ? 'The original photos are copied to a separate Drive folder and shared with ' + selectionDelivery.designerEmail + '.'
+                    : 'These picks are locked. FRAMVIX will create a clean Drive delivery folder and share it with your album designer.'}
             </p>
           </div>
           <div className="event-selection-export-actions">
@@ -1301,6 +1332,21 @@ export default function EventStudioWorkspace({
               </button>
             )}
             <button
+              className="btn-primary event-selection-drive-handoff"
+              disabled={settings.selectionPhase !== 'locked' || finalSelection.length === 0 || selectionDeliveryBusy}
+              onClick={() => {
+                if (selectionDelivery?.folderUrl) window.open(selectionDelivery.folderUrl, '_blank', 'noopener,noreferrer');
+                else void runSelectionDelivery();
+              }}
+            >
+              <HardDrive size={14} />
+              {selectionDeliveryBusy
+                ? 'Creating Drive folder…'
+                : selectionDelivery?.folderUrl
+                  ? 'Open Drive handoff folder'
+                  : 'Create / retry Drive handoff'}
+            </button>
+            <button
               className="btn-outline event-selection-original-export"
               disabled={settings.selectionPhase !== 'locked' || finalSelection.length === 0 || selectionExporting}
               onClick={async () => {
@@ -1318,9 +1364,12 @@ export default function EventStudioWorkspace({
               <Download size={14} />
               {selectionExporting
                 ? 'Preparing ' + selectionExportProgress.completed + '/' + selectionExportProgress.total
-                : 'Download original ZIP (' + finalSelection.length + ')'}
+                : 'Download ZIP (' + finalSelection.length + ')'}
             </button>
           </div>
+          {selectionDeliveryBusy && <div className="event-selection-export-progress" role="status"><div><span style={{ width: '100%' }} /></div><small>Copying original Drive files, sharing the folder and sending the Google Drive notification…</small></div>}
+          {selectionDelivery && <div className="event-inline-note event-selection-delivery-ready"><ShieldCheck size={14} /> {selectionDelivery.fileCount} original photo(s) shared with {selectionDelivery.designerEmail}. Google Drive has been asked to email the sharing notification. <a href={selectionDelivery.folderUrl} target="_blank" rel="noreferrer">Open delivery folder</a></div>}
+          {selectionDeliveryError && <div className="event-inline-note event-selection-delivery-error" role="alert"><CircleAlert size={14} /> {selectionDeliveryError} Use “Create / retry Drive handoff” after fixing the issue.</div>}
           {selectionExporting && (
             <div className="event-selection-export-progress" role="status">
               <div><span style={{ width: (selectionExportProgress.total ? selectionExportProgress.completed / selectionExportProgress.total * 100 : 0) + '%' }} /></div>
