@@ -1279,3 +1279,127 @@
   .guest-profile-detail strong { font-size: 10px; }
 }
 
+
+
+/* FRAMVIX orange / black / white brand tokens for the guest-facing app. */
+.guest-portal-shell {
+  --framvix-orange:#f26a21;
+  --framvix-black:#111111;
+  --framvix-white:#ffffff;
+  color:#f7f7f5;
+  background:#111111;
+  overflow-x:clip;
+}
+.guest-landing-header,
+.guest-dashboard-header,
+.guest-folder-tabs,
+.guest-app-dock,
+.guest-landing-app-dock {
+  border-color:rgba(242,106,33,.28);
+  background:rgba(17,17,17,.96);
+}
+.guest-landing-header img,
+.guest-dashboard-header>img { max-width:min(174px,46vw); }
+.guest-dashboard-hero-index,
+.guest-dashboard-hero-copy .eyebrow,
+.guest-dashboard-section-heading .eyebrow { color:#ff9b68; }
+.guest-dashboard-stats>div { border-color:rgba(242,106,33,.24); }
+.guest-dashboard-stats>div strong { color:#f26a21; }
+.guest-folder-tabs button.is-active,
+.guest-folder-tabs button[aria-selected="true"] {
+  border-color:#f26a21;
+  color:#111;
+  background:#f26a21;
+}
+.guest-photo-actions button.is-active,
+.guest-app-dock a.is-home,
+.guest-landing-app-dock button,
+.guest-search-button,
+.guest-view-gallery-button {
+  border-color:#f26a21;
+  color:#111;
+  background:#f26a21;
+}
+.guest-photo-actions button {
+  border-color:rgba(242,106,33,.25);
+  color:#111;
+  background:#fff;
+}
+.guest-live-search-panel,
+.guest-search-panel {
+  border-color:rgba(242,106,33,.28);
+  background:#191919;
+  color:#fff;
+}
+.guest-search-title strong,
+.guest-dashboard-section-heading h2,
+.guest-dashboard-welcome h1 { color:#fff; }
+.guest-consent,
+.guest-privacy-note,
+.guest-engine-status { color:#dedede; }
+.guest-consent input:checked { accent-color:#f26a21; }
+.guest-profile-sheet {
+  border-color:rgba(242,106,33,.25);
+  background:#171717;
+  color:#fff;
+}
+.guest-profile-card { border-color:rgba(242,106,33,.2); background:#202020; }
+.guest-profile-identity strong,
+.guest-profile-card h3,
+.guest-profile-detail strong { color:#fff; }
+.guest-profile-section-title>span,
+.guest-profile-secure { color:#ff9b68; }
+.guest-photo-viewer {
+  border:1px solid rgba(242,106,33,.28);
+  background:#111;
+}
+.guest-photo-viewer>footer button {
+  border-color:#f26a21;
+  color:#111;
+  background:#f26a21;
+}
+.guest-viewer-counter { border-color:rgba(242,106,33,.35); color:#ff9b68; }
+.guest-viewer-nav:hover:not(:disabled) { border-color:#f26a21; color:#111; background:#f26a21; }
+.guest-dashboard-footer { border-color:rgba(242,106,33,.22); background:#111; }
+.guest-app-dock a { color:#f4f4f4; }
+.guest-app-dock a.is-home { color:#111; }
+.guest-portal-shell button:focus-visible,
+.guest-portal-shell a:focus-visible,
+.guest-portal-shell input:focus-visible {
+  outline:2px solid #f26a21;
+  outline-offset:3px;
+}
+@media (max-width:760px) {
+  .guest-portal-shell { min-height:100dvh; width:100%; min-width:0; }
+  .guest-dashboard-main { width:100%; min-width:0; padding:12px 12px calc(120px + env(safe-area-inset-bottom)); }
+  .guest-dashboard-hero,
+  .guest-dashboard-welcome,
+  .guest-dashboard-stats,
+  .guest-live-search-panel,
+  .guest-matches { min-width:0; max-width:100%; }
+  .guest-dashboard-hero { min-height:clamp(290px,56svh,430px); border-radius:18px; }
+  .guest-dashboard-hero-copy { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  .guest-dashboard-hero-copy h1 { font-size:clamp(32px,9vw,52px); overflow-wrap:anywhere; }
+  .guest-dashboard-section-heading { min-width:0; gap:10px; flex-wrap:wrap; }
+  .guest-dashboard-section-heading h2 { font-size:clamp(25px,7vw,34px); }
+  .guest-dashboard-photo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .guest-photo-card { min-width:0; max-width:100%; overflow:hidden; border:1px solid rgba(242,106,33,.18); border-radius:14px; }
+  .guest-photo-image { width:100%; aspect-ratio:3/4; }
+  .guest-photo-actions { min-height:48px; padding:6px 8px; }
+  .guest-photo-actions button { width:36px; height:36px; border-radius:11px; }
+  .guest-app-dock { width:calc(100vw - 20px); max-width:460px; bottom:max(8px,env(safe-area-inset-bottom)); }
+  .guest-app-dock a,.guest-app-dock button { min-width:0; min-height:50px; padding-inline:4px; font-size:9px; }
+  .guest-photo-viewer-backdrop { padding:7px; }
+  .guest-photo-viewer { width:100%; height:calc(100dvh - 14px); max-height:calc(100dvh - 14px); border-radius:18px; }
+  .guest-photo-viewer>header,.guest-photo-viewer>footer { min-width:0; flex-wrap:wrap; gap:8px; padding-inline:12px; }
+  .guest-photo-viewer>header>div { min-width:0; flex:1; }
+  .guest-photo-viewer>header strong { overflow-wrap:anywhere; }
+  .guest-profile-sheet { width:100%; max-height:92dvh; padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+}
+@media (max-width:390px) {
+  .guest-dashboard-main { padding-inline:9px; }
+  .guest-dashboard-photo-grid { gap:7px; }
+  .guest-photo-actions { gap:5px; }
+  .guest-app-dock { width:calc(100vw - 14px); }
+  .guest-app-dock a,.guest-app-dock button { font-size:8px; }
+}

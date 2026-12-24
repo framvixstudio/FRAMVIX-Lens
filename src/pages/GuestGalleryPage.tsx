@@ -476,7 +476,7 @@ export default function GuestGalleryPage(props: Props) {
     };
     void boot();
     return () => { active = false; };
-  }, [token, passwordAttempt]);
+  }, [token, individualTokenKey, passwordAttempt]);
 
   const switchGuest = () => {
     try {
