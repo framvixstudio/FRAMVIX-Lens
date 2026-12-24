@@ -230,6 +230,7 @@ function CloudClientGallery({
   const selectionPhase = gallery.event.selection_phase ?? 'shortlist';
   const selectionDeadline = gallery.event.selection_deadline ? new Date(gallery.event.selection_deadline).getTime() : null;
   const selectionExpired = Boolean(selectionDeadline && selectionDeadline < Date.now());
+  const selectionOpen = selectionPhase === 'final' && !selectionExpired;
   const swipeModeOpen = selectionPhase !== 'locked' && !(selectionPhase === 'final' && selectionExpired);
   const swipeAction: 'favorite' | 'selection' = selectionPhase === 'final' ? 'selection' : 'favorite';
   const swipeCount = swipeAction === 'selection' ? selected.length : favorites.length;
