@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import {
   DEFAULT_EVENT_SETTINGS,
   type EventGuest,
+  type EventGuestHistory,
   type EventFolder,
   type GalleryDesign,
   type LensActivity,
@@ -130,6 +131,33 @@ function mapGuestToRow(ownerId: string, eventId: string, guest: EventGuest): Gue
   };
 }
 
+export async function saveCloudGuestAccess(ownerId: string, eventId: string, guest: EventGuest) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!isDatabaseUuid(ownerId) || !isDatabaseUuid(eventId)) {
+    return { synced: false, reason: 'Guest access can only be saved for a cloud event.' };
+  }
+  const row = mapGuestToRow(ownerId, eventId, guest);
+  if (!row) throw new Error('Guest record ID is not a valid database UUID.');
+  const { error } = await supabase.from('event_guest_access').upsert(row, { onConflict: 'id' });
+  if (error) throw error;
+  return { synced: true };
+}
+
+export async function deleteCloudGuestAccess(ownerId: string, eventId: string, guestId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!isDatabaseUuid(ownerId) || !isDatabaseUuid(eventId) || !isDatabaseUuid(guestId)) {
+    return { synced: false, reason: 'Guest access can only be removed from a cloud event.' };
+  }
+  const { error } = await supabase.from('event_guest_access')
+    .delete()
+    .eq('owner_id', ownerId)
+    .eq('event_id', eventId)
+    .eq('id', guestId);
+  if (error) throw error;
+  // The database cascades this guest's individual gallery tokens with the row.
+  return { synced: true };
+}
+
 export async function ensureStudioProfile(userId: string, email?: string | null) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { error } = await supabase.from('studio_profiles').upsert({
@@ -160,33 +188,20 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
     if (error) throw error;
   }
 
-  const guests = (event.guests ?? [])
-    .map((guest) => mapGuestToRow(ownerId, event.id, guest))
-    .filter((guest): guest is GuestInsert => Boolean(guest));
-  if (guests.length) {
-    const { error } = await supabase.from('event_guest_access').upsert(guests, { onConflict: 'id' });
-    if (error) throw error;
-  }
-
-  // Keep cloud children in sync with the event draft. Upserts alone leave
-  // deleted folders/guests behind, causing them to reappear after refresh.
-  const [existingFoldersResult, existingGuestsResult] = await Promise.all([
-    supabase
-      .from('event_folders')
-      .select('id')
-      .eq('owner_id', ownerId)
-      .eq('event_id', event.id),
-    supabase
-      .from('event_guest_access')
-      .select('id')
-      .eq('owner_id', ownerId)
-      .eq('event_id', event.id),
-  ]);
-  if (existingFoldersResult.error) throw existingFoldersResult.error;
-  if (existingGuestsResult.error) throw existingGuestsResult.error;
+  // Guest registrations are independent, concurrent database records. Do not
+  // treat an event snapshot as a full guest-table replacement: a snapshot may
+  // be older than a registration made from another browser/device. Guest rows
+  // are persisted through the explicit saveCloudGuestAccess/deleteCloudGuestAccess
+  // helpers below, so ordinary event saves can never erase new registrations.
+  const { data: existingFolders, error: existingFoldersError } = await supabase
+    .from('event_folders')
+    .select('id')
+    .eq('owner_id', ownerId)
+    .eq('event_id', event.id);
+  if (existingFoldersError) throw existingFoldersError;
 
   const currentFolderIds = new Set(folders.map((folder) => folder.id));
-  const staleFolderIds = (existingFoldersResult.data ?? [])
+  const staleFolderIds = (existingFolders ?? [])
     .map((folder) => folder.id)
     .filter((folderId) => !currentFolderIds.has(folderId));
   if (staleFolderIds.length) {
@@ -199,19 +214,6 @@ export async function saveEventToCloud(ownerId: string, event: LensEvent) {
     if (error) throw error;
   }
 
-  const currentGuestIds = new Set(guests.map((guest) => guest.id));
-  const staleGuestIds = (existingGuestsResult.data ?? [])
-    .map((guest) => guest.id)
-    .filter((guestId) => !currentGuestIds.has(guestId));
-  if (staleGuestIds.length) {
-    const { error } = await supabase
-      .from('event_guest_access')
-      .delete()
-      .eq('owner_id', ownerId)
-      .eq('event_id', event.id)
-      .in('id', staleGuestIds);
-    if (error) throw error;
-  }
 
   const activities = (event.activityLog ?? [])
     .filter((item) => isDatabaseUuid(item.id))
@@ -274,6 +276,7 @@ function mapEventFromRow(
   folders: EventFolder[],
   guests: EventGuest[],
   activityLog: LensActivity[],
+  guestHistory: EventGuestHistory[],
 ): LensEvent {
   const customSettings = row.custom_settings as unknown as {
     watermark?: Partial<WatermarkSettings>;
@@ -323,6 +326,7 @@ function mapEventFromRow(
     settings,
     folders,
     guests,
+    guestHistory,
     galleryDesign: (row.gallery_design ?? {}) as Partial<GalleryDesign>,
     galleryWelcome: row.welcome_message ?? undefined,
     coverMediaId: row.cover_media_id ?? undefined,
@@ -338,6 +342,28 @@ function mapEventFromRow(
   };
 }
 
+function mapMissingGuestHistory(activities: ActivityRow[], guests: EventGuest[]): EventGuestHistory[] {
+  const activeIds = new Set(guests.map((guest) => guest.id));
+  const seen = new Set<string>();
+  const history: EventGuestHistory[] = [];
+  for (const activity of activities) {
+    if (activity.action !== 'guest_registered' && activity.action !== 'guest_returned') continue;
+    const metadata = activity.metadata && typeof activity.metadata === 'object' && !Array.isArray(activity.metadata)
+      ? activity.metadata as Record<string, unknown>
+      : {};
+    const guestId = typeof metadata.guest_access_id === 'string' ? metadata.guest_access_id : '';
+    if (!guestId || activeIds.has(guestId) || seen.has(guestId)) continue;
+    seen.add(guestId);
+    history.push({
+      id: guestId,
+      name: activity.actor_label?.trim() || 'Previous guest',
+      registeredAt: activity.created_at,
+      action: activity.action,
+    });
+  }
+  return history;
+}
+
 export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const [eventsResult, foldersResult, guestsResult, activityResult] = await Promise.all([
@@ -351,12 +377,17 @@ export async function loadCloudEvents(ownerId: string): Promise<LensEvent[]> {
   if (guestsResult.error) throw guestsResult.error;
   if (activityResult.error) throw activityResult.error;
 
-  return (eventsResult.data ?? []).map((row) => mapEventFromRow(
-    row,
-    (foldersResult.data ?? []).filter((folder) => folder.event_id === row.id).map(mapFolderFromRow),
-    (guestsResult.data ?? []).filter((guest) => guest.event_id === row.id).map(mapGuestFromRow),
-    (activityResult.data ?? []).filter((activity) => activity.event_id === row.id).map(mapActivityFromRow),
-  ));
+  return (eventsResult.data ?? []).map((row) => {
+    const eventGuests = (guestsResult.data ?? []).filter((guest) => guest.event_id === row.id).map(mapGuestFromRow);
+    const eventActivities = (activityResult.data ?? []).filter((activity) => activity.event_id === row.id);
+    return mapEventFromRow(
+      row,
+      (foldersResult.data ?? []).filter((folder) => folder.event_id === row.id).map(mapFolderFromRow),
+      eventGuests,
+      eventActivities.map(mapActivityFromRow),
+      mapMissingGuestHistory(eventActivities, eventGuests),
+    );
+  });
 }
 
 

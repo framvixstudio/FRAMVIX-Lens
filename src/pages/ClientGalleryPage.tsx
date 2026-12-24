@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import {
   ArrowRight,
   Aperture,
+  ExternalLink,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -193,7 +194,23 @@ function CloudClientGallery({
   const [selectionViewerPhoto, setSelectionViewerPhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const selectionPointerRef = useRef<{ pointerId: number; startX: number } | null>(null);
   const suppressNextDeckClickRef = useRef(false);
-  const [instagramConfirmed, setInstagramConfirmed] = useState(() => sessionStorage.getItem('framvix-lens:instagram-confirmed:client:' + token) === '1');
+  const clientInstagramStorageKey = 'framvix-lens:instagram-confirmed:client:' + token;
+  const [instagramConfirmed, setInstagramConfirmed] = useState(() => {
+    try {
+      return localStorage.getItem(clientInstagramStorageKey) === '1' || sessionStorage.getItem(clientInstagramStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(clientInstagramStorageKey) === '1' || sessionStorage.getItem(clientInstagramStorageKey) === '1') {
+        setInstagramConfirmed(true);
+      }
+    } catch {
+      // Keep the in-memory confirmation state when browser storage is unavailable.
+    }
+  }, [clientInstagramStorageKey]);
   const savedDesign = gallery.event.gallery_design ?? {};
   const design = normalizeGalleryDesign({
     ...savedDesign,
@@ -311,7 +328,12 @@ function CloudClientGallery({
       profileUrl={gallery.event.instagram_profile_url ?? ''}
       eventName={gallery.event.title}
       onContinue={() => {
-        sessionStorage.setItem('framvix-lens:instagram-confirmed:client:' + token, '1');
+        try {
+          localStorage.setItem(clientInstagramStorageKey, '1');
+          sessionStorage.setItem(clientInstagramStorageKey, '1');
+        } catch {
+          // Keep the current page usable when browser storage is disabled.
+        }
         setInstagramConfirmed(true);
       }}
     />;
@@ -364,7 +386,7 @@ function CloudClientGallery({
     <div className={galleryDesignClasses(design)} style={designStyle}>
       <header className="client-gallery-header">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-        <div className="client-header-right"><span><ShieldCheck size={13} /> PRIVATE CLIENT COLLECTION</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
+        <div className="client-header-right"><a className="client-main-site-link" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Main website <ExternalLink size={13} /></a><span><ShieldCheck size={13} /> PRIVATE CLIENT COLLECTION</span><span className="client-avatar">{(gallery.event.client_name || gallery.event.title).slice(0, 1).toUpperCase()}</span></div>
       </header>
       <main className="client-gallery-main">
         <section className={'client-cover client-cover-layout-' + design.heroLayout} id="client-gallery-top">

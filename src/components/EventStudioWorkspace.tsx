@@ -101,6 +101,8 @@ type Props = {
   onSaveMedia: (asset: MediaAsset) => Promise<void>;
   onFavorite: (asset: MediaAsset) => void;
   onDeleteMedia: (asset: MediaAsset) => void;
+  onSaveGuestAccess: (eventId: string, guest: EventGuest) => Promise<void>;
+  onRemoveGuestAccess: (eventId: string, guestId: string) => Promise<void>;
   onExport: (event: LensEvent) => void;
   onUpdateSelection: (eventId: string, mediaAssetId: string, selected: boolean) => Promise<void>;
   onExportSelected: (
@@ -412,6 +414,8 @@ export default function EventStudioWorkspace({
   onSaveMedia,
   onFavorite,
   onDeleteMedia,
+  onSaveGuestAccess,
+  onRemoveGuestAccess,
   onExport,
   onUpdateSelection,
   onExportSelected,
@@ -532,12 +536,20 @@ export default function EventStudioWorkspace({
     void save({ settings: { ...settings, ...patch } }, action, Object.entries(patch).map(([key, value]) => key + ': ' + String(value)).join(', '));
   };
 
-  const updateGuest = (guestId: string, patch: Partial<EventGuest>) => {
-    const nextGuests = guests.map((guest) => guest.id === guestId ? { ...guest, ...patch } : guest);
-    void save({ guests: nextGuests }, 'Guest access updated', 'Updated permissions for ' + (guests.find((guest) => guest.id === guestId)?.name ?? 'guest'));
+  const updateGuest = async (guestId: string, patch: Partial<EventGuest>) => {
+    const currentGuest = guests.find((guest) => guest.id === guestId);
+    if (!currentGuest) return;
+    const updatedGuest = { ...currentGuest, ...patch };
+    const nextGuests = guests.map((guest) => guest.id === guestId ? updatedGuest : guest);
+    try {
+      await onSaveGuestAccess(event.id, updatedGuest);
+      await save({ guests: nextGuests }, 'Guest access updated', 'Updated permissions for ' + currentGuest.name);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not update this guest access record.');
+    }
   };
 
-  const addGuest = (formEvent: FormEvent<HTMLFormElement>) => {
+  const addGuest = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
     if (!guestName.trim()) return;
     const guest: EventGuest = {
@@ -554,16 +566,26 @@ export default function EventStudioWorkspace({
       accessMode: 'selfie-only',
       registeredAt: new Date().toISOString(),
     };
-    void save({ guests: [...guests, guest] }, 'Guest registered', guest.name + ' added to event access list');
-    setGuestName('');
-    setGuestMobile('');
-    setGuestEmail('');
-    setGuestRole('guest');
+    try {
+      await onSaveGuestAccess(event.id, guest);
+      await save({ guests: [...guests, guest] }, 'Guest registered', guest.name + ' added to event access list');
+      setGuestName('');
+      setGuestMobile('');
+      setGuestEmail('');
+      setGuestRole('guest');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not add this guest to the registry.');
+    }
   };
 
-  const removeGuest = (guest: EventGuest) => {
-    if (!window.confirm('Remove ' + guest.name + ' from this event access list?')) return;
-    void save({ guests: guests.filter((item) => item.id !== guest.id) }, 'Guest removed', guest.name + ' access record removed');
+  const removeGuest = async (guest: EventGuest) => {
+    if (!window.confirm('Remove ' + guest.name + ' from this event access list? Their individual gallery access will also be revoked.')) return;
+    try {
+      await onRemoveGuestAccess(event.id, guest.id);
+      await save({ guests: guests.filter((item) => item.id !== guest.id) }, 'Guest removed', guest.name + ' access record and gallery link revoked');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not remove this guest access record.');
+    }
   };
 
   const addFolder = (formEvent: FormEvent<HTMLFormElement>) => {
@@ -1022,6 +1044,22 @@ export default function EventStudioWorkspace({
           </div>
         )}
       </section>
+      {(event.guestHistory ?? []).length > 0 && (
+        <section className="event-config-card">
+          <div className="event-config-heading">
+            <div><strong>Previous registrations · access needs renewal</strong><small>These people registered earlier, but their active guest records are no longer present. Their old gallery access is not active.</small></div>
+            <span className="event-inline-note">{event.guestHistory?.length ?? 0} historical</span>
+          </div>
+          <div className="event-history-guest-list">
+            {(event.guestHistory ?? []).map((guest) => (
+              <div className="event-history-guest-row" key={guest.id}>
+                <div className="event-guest-identity"><span className="event-guest-avatar">{guest.name.slice(0,1).toUpperCase()}</span><span><strong>{guest.name}</strong><small>{new Date(guest.registeredAt).toLocaleString('en-IN')} · {guest.action === 'guest_returned' ? 'Returning guest' : 'Registered'}</small></span></div>
+                <div className="event-history-guest-meta"><span>NEEDS RE-REGISTRATION</span><small>No active contact details or gallery token remain. Ask this guest to register again using the current event link.</small></div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="event-module-foot"><ShieldCheck size={14} /> A gallery link is not a per-person identity. Public guest access is validated against each individual's server-issued token; blocking or revoking a guest denies future requests.</div>
     </div>
   );

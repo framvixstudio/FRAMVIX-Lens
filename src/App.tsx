@@ -76,7 +76,7 @@ import type { Session } from '@supabase/supabase-js';
 import type { Json } from './lib/database.types';
 import AuthScreen from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
+import { deleteCloudGuestAccess, deleteEventFromCloud, deleteMediaFromCloud, ensureStudioProfile, loadCloudEvents, loadCloudMedia, saveCloudGuestAccess, saveEventToCloud, updateCloudMediaMetadata, saveDriveOriginalReference } from './lib/cloud-workspace';
 import { extractFaceDescriptors, findFaceMatches, loadFaceModels } from './lib/face-engine';
 import { createDeliveryBlob, fetchDriveMediaBlob, triggerBlobDownload } from './lib/drive-delivery';
 import ClientGalleryPage from './pages/ClientGalleryPage';
@@ -195,6 +195,10 @@ function Workspace() {
         // this prevents a failed offline/cloud save from being overwritten by stale data.
         return {
           ...latestEvent,
+          // Registrations are written directly by the public guest-access RPC.
+          // Always trust the latest cloud child rows over a possibly older local event snapshot.
+          guests: cloudEvent.guests ?? [],
+          guestHistory: cloudEvent.guestHistory ?? [],
           ...(hasGlobalLogo ? { watermark: globalWatermark } : {}),
           // Raw bearer tokens stay in this browser's IndexedDB and are never written to cloud rows.
           clientShareToken: localEvent.clientShareToken,
@@ -651,6 +655,16 @@ function Workspace() {
     else if (action) notify(action + ' saved.', 'success');
   }, [authSession?.user?.id, notify, refresh]);
 
+  const handleSaveGuestAccess = useCallback(async (eventId: string, guest: EventGuest) => {
+    if (!authUserId || !supabase) return;
+    await saveCloudGuestAccess(authUserId, eventId, guest);
+  }, [authUserId]);
+
+  const handleRemoveGuestAccess = useCallback(async (eventId: string, guestId: string) => {
+    if (!authUserId || !supabase) return;
+    await deleteCloudGuestAccess(authUserId, eventId, guestId);
+  }, [authUserId]);
+
   const handleStudioSelection = useCallback(async (eventId: string, mediaAssetId: string, selected: boolean) => {
     if (!supabase || !authUserId) {
       notify('Sign in to manage final photo selections.', 'error');
@@ -1045,7 +1059,7 @@ function Workspace() {
             <Route path="/drive/callback" element={<DriveOAuthCallback onComplete={handleDriveOAuthResult} />} />
             <Route path="/" element={<DashboardPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onOpenPhoto={setSelectedPhoto} />} />
             <Route path="/events" element={<EventsPage events={snapshot.events} media={snapshot.media} onNew={() => setEventDialog('new')} onEdit={(event) => setEventDialog(event)} onDelete={handleDeleteEvent} onUpdate={handleUpdateEvent} />} />
-            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} studioWatermark={studioWatermark} onSaveStudioWatermark={handleSaveStudioWatermark} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onUpdateSelection={handleStudioSelection} onExportSelected={handleExportSelectedOriginals} onCreateSelectionDelivery={handleCreateSelectionDelivery} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
+            <Route path="/events/:id" element={routeEvent ? <EventStudioWorkspace event={routeEvent} studioOwnerId={authUserId} studioWatermark={studioWatermark} onSaveStudioWatermark={handleSaveStudioWatermark} media={snapshot.media} uploading={uploading} onEdit={(event) => setEventDialog(event)} onUpdate={handleUpdateEvent} onUpload={handleUpload} onImportDriveFiles={handleDriveImport} onMarkDriveUploaded={handleMarkDriveUploaded} onDriveSyncComplete={handleDriveSyncComplete} onUploadWatermarkLogo={handleUploadWatermarkLogo} onConnectDrive={() => { void handleConnectDrive(); }} onOpenPhoto={setSelectedPhoto} onSaveMedia={handleSaveMedia} onFavorite={handleFavorite} onDeleteMedia={handleDeletePhoto} onExport={handleEventExport} onSaveGuestAccess={handleSaveGuestAccess} onRemoveGuestAccess={handleRemoveGuestAccess} onUpdateSelection={handleStudioSelection} onExportSelected={handleExportSelectedOriginals} onCreateSelectionDelivery={handleCreateSelectionDelivery} onDeleteEvent={handleDeleteEvent} onOpenCatEye={handleOpenCatEye} /> : <NotFoundPage />} />
             <Route path="/galleries" element={<GalleryListPage events={snapshot.events} media={snapshot.media} />} />
             <Route path="/galleries/:eventId" element={<GalleryDetailPage events={snapshot.events} media={snapshot.media} onOpenPhoto={setSelectedPhoto} onFavorite={handleFavorite} onUpload={handleUpload} uploading={uploading} onExport={handleEventExport} />} />
             <Route path="/cateye" element={<CatEyePage events={snapshot.events} media={snapshot.media} onRefresh={refresh} onOpenPhoto={setSelectedPhoto} notify={notify} />} />

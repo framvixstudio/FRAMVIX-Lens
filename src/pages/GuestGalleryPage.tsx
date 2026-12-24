@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronLeft, ChevronRight, CircleAlert,
-  Download, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck, CircleHelp,
+  Download, ExternalLink, Folder, Heart, Images, LockKeyhole, Mail, ShieldCheck, CircleHelp,
   Smartphone, Sparkles, UserRound, X, XCircle, ZoomIn,
 } from 'lucide-react';
 import type { EventGuest, LensEvent, MediaAsset } from '../lib/types';
@@ -62,6 +62,8 @@ type GuestMedia = {
 type GuestResponse = {
   event: GuestEvent;
   access_type: 'guest' | 'individual';
+  guest_access_id?: string | null;
+  instagram_follow_confirmed?: boolean;
   link_kind?: 'guest' | 'client' | 'full-guest' | 'vip';
   guest_name?: string | null;
   permissions?: {
@@ -103,6 +105,35 @@ async function getEdgeFunctionErrorMessage(error: unknown, fallback: string): Pr
     return message.trim();
   }
   return fallback;
+}
+
+function guestInstagramConfirmationKey(eventId: string, guestAccessId?: string | null, fallbackToken = '') {
+  return 'framvix-lens:instagram-confirmed:guest:' + eventId + ':' + (guestAccessId || fallbackToken || 'guest');
+}
+
+function hasGuestInstagramConfirmation(eventId: string, guestAccessId?: string | null, fallbackToken = '') {
+  const key = guestInstagramConfirmationKey(eventId, guestAccessId, fallbackToken);
+  const legacyKey = 'framvix-lens:instagram-confirmed:guest:' + fallbackToken;
+  try {
+    if (localStorage.getItem(key) === '1') return true;
+    if (fallbackToken && (localStorage.getItem(legacyKey) === '1' || sessionStorage.getItem(legacyKey) === '1')) {
+      localStorage.setItem(key, '1');
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function saveGuestInstagramConfirmation(eventId: string, guestAccessId?: string | null, fallbackToken = '') {
+  const key = guestInstagramConfirmationKey(eventId, guestAccessId, fallbackToken);
+  try {
+    localStorage.setItem(key, '1');
+    if (fallbackToken) sessionStorage.setItem('framvix-lens:instagram-confirmed:guest:' + fallbackToken, '1');
+  } catch {
+    // Keep the in-memory confirmation state when storage is unavailable.
+  }
 }
 
 function getSessionId(eventToken: string) {
@@ -428,8 +459,6 @@ export default function GuestGalleryPage(props: Props) {
   const watermarkSettings: WatermarkSettings = { ...DEFAULT_WATERMARK_SETTINGS, ...event?.watermark };
   const watermarkEnabled = Boolean((watermarkSettings.enabled || event?.screenshot_watermark || permissions.screenshot_watermark) && watermarkSettings.logoDriveFileId);
   const watermarkStyle = getWatermarkOverlayStyle(watermarkSettings);
-  const sessionInstagramKey = 'framvix-lens:instagram-confirmed:guest:' + individualToken;
-
   useEffect(() => {
     let active = true;
     const boot = async () => {
@@ -484,7 +513,7 @@ export default function GuestGalleryPage(props: Props) {
           setGuestAccess(data as GuestResponse);
           setSessionId(getSessionId(token));
           setGuestName(typeof data.guest_name === 'string' && data.guest_name.trim() ? data.guest_name : (data.link_kind === 'vip' ? 'VIP Guest' : 'Guest'));
-          setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + token) === '1');
+          setInstagramConfirmed(data.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(data.event.id, data.guest_access_id, token));
         }
         const legacySavedToken = sessionStorage.getItem(individualTokenKey) ?? '';
         const savedToken = localStorage.getItem(individualTokenKey) ?? legacySavedToken;
@@ -499,7 +528,7 @@ export default function GuestGalleryPage(props: Props) {
             setGuestAccess(individualData as GuestResponse);
             setGuestName(typeof individualData.guest_name === 'string' && individualData.guest_name.trim() ? individualData.guest_name : 'Guest');
             setSessionId(getSessionId(token));
-            setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + savedToken) === '1');
+            setInstagramConfirmed(individualData.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(individualData.event.id, individualData.guest_access_id, savedToken));
           } else {
             localStorage.removeItem(individualTokenKey);
             sessionStorage.removeItem(individualTokenKey);
@@ -595,7 +624,7 @@ export default function GuestGalleryPage(props: Props) {
       setConsent(false);
       setConsentSaved(false);
       setRegistrationOpen(false);
-      setInstagramConfirmed(sessionStorage.getItem('framvix-lens:instagram-confirmed:guest:' + data.token) === '1');
+      setInstagramConfirmed(registeredResponse.instagram_follow_confirmed === true || hasGuestInstagramConfirmation(registeredResponse.event.id, registeredResponse.guest_access_id, data.token));
     } catch (registrationError) {
       setError(registrationError instanceof Error ? registrationError.message : 'Could not register for this event.');
     } finally {
@@ -786,7 +815,17 @@ export default function GuestGalleryPage(props: Props) {
   }
 
   if (registered && event.instagram_follow_required && !instagramPassed) {
-    return <div className="guest-portal-shell"><InstagramFollowGate profileUrl={event.instagram_profile_url || ''} eventName={event.title} onContinue={() => { sessionStorage.setItem(sessionInstagramKey, '1'); setInstagramConfirmed(true); }} /></div>;
+    return <div className="guest-portal-shell"><InstagramFollowGate profileUrl={event.instagram_profile_url || ''} eventName={event.title} onContinue={async () => {
+      if (!supabase || !individualToken) throw new Error('Your guest session is unavailable. Reopen the latest event link and register again.');
+      const { data, error: confirmationError } = await supabase.functions.invoke('gallery-access-drive', {
+        body: { action: 'confirm-instagram', token: individualToken, ...(passwordSession ? { password_session: passwordSession } : {}) },
+      });
+      if (confirmationError || data?.confirmed !== true) {
+        throw new Error(data?.error || confirmationError?.message || 'Could not save your Instagram confirmation. Please try again.');
+      }
+      saveGuestInstagramConfirmation(event.id, guestAccess?.guest_access_id, individualToken);
+      setInstagramConfirmed(true);
+    }} /></div>;
   }
 
   if (!registered) {
@@ -794,7 +833,7 @@ export default function GuestGalleryPage(props: Props) {
       <div className="guest-portal-shell guest-landing-shell">
         <header className="guest-landing-header">
           <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
-          <div className="guest-landing-header-right"><span><ShieldCheck size={13} /> SECURE EVENT GALLERY</span><span className="guest-landing-avatar">{(event.client_name || 'F').slice(0,1).toUpperCase()}</span></div>
+          <div className="guest-landing-header-right"><a className="guest-main-site-link" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Main website <ExternalLink size={13} /></a><span><ShieldCheck size={13} /> SECURE EVENT GALLERY</span><span className="guest-landing-avatar">{(event.client_name || 'F').slice(0,1).toUpperCase()}</span></div>
         </header>
         <main className="guest-event-landing">
           {event.cover_media_id && <div className="guest-landing-photo"><DriveMediaImage token={token} mediaAssetId={event.cover_media_id} fallbackMediaAssetIds={coverFallbackMediaAssetIds} variant="thumbnail" alt={event.title + ' event cover'} loading="eager" /></div>}
@@ -847,6 +886,7 @@ export default function GuestGalleryPage(props: Props) {
     <div className="guest-portal-shell guest-dashboard-shell">
       <header className="guest-dashboard-header" id="guest-dashboard-top">
         <img src={BRAND_LOGO} alt="FRAMVIX Studio" />
+        <a className="guest-main-site-link guest-dashboard-main-site-link" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Main website <ExternalLink size={13} /></a>
         <button type="button" className="guest-profile-button" title="Guest profile" aria-label="Open guest profile" onClick={() => setProfileOpen(true)}><span>{displayName.slice(0,1).toUpperCase()}</span><small>Profile</small></button>
       </header>
       <main className="guest-dashboard-main">
@@ -924,7 +964,7 @@ export default function GuestGalleryPage(props: Props) {
         </a>
         <button type="button" className="is-profile" onClick={() => setProfileOpen(true)} aria-label="Open profile"><UserRound size={18} /><span>Profile</span></button>
       </nav>
-      <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. KEPT CLOSE.</span><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
+      <footer className="guest-dashboard-footer"><img src={BRAND_LOGO} alt="FRAMVIX Studio" /><span>EVERY FRAME. KEPT CLOSE.</span><a className="guest-footer-main-site-link" href="https://framvix.in" target="_blank" rel="noopener noreferrer">Visit FRAMVIX website <ExternalLink size={12} /></a><small>© {new Date().getFullYear()} FRAMVIX Studio</small></footer>
 
       {profileOpen && (
         <div className="guest-profile-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) setProfileOpen(false); }}>
