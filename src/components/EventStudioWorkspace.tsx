@@ -627,8 +627,8 @@ export default function EventStudioWorkspace({
     void save({ coverMediaId: assetId || undefined }, 'Cover photo changed', assetId ? 'Selected cover photo updated' : 'Cover photo reset');
   };
 
-  const runSelectionDelivery = async () => {
-    if (settings.selectionPhase !== 'locked' || finalSelection.length === 0 || selectionDeliveryBusy) return;
+  const runSelectionDelivery = async (afterLockSave = false) => {
+    if ((!afterLockSave && settings.selectionPhase !== 'locked') || finalSelection.length === 0 || selectionDeliveryBusy) return;
     setSelectionDeliveryBusy(true);
     setSelectionDeliveryError('');
     try {
@@ -651,7 +651,7 @@ export default function EventStudioWorkspace({
       },
     }, phase === 'locked' ? 'Client selection locked' : 'Client selection phase changed', 'Selection workflow changed to ' + phase);
     if (phase === 'locked') {
-      await runSelectionDelivery();
+      await runSelectionDelivery(true);
     } else {
       setSelectionDelivery(null);
       setSelectionDeliveryError('');
@@ -1368,7 +1368,7 @@ export default function EventStudioWorkspace({
             </button>
           </div>
           {selectionDeliveryBusy && <div className="event-selection-export-progress" role="status"><div><span style={{ width: '100%' }} /></div><small>Copying original Drive files, sharing the folder and sending the Google Drive notification…</small></div>}
-          {selectionDelivery && <div className="event-inline-note event-selection-delivery-ready"><ShieldCheck size={14} /> {selectionDelivery.fileCount} original photo(s) shared with {selectionDelivery.designerEmail}. Google Drive has been asked to email the sharing notification. <a href={selectionDelivery.folderUrl} target="_blank" rel="noreferrer">Open delivery folder</a></div>}
+          {selectionDelivery && <div className="event-inline-note event-selection-delivery-ready"><ShieldCheck size={14} /> {selectionDelivery.fileCount} original photo(s) shared with {selectionDelivery.designerEmail}. {selectionDelivery.notificationSent ? 'Google Drive sent a sharing notification.' : 'The designer already had access to the folder.'} <a href={selectionDelivery.folderUrl} target="_blank" rel="noreferrer">Open delivery folder</a></div>}
           {selectionDeliveryError && <div className="event-inline-note event-selection-delivery-error" role="alert"><CircleAlert size={14} /> {selectionDeliveryError} Use “Create / retry Drive handoff” after fixing the issue.</div>}
           {selectionExporting && (
             <div className="event-selection-export-progress" role="status">
