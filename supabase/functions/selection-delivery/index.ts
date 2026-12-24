@@ -58,7 +58,7 @@ function getActorId(ctx: Context) {
   return typeof id === 'string' && UUID_PATTERN.test(id) ? id : null;
 }
 function safeName(value: string) {
-  return value.replace(/[\\/\\:*?"<>|\\r\\n]/g, '-').replace(/\\s+/g, ' ').trim().slice(0, 160) || 'FRAMVIX-Photo';
+  return value.replace(/[\\/:*?"<>|\r\n]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 160) || 'FRAMVIX-Photo';
 }
 async function sha256(value: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
