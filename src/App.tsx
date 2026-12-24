@@ -198,6 +198,7 @@ function Workspace() {
           // Registrations are written directly by the public guest-access RPC.
           // Always trust the latest cloud child rows over a possibly older local event snapshot.
           guests: cloudEvent.guests ?? [],
+          guestHistory: cloudEvent.guestHistory ?? [],
           ...(hasGlobalLogo ? { watermark: globalWatermark } : {}),
           // Raw bearer tokens stay in this browser's IndexedDB and are never written to cloud rows.
           clientShareToken: localEvent.clientShareToken,
