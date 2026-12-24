@@ -333,6 +333,7 @@ export default function GuestGalleryPage(props: Props) {
   const [instagramConfirmed, setInstagramConfirmed] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState('all');
   const [activePhoto, setActivePhoto] = useState<GuestMatch | null>(null);
+  const [viewerImageSize, setViewerImageSize] = useState<{ width: number; height: number } | null>(null);
   const [downloadingId, setDownloadingId] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -390,6 +391,19 @@ export default function GuestGalleryPage(props: Props) {
   const allPhotosMode = permissions.access_mode === 'all-photos' && permissions.all_photos_allowed;
   const viewerPhotos = useMemo(() => allPhotosMode ? visiblePhotos : matches, [allPhotosMode, visiblePhotos, matches]);
   const activePhotoIndex = activePhoto ? viewerPhotos.findIndex((asset) => asset.id === activePhoto.id) : -1;
+  const viewerImageRatio = viewerImageSize
+    ? viewerImageSize.width / viewerImageSize.height
+    : (activePhoto?.width && activePhoto?.height ? activePhoto.width / activePhoto.height : 3 / 4);
+  const viewerViewportWidth = typeof window === 'undefined' ? 390 : window.innerWidth;
+  const viewerViewportHeight = typeof window === 'undefined' ? 844 : window.innerHeight;
+  const viewerAvailableWidth = Math.max(180, Math.min(1000, viewerViewportWidth - 54));
+  const viewerAvailableHeight = Math.max(220, viewerViewportHeight - 230);
+  const viewerFrameWidth = Math.max(160, Math.min(viewerAvailableWidth, viewerAvailableHeight * viewerImageRatio));
+  const viewerFrameHeight = viewerFrameWidth / viewerImageRatio;
+  const viewerFrameStyle: CSSProperties = { width: viewerFrameWidth + 'px', height: viewerFrameHeight + 'px' };
+  useEffect(() => {
+    setViewerImageSize(null);
+  }, [activePhoto?.id]);
   const navigateViewerPhoto = useCallback((direction: -1 | 1) => {
     if (activePhotoIndex < 0) return;
     const nextIndex = Math.min(viewerPhotos.length - 1, Math.max(0, activePhotoIndex + direction));
@@ -972,8 +986,10 @@ export default function GuestGalleryPage(props: Props) {
             <header><button type="button" onClick={closeViewer} aria-label="Back to gallery"><ArrowLeft size={21} /></button><div><strong>{activePhoto.name}</strong><small>FRAMVIX / EVENT MOMENT</small></div>{viewerPhotos.length > 1 && <span className="guest-viewer-counter">{activePhotoIndex + 1} / {viewerPhotos.length}</span>}<button type="button" onClick={closeViewer} aria-label="Close photo viewer"><X size={21} /></button></header>
             <div className="guest-photo-viewer-media">
               {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-previous" onClick={() => navigateViewerPhoto(-1)} disabled={activePhotoIndex <= 0} aria-label="Previous photo"><ChevronLeft size={22} /></button>}
-              <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} />
-              {watermarkEnabled && <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={watermarkStyle} />}
+              <div className="guest-photo-viewer-frame" style={viewerFrameStyle}>
+                <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} mediaAssetId={activePhoto.id} variant="preview" alt={activePhoto.name} loading="eager" onImageLoad={(width, height) => setViewerImageSize({ width, height })} />
+                {watermarkEnabled && <DriveMediaImage token={individualToken} passwordSession={passwordSession} sessionId={sessionId} noticeVersion={CONSENT_NOTICE_VERSION} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={watermarkStyle} />}
+              </div>
               {viewerPhotos.length > 1 && <button type="button" className="guest-viewer-nav is-next" onClick={() => navigateViewerPhoto(1)} disabled={activePhotoIndex >= viewerPhotos.length - 1} aria-label="Next photo"><ChevronRight size={22} /></button>}
             </div>
             <footer>
