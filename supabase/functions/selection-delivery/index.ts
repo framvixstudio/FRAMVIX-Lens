@@ -6,9 +6,21 @@ type Context = {
   jwtClaims?: { sub?: unknown } | null;
   supabaseAdmin: unknown;
 };
+type DbError = { message?: string; code?: string } | null;
+type DbResult = { data: unknown; error: DbError };
+type AdminQuery = PromiseLike<DbResult> & {
+  select(columns: string): AdminQuery;
+  eq(column: string, value: unknown): AdminQuery;
+  in(column: string, values: unknown[]): AdminQuery;
+  order(column: string, options?: { ascending?: boolean }): AdminQuery;
+  maybeSingle(): Promise<DbResult>;
+  single(): Promise<DbResult>;
+  insert(values: Record<string, unknown>): AdminQuery;
+  update(values: Record<string, unknown>): AdminQuery;
+};
 type AdminClient = {
-  rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { message?: string; code?: string } | null }>;
-  from(table: string): any;
+  rpc(name: string, args: Record<string, unknown>): Promise<DbResult>;
+  from(table: string): AdminQuery;
 };
 type DriveFile = {
   id: string;
@@ -178,7 +190,7 @@ async function handleCreate(body: { event_id?: unknown }, ctx: Context) {
 
   const selectionResult = await admin.from('client_selections').select('media_asset_id').eq('owner_id', ownerId).eq('event_id', event.id).eq('selection_phase', 'final');
   if (selectionResult.error) throw new Error('Could not read the locked final selection: ' + selectionResult.error.message);
-  const selectedIds = Array.from(new Set((selectionResult.data ?? []).map((item: { media_asset_id: string }) => item.media_asset_id)));
+  const selectedIds = Array.from(new Set(((selectionResult.data ?? []) as Array<{ media_asset_id: string }>).map((item) => item.media_asset_id)));
   if (!selectedIds.length) return json({ error: 'No final photos are selected for this locked event.' }, 409);
 
   const mediaResult = await admin.from('media_assets').select('id,file_name,mime_type,media_type,drive_file_id,storage_provider,is_hidden').eq('owner_id', ownerId).eq('event_id', event.id).in('id', selectedIds).order('sort_order', { ascending: true });
