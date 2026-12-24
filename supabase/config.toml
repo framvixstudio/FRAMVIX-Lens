@@ -16,3 +16,7 @@ verify_jwt = false
 [functions.gallery-access-drive]
 # Additive Drive-native gallery API; existing gallery-access remains available to older frontends.
 verify_jwt = false
+
+[functions.selection-delivery]
+# @supabase/server validates the signed-in studio user and checks event membership inside the handler.
+verify_jwt = false
