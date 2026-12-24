@@ -377,7 +377,7 @@ export default function GuestGalleryPage(props: Props) {
   const folders = guestAccess?.folders ?? [];
   const fullGuestDownloadsEnabled = linkKind === 'full-guest' &&
     permissions.access_mode === 'all-photos' && permissions.all_photos_allowed === true &&
-    event?.guest_downloads_enabled === true && event.download_mode === 'client-only';
+    event?.guest_downloads_enabled === true && event?.download_mode === 'client-only';
   const allPhotoMatches: GuestMatch[] = useMemo(() => allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
