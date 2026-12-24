@@ -63,7 +63,6 @@ type GuestResponse = {
   event: GuestEvent;
   access_type: 'guest' | 'individual';
   link_kind?: 'guest' | 'client' | 'full-guest' | 'vip';
-  link_kind?: 'guest' | 'client' | 'full-guest' | 'vip';
   guest_name?: string | null;
   permissions?: {
     download_allowed?: boolean;
@@ -384,7 +383,6 @@ export default function GuestGalleryPage(props: Props) {
     distance: 0,
     download_allowed: Boolean((permissions.download_allowed || fullGuestDownloadsEnabled) && event?.download_mode !== 'paid' && event?.download_mode !== 'disabled'),
     screenshot_watermark: Boolean(permissions.screenshot_watermark),
-    favorited: false,
   })), [allPhotos, permissions.download_allowed, permissions.screenshot_watermark, event?.download_mode, fullGuestDownloadsEnabled]);
   const visiblePhotos = useMemo(() => selectedFolder === 'all'
     ? allPhotoMatches
@@ -980,7 +978,7 @@ export default function GuestGalleryPage(props: Props) {
             </div>
             <footer>
               {activePhoto.download_allowed && <button type="button" onClick={() => void download(activePhoto)} disabled={downloadingId === activePhoto.id}><Download size={16} /> {downloadingId === activePhoto.id ? 'Preparing…' : 'Download photo'}</button>}
-              {activePhoto.favorited !== undefined && <span>{activePhoto.favorited ? 'Saved to favourites' : 'Possible match'}</span>}
+              {activePhoto.favorited !== undefined && <span>{activePhoto.favorited ? 'Saved to favourites' : allPhotosMode ? 'Full event gallery' : 'Possible match'}</span>}
             </footer>
           </section>
         </div>
