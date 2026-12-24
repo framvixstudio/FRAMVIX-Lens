@@ -84,6 +84,27 @@ type GuestMatch = GuestMedia & {
 };
 type GuestDownloadRecord = { name: string; downloadedAt: string };
 
+async function getEdgeFunctionErrorMessage(error: unknown, fallback: string): Promise<string> {
+  if (!error || typeof error !== 'object') return fallback;
+  const context = (error as { context?: unknown }).context;
+  if (typeof Response !== 'undefined' && context instanceof Response) {
+    try {
+      const payload = await context.clone().json() as Record<string, unknown>;
+      for (const key of ['error', 'message', 'details']) {
+        const value = payload[key];
+        if (typeof value === 'string' && value.trim()) return value.trim();
+      }
+    } catch {
+      // Fall through to the SDK message when the Edge Function did not return JSON.
+    }
+  }
+  const message = (error as { message?: unknown }).message;
+  if (typeof message === 'string' && message.trim() && message !== 'Edge Function returned a non-2xx status code') {
+    return message.trim();
+  }
+  return fallback;
+}
+
 function getSessionId(eventToken: string) {
   const key = 'framvix-lens:guest-session:' + eventToken;
   const existing = sessionStorage.getItem(key);
@@ -354,13 +375,15 @@ export default function GuestGalleryPage(props: Props) {
     ? guestAccess?.media ?? EMPTY_GUEST_MEDIA
     : EMPTY_GUEST_MEDIA;
   const folders = guestAccess?.folders ?? [];
+  const fullGuestDownloadsEnabled = linkKind === 'full-guest' &&
+    permissions.access_mode === 'all-photos' && permissions.all_photos_allowed === true &&
+    event?.guest_downloads_enabled === true && event?.download_mode === 'client-only';
   const allPhotoMatches: GuestMatch[] = useMemo(() => allPhotos.map((asset) => ({
     ...asset,
     distance: 0,
-    download_allowed: Boolean(permissions.download_allowed && event?.download_mode !== 'paid' && event?.download_mode !== 'disabled'),
+    download_allowed: Boolean((permissions.download_allowed || fullGuestDownloadsEnabled) && event?.download_mode !== 'paid' && event?.download_mode !== 'disabled'),
     screenshot_watermark: Boolean(permissions.screenshot_watermark),
-    favorited: false,
-  })), [allPhotos, permissions.download_allowed, permissions.screenshot_watermark, event?.download_mode]);
+  })), [allPhotos, permissions.download_allowed, permissions.screenshot_watermark, event?.download_mode, fullGuestDownloadsEnabled]);
   const visiblePhotos = useMemo(() => selectedFolder === 'all'
     ? allPhotoMatches
     : allPhotoMatches.filter((asset) => asset.folder_id === selectedFolder), [allPhotoMatches, selectedFolder]);
@@ -526,7 +549,10 @@ export default function GuestGalleryPage(props: Props) {
         },
       });
       if (registerError || !data?.token || !data?.event) {
-        throw new Error(data?.error || registerError?.message || 'Could not register for this event.');
+        const message = registerError
+          ? await getEdgeFunctionErrorMessage(registerError, 'Could not register for this event. Please reopen the latest guest link and try again.')
+          : (typeof data?.error === 'string' ? data.error : 'Could not register for this event.');
+        throw new Error(message);
       }
       const { data: resolvedGuest, error: resolveGuestError } = await supabase.functions.invoke('gallery-access-drive', {
         body: {
@@ -536,7 +562,10 @@ export default function GuestGalleryPage(props: Props) {
         },
       });
       if (resolveGuestError || resolvedGuest?.access_type !== 'individual' || resolvedGuest?.event?.id !== eventTokenResponse.event.id) {
-        throw new Error(resolvedGuest?.error || resolveGuestError?.message || 'Your guest registration succeeded, but the gallery could not be opened. Reopen this link and try again.');
+        const message = resolveGuestError
+          ? await getEdgeFunctionErrorMessage(resolveGuestError, 'Your guest registration succeeded, but the gallery could not be opened. Reopen the latest event link and try again.')
+          : (typeof resolvedGuest?.error === 'string' ? resolvedGuest.error : 'Your guest registration succeeded, but the gallery could not be opened. Reopen the latest event link and try again.');
+        throw new Error(message);
       }
       localStorage.setItem(individualTokenKey, data.token);
       localStorage.setItem(guestProfileKey, JSON.stringify({ name: guestName.trim(), mobile: guestMobile.trim(), email: guestEmail.trim() }));
@@ -949,7 +978,7 @@ export default function GuestGalleryPage(props: Props) {
             </div>
             <footer>
               {activePhoto.download_allowed && <button type="button" onClick={() => void download(activePhoto)} disabled={downloadingId === activePhoto.id}><Download size={16} /> {downloadingId === activePhoto.id ? 'Preparing…' : 'Download photo'}</button>}
-              {activePhoto.favorited !== undefined && <span>{activePhoto.favorited ? 'Saved to favourites' : 'Possible match'}</span>}
+              {activePhoto.favorited !== undefined && <span>{activePhoto.favorited ? 'Saved to favourites' : allPhotosMode ? 'Full event gallery' : 'Possible match'}</span>}
             </footer>
           </section>
         </div>
