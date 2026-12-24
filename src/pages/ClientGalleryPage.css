@@ -989,3 +989,33 @@
   .client-swipe-actions button { min-height:50px; padding-inline:8px; font-size:10px; }
   .client-swipe-instructions { justify-content:center; }
 }
+
+
+/* Clean, photo-only viewer opened from the swipe deck. Keep the preview watermarked. */
+.client-selection-preview-backdrop {
+  position:fixed;inset:0;z-index:260;display:grid;place-items:center;
+  padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(0,0,0,.97);backdrop-filter:blur(12px);
+}
+.client-selection-preview {
+  position:relative;display:grid;width:100%;height:100%;max-width:1200px;max-height:100%;
+  place-items:center;overflow:hidden;background:#050505;
+}
+.client-selection-preview-media {
+  position:relative;display:grid;width:100%;height:100%;place-items:center;overflow:hidden;
+}
+.client-selection-preview-media>.client-selection-preview-image,
+.client-selection-preview-media>.drive-media-placeholder {
+  display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;
+}
+.client-selection-preview-close {
+  position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:20;
+  display:grid;width:42px;height:42px;place-items:center;border:1px solid rgba(255,255,255,.28);
+  border-radius:50%;color:#fff;background:rgba(12,12,12,.72);cursor:pointer;backdrop-filter:blur(10px);
+}
+.client-selection-preview-close:hover { border-color:#f26a21;color:#fff;background:rgba(242,106,33,.86); }
+@media(max-width:760px) {
+  .client-selection-preview-backdrop { padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .client-selection-preview { width:100%;height:100%; }
+  .client-selection-preview-close { top:calc(12px + env(safe-area-inset-top));right:12px; }
+}
