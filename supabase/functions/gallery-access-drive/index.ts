@@ -56,6 +56,7 @@ type SupabaseResult<T> = { data: T | null; error: SupabaseError };
 type GalleryFolderRow = { id: string; name: string; color: string; sort_order: number };
 type ClientStateRow = { media_asset_id: string };
 type StudioProfileRow = { brand_settings: unknown };
+type GuestRegistryRow = { instagram_confirmed_at: string | null };
 type StudioProfileQuery<T> = PromiseLike<SupabaseResult<T>> & {
   select(columns: string): StudioProfileQuery<T>;
   eq(column: string, value: unknown): StudioProfileQuery<T>;
@@ -68,10 +69,12 @@ type GalleryQuery<T> = PromiseLike<SupabaseResult<T[]>> & {
   is(column: string, value: null): GalleryQuery<T>;
   order(column: string, options: { ascending: boolean }): GalleryQuery<T>;
   limit(count: number): PromiseLike<SupabaseResult<T[]>>;
+  maybeSingle(): PromiseLike<SupabaseResult<T>>;
 };
 type SupabaseAdminClient = {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<SupabaseResult<unknown>>;
   from(table: 'media_assets'): GalleryQuery<GalleryMediaRow>;
+  from(table: 'event_guest_access'): GalleryQuery<GuestRegistryRow>;
   from(table: 'event_folders'): GalleryQuery<GalleryFolderRow>;
   from(table: 'client_selections'): GalleryQuery<ClientStateRow>;
   from(table: 'client_favorites'): GalleryQuery<ClientStateRow>;
