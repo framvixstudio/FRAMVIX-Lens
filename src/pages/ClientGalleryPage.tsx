@@ -190,7 +190,9 @@ function CloudClientGallery({
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectionDeckIndex, setSelectionDeckIndex] = useState(0);
   const [selectionDragX, setSelectionDragX] = useState(0);
+  const [selectionViewerPhoto, setSelectionViewerPhoto] = useState<CloudGalleryResponse['media'][number] | null>(null);
   const selectionPointerRef = useRef<{ pointerId: number; startX: number } | null>(null);
+  const suppressNextDeckClickRef = useRef(false);
   const [instagramConfirmed, setInstagramConfirmed] = useState(() => sessionStorage.getItem('framvix-lens:instagram-confirmed:client:' + token) === '1');
   const savedDesign = gallery.event.gallery_design ?? {};
   const design = normalizeGalleryDesign({
@@ -271,6 +273,7 @@ function CloudClientGallery({
     // The previous selectionOpen-only guard accidentally disabled Tinder gestures during shortlist.
     if (!swipeModeOpen || !selectionDeckPhoto || busyPhoto) return;
     selectionPointerRef.current = { pointerId: event.pointerId, startX: event.clientX };
+    suppressNextDeckClickRef.current = false;
     setSelectionDragX(0);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -285,20 +288,24 @@ function CloudClientGallery({
     if (pointer?.pointerId !== event.pointerId) return;
     const delta = event.clientX - pointer.startX;
     selectionPointerRef.current = null;
+    if (Math.abs(delta) > 14) {
+      suppressNextDeckClickRef.current = true;
+      window.setTimeout(() => { suppressNextDeckClickRef.current = false; }, 0);
+    }
     if (delta > 85) void decideSelectionDeck(true);
     else if (delta < -85) void decideSelectionDeck(false);
     else setSelectionDragX(0);
   };
   useEffect(() => {
-    if (!activePhoto) return;
+    if (!activePhoto && !selectionViewerPhoto) return;
     const handleViewerKeys = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActivePhoto(null);
-      if (event.key === 'ArrowLeft') { event.preventDefault(); navigateActivePhoto(-1); }
-      if (event.key === 'ArrowRight') { event.preventDefault(); navigateActivePhoto(1); }
+      if (event.key === 'Escape') { setActivePhoto(null); setSelectionViewerPhoto(null); }
+      if (activePhoto && event.key === 'ArrowLeft') { event.preventDefault(); navigateActivePhoto(-1); }
+      if (activePhoto && event.key === 'ArrowRight') { event.preventDefault(); navigateActivePhoto(1); }
     };
     window.addEventListener('keydown', handleViewerKeys);
     return () => window.removeEventListener('keydown', handleViewerKeys);
-  }, [activePhoto, navigateActivePhoto]);
+  }, [activePhoto, selectionViewerPhoto, navigateActivePhoto]);
   if (gallery.event.instagram_follow_required && !instagramConfirmed) {
     return <InstagramFollowGate
       profileUrl={gallery.event.instagram_profile_url ?? ''}
@@ -433,9 +440,13 @@ function CloudClientGallery({
                     onPointerMove={handleDeckPointerMove}
                     onPointerUp={handleDeckPointerUp}
                     onPointerCancel={() => { selectionPointerRef.current = null; setSelectionDragX(0); }}
-                    aria-label="Swipe right to select or left to skip"
+                    onClick={() => {
+                      if (suppressNextDeckClickRef.current) { suppressNextDeckClickRef.current = false; return; }
+                      setSelectionViewerPhoto(selectionDeckPhoto);
+                    }}
+                    aria-label="Swipe right to select or left to skip. Tap to view the photo."
                   >
-                    <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={selectionDeckPhoto.id} variant="thumbnail" alt={selectionDeckPhoto.name} loading="eager" />
+                    <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={selectionDeckPhoto.id} variant="preview" alt={selectionDeckPhoto.name} loading="eager" />
                     {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
                     <div className="client-swipe-photo-shade" />
                     <span className={'client-swipe-stamp' + (selectionDragX > 24 ? ' is-select' : selectionDragX < -24 ? ' is-skip' : '')}>{selectionDragX > 24 ? 'SELECT' : selectionDragX < -24 ? 'SKIP' : 'YOUR PICK'}</span>
@@ -504,6 +515,18 @@ function CloudClientGallery({
         <span>EVERY FRAME. KEPT CLOSE.</span>
         <small>© {new Date().getFullYear()} FRAMVIX Studio</small>
       </footer>
+
+      {selectionViewerPhoto && (
+        <div className="client-selection-preview-backdrop" role="presentation" onMouseDown={(click) => { if (click.target === click.currentTarget) setSelectionViewerPhoto(null); }}>
+          <section className="client-selection-preview" role="dialog" aria-modal="true" aria-label="Watermarked photo preview">
+            <button type="button" className="client-selection-preview-close" onClick={() => setSelectionViewerPhoto(null)} aria-label="Close photo preview"><X size={20} /></button>
+            <div className="client-selection-preview-media">
+              <DriveMediaImage token={token} passwordSession={passwordSession} mediaAssetId={selectionViewerPhoto.id} variant="preview" alt={selectionViewerPhoto.name} loading="eager" className="client-selection-preview-image" />
+              {showWatermark && <DriveMediaImage token={token} passwordSession={passwordSession} variant="watermark" alt="FRAMVIX watermark" className="client-watermark-logo" style={getWatermarkOverlayStyle(watermarkSettings)} />}
+            </div>
+          </section>
+        </div>
+      )}
 
       {activePhoto && (
         <div className="client-viewer-backdrop" onMouseDown={(click) => { if (click.target === click.currentTarget) setActivePhoto(null); }}>
