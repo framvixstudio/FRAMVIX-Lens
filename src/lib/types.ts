@@ -157,6 +157,13 @@ export interface LensActivity {
   createdAt: string;
 }
 
+export interface EventGuestHistory {
+  id: string;
+  name: string;
+  registeredAt: string;
+  action: 'guest_registered' | 'guest_returned';
+}
+
 export interface LensEvent {
   id: string;
   name: string;
@@ -184,6 +191,8 @@ export interface LensEvent {
   settings?: Partial<EventSettings>;
   folders?: EventFolder[];
   guests?: EventGuest[];
+  /** Registration audit records whose active guest-access row has since been removed. */
+  guestHistory?: EventGuestHistory[];
   galleryDesign?: Partial<GalleryDesign>;
   activityLog?: LensActivity[];
   watermark?: Partial<WatermarkSettings>;
